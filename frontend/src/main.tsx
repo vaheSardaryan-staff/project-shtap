@@ -1,5 +1,8 @@
 import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/noto-sans-armenian";
 import "./app.css";
+import "./brand.css";
 
 import { MPSnackbarProvider, MPTooltipProvider } from "material-plus-ui";
 import { StrictMode } from "react";

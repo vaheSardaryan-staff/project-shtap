@@ -6,6 +6,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.conftest import api, token
+
 pytestmark = pytest.mark.e2e
 
 
@@ -361,3 +363,72 @@ def test_back_returns_to_the_result_without_booking(page):
     dialog.get_by_role("button", name="Back").click()
     expect(dialog.get_by_test_id("result")).to_be_visible()
     expect(dialog.get_by_role("button", name="Request appointment")).to_be_visible()
+
+
+# --- Check my request: following a request by its reference ------------------------------------------
+
+def tracker(page):
+    return page.get_by_role("dialog", name="Check your request")
+
+
+def test_booked_request_shows_its_reference_and_opens_its_status(page):
+    book_ui(page, "Runny nose for two days")
+    box = page.get_by_test_id("reference")
+    expect(box.get_by_text(re.compile(r"^BKG-[0-9A-F]{12}$"))).to_be_visible()
+    expect(box.get_by_text("Check my request", exact=False)).to_be_visible()       # tells the patient where to use it
+    box.get_by_role("button", name="Check status").click()
+    expect(page.get_by_role("dialog")).to_have_count(1)                             # the result made way for it
+    status = tracker(page).get_by_test_id("track-result")
+    expect(status).to_have_attribute("data-stage", "complete")
+    expect(status.get_by_role("heading", name="Your appointment request is recorded")).to_be_visible()
+    expect(status.get_by_text(re.compile(r"^Suggested time: "))).to_be_visible()
+
+
+def test_header_button_follows_a_call_back_until_a_clinician_picks_it_up(page, server):
+    book_ui(page, "My son had a seizure")
+    reference = page.get_by_test_id("reference").locator("code").inner_text()
+    close_result(page)
+    page.get_by_role("banner").get_by_role("button", name="Check my request").click()
+    status = tracker(page).get_by_test_id("track-result")
+    expect(status.get_by_text(reference)).to_be_visible()                          # opens on the last request
+    expect(status).to_have_attribute("data-stage", "handling")
+    expect(status.locator("[aria-current=step]")).to_contain_text("Picked up by a clinician")
+
+    alert_id = next(b["alert_id"] for b in api(server, "/api/v1/bookings", token=token(server, "admin"))
+                    if b["booking_id"] == reference)
+    api(server, f"/api/v1/alerts/{alert_id}/acknowledge", {}, token(server, "nurse.hakobyan"))
+    tracker(page).get_by_role("button", name="Refresh").click()
+    expect(status).to_have_attribute("data-stage", "complete")
+    expect(status.get_by_role("heading", name="A clinician has picked up your request")).to_be_visible()
+    expect(status.get_by_text(re.compile(r"^A nurse · "))).to_be_visible()          # a role, never a name
+    expect(status.get_by_text("Hakobyan")).to_have_count(0)
+    expect(status.get_by_text(re.compile("will call you|will contact you", re.I))).to_have_count(0)
+
+
+def test_tracker_explains_a_wrong_or_unknown_reference(page):
+    page.goto("/")
+    page.get_by_role("banner").get_by_role("button", name="Check my request").click()
+    dialog = tracker(page)
+    expect(dialog.locator("#track-reference")).to_have_value("")                   # nothing remembered yet
+    dialog.locator("#track-reference").fill("hello")
+    dialog.locator("#track-reference").press("Enter")
+    expect(dialog.get_by_text("doesn't look like a reference number", exact=False)).to_be_visible()
+    dialog.locator("#track-reference").fill("BKG-000000000000")
+    dialog.get_by_role("button", name="Check status").click()
+    expect(dialog.get_by_role("alert")).to_contain_text("couldn't find a request")
+
+
+def test_emergency_status_repeats_the_call_now_instruction_in_the_patients_language(page_factory):
+    page = page_factory(390, 844, locale="ru-RU")
+    page.goto("/")
+    page.locator("#symptoms").fill("Бабушка упала и не дышит")
+    page.get_by_role("button", name="Проверить срочность").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name="Записаться на приём").click()
+    dialog.locator("#contact-name").fill("Анна")
+    dialog.locator("#contact-phone").fill("+374 10 123456")
+    dialog.get_by_role("button", name="Отправить заявку").click()
+    page.get_by_test_id("reference").get_by_role("button", name="Проверить статус").click()
+    dialog = page.get_by_role("dialog", name="Статус заявки")
+    expect(dialog.get_by_test_id("track-emergency")).to_contain_text("звоните 911 / 103")
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0

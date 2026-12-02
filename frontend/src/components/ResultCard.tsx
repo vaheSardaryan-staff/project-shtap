@@ -1,12 +1,14 @@
 import {
-  IconAlertTriangle, IconBolt, IconCalendarCheck, IconHandStop, IconHelpCircle, IconInfoCircle, IconListDetails, IconPhoneCall,
-  IconUserSearch,
+  IconAlertTriangle, IconBolt, IconCalendarCheck, IconCheck, IconCopy, IconHandStop, IconHelpCircle, IconInfoCircle,
+  IconListDetails, IconListSearch, IconPhoneCall, IconUserSearch,
 } from "@tabler/icons-react";
-import { MPAccordion, MPAccordionItem } from "material-plus-ui";
+import { MPAccordion, MPAccordionItem, MPButton, MPIconButton } from "material-plus-ui";
+import { useState } from "react";
 import type { BookingResponse, Lang, Level, TriageResponse } from "../api/types";
 import {
   CHECK_URGENT_FACTS, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t, UNDETERMINED, URGENT_CHECK,
 } from "../i18n/patient";
+import { TRACK } from "../i18n/track";
 import { FindingList } from "./FindingList";
 import { HighlightedText } from "./HighlightedText";
 import { PipelineSteps } from "./PipelineSteps";
@@ -30,6 +32,42 @@ interface Props {
   result: TriageResponse;
   booking?: BookingResponse | null;
   lang: Lang;
+  /** "Check status" on a recorded request: opens the tracker on its reference. */
+  onTrack?: (reference: string) => void;
+}
+
+/** The reference is the patient's only handle on the request afterwards, so it is big, copyable and explained. */
+function ReferenceBox({ reference, lang, onTrack }: { reference: string; lang: Lang; onTrack?: (reference: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked: the number stays selectable */
+    }
+  };
+  return (
+    <div className="ref-box" data-testid="reference">
+      <div className="ref-row">
+        <div style={{ minWidth: 0 }}>
+          <p className="xs muted">{RESULT_TEXT.reference[lang]}</p>
+          <code className="ref-code">{reference}</code>
+        </div>
+        <MPIconButton variant="text" label={copied ? TRACK.copied[lang] : TRACK.copy[lang]}
+          icon={copied ? <IconCheck size={18} /> : <IconCopy size={18} />} onClick={() => void copy()} />
+      </div>
+      <p className="xs">{TRACK.keep[lang]}</p>
+      {onTrack && (
+        <div>
+          <MPButton variant="tonal" size="sm" startIcon={<IconListSearch size={16} />} onClick={() => onTrack(reference)}>
+            {TRACK.follow[lang]}
+          </MPButton>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** No current symptom recognised: the level is only the score's floor and must not be shown as a verdict. */
@@ -37,7 +75,7 @@ export function notRecognised(result: TriageResponse): boolean {
   return result.review_reasons.includes("no_recognised_symptoms");
 }
 
-export function ResultCard({ result, booking, lang }: Props) {
+export function ResultCard({ result, booking, lang, onTrack }: Props) {
   const p = result.priority;
   const key: OutcomeKey = booking ? booking.status : "CHECK";
   const outcome = OUTCOME[key];
@@ -86,15 +124,12 @@ export function ResultCard({ result, booking, lang }: Props) {
             {(onHold || (key === "CHECK" && result.requires_human_review)) && !undetermined && reasons && (
               <p className="small"><b>{RESULT_TEXT.humanCheck[lang]}</b> {reasons}.</p>
             )}
-            {booking && (
-              <div className="row" style={{ ["--gap" as string]: "16px", marginTop: 4 }}>
-                {slot && <span className="small">{RESULT_TEXT.suggestedTime[lang]}: <b>{slot}</b></span>}
-                <span className="small">{RESULT_TEXT.reference[lang]}: <code>{booking.booking_id}</code></span>
-              </div>
-            )}
+            {slot && <p className="small" style={{ marginTop: 4 }}>{RESULT_TEXT.suggestedTime[lang]}: <b>{slot}</b></p>}
           </div>
         </div>
       </div>
+
+      {booking && <ReferenceBox reference={booking.booking_id} lang={lang} onTrack={onTrack} />}
 
       <div className="panel">
         {undetermined ? (

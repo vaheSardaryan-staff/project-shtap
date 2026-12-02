@@ -1,11 +1,23 @@
+import { IconArrowDown } from "@tabler/icons-react";
 import { MPCard, MPSwitch, MPVisuallyHidden } from "material-plus-ui";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { StaffMember, User } from "../api/types";
+import { MAX_REMINDERS, TIMEOUT_S } from "./AlertCard";
 import { initials } from "./Layout";
 import { Tag } from "./ui";
 
-const RANK_LABEL: Record<number, string> = { 1: "First response · nurses", 2: "Physicians", 3: "Senior on-call" };
+/** The on-call chain, one rank per step. An alert climbs it until someone acknowledges. */
+const STEP: Record<number, { title: string; note: string }> = {
+  1: { title: "Triage nurses", note: "First for High and Normal alerts" },
+  2: { title: "Physicians", note: "First for Critical alerts" },
+  3: { title: "Senior on-call", note: "Last step" },
+};
+
+/** The step already says "nurses" or "physicians", so the name drops the title and the role in brackets. */
+const shortName = (name: string) => name.replace(/ \(.*\)/, "").replace(/^Triage Nurse /, "");
+
+const minutes = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);
 
 export function RosterPanel({ roster, user, onChange }: { roster: StaffMember[]; user: User; onChange: (m: StaffMember) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -23,40 +35,77 @@ export function RosterPanel({ roster, user, onChange }: { roster: StaffMember[];
     }
   };
 
-  const ranks = [...new Set(roster.map((m) => m.escalation_rank))];
+  const ranks = [...new Set(roster.map((m) => m.escalation_rank))].sort((a, b) => a - b);
   return (
-    <MPCard render={<section aria-labelledby="roster-title" />}>
-      <h2 id="roster-title" style={{ fontSize: 16 }}>On-duty roster</h2>
-      <p className="xs muted" style={{ margin: "4px 0 12px" }}>Alerts start at rank 1 and escalate upwards if nobody responds. Critical alerts go to physicians first, and to a nurse if no physician is on duty.</p>
-      <div className="stack" style={{ ["--gap" as string]: "16px" }}>
-        {ranks.map((rank) => (
-          <div key={rank}>
-            <p className="eyebrow" style={{ marginBottom: 6 }}>{RANK_LABEL[rank] ?? `Rank ${rank}`}</p>
-            <div className="stack" style={{ ["--gap" as string]: "8px" }}>
-              {roster.filter((m) => m.escalation_rank === rank).map((m) => {
-                const canEdit = user.role === "admin" || user.staff_id === m.staff_id;
-                const me = user.staff_id === m.staff_id;
-                return (
-                  <div key={m.staff_id} className="row nowrap between">
-                    <div className="row nowrap" style={{ ["--gap" as string]: "10px", minWidth: 0 }}>
+    <MPCard className="roster" render={<section aria-labelledby="roster-title" />}>
+      <h2 id="roster-title" className="roster-title">Who gets alerts</h2>
+      <p className="small muted" style={{ marginTop: 4 }}>
+        An alert goes to someone <b>on shift</b> at step 1. If nobody presses “I’m handling this” in time, it moves up to the next step.
+      </p>
+
+      <ol className="ladder">
+        {ranks.map((rank, i) => {
+          const step = STEP[rank] ?? { title: `Rank ${rank}`, note: "" };
+          const people = roster.filter((m) => m.escalation_rank === rank);
+          const onShift = people.filter((m) => m.on_duty).length;
+          return (
+            <li key={rank} className="ladder-step">
+              <div className="ladder-head">
+                <span className="ladder-num" aria-hidden>{i + 1}</span>
+                <div style={{ minWidth: 0 }}>
+                  <h3 className="small semibold">Step {i + 1}: {step.title}
+                    <span className="xs muted" style={{ fontWeight: 500 }}> · {onShift} of {people.length} on shift</span></h3>
+                  {step.note && <p className="xs muted">{step.note}</p>}
+                </div>
+              </div>
+              <ul className="ladder-people">
+                {people.map((m) => {
+                  const canEdit = user.role === "admin" || user.staff_id === m.staff_id;
+                  const me = user.staff_id === m.staff_id;
+                  return (
+                    <li key={m.staff_id} className="person" data-on={m.on_duty} data-me={me}>
                       <span className="avatar-initials" data-on={m.on_duty} aria-hidden>{initials(m.name)}</span>
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="row nowrap" style={{ ["--gap" as string]: "4px" }}>
-                          <span className={`small semibold s-truncate${m.on_duty ? "" : " muted"}`}>{m.name.replace(/ \(.*\)/, "")}</span>
+                          <span className="small semibold s-truncate">{shortName(m.name)}</span>
                           {me && <Tag tone="brand" small>you</Tag>}
                         </div>
-                        <div className="row" style={{ ["--gap" as string]: "4px" }}>{m.languages.map((l) => <Tag key={l} outline small>{l}</Tag>)}</div>
+                        <span className="xs muted">Speaks {m.languages.map((l) => l.toUpperCase()).join(", ")}</span>
                       </div>
-                    </div>
-                    <MPSwitch checked={m.on_duty} disabled={!canEdit || busy === m.staff_id} onCheckedChange={() => toggle(m)}
-                      label={<MPVisuallyHidden>{`${m.on_duty ? "End" : "Start"} shift for ${m.name}`}</MPVisuallyHidden>} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+                      {canEdit ? (
+                        <div className="duty-switch">
+                          <span className="xs semibold" aria-hidden>{m.on_duty ? "On shift" : "Off shift"}</span>
+                          <MPSwitch checked={m.on_duty} disabled={busy === m.staff_id} onCheckedChange={() => toggle(m)}
+                            label={<MPVisuallyHidden>{`${m.on_duty ? "End" : "Start"} shift for ${m.name}`}</MPVisuallyHidden>} />
+                        </div>
+                      ) : (
+                        <span className="duty" data-on={m.on_duty}><span className="duty-dot" aria-hidden />{m.on_duty ? "On shift" : "Off shift"}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {i < ranks.length - 1 && (
+                <p className="ladder-arrow xs muted"><IconArrowDown size={14} aria-hidden />no answer in time</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="ladder-times">
+        <p className="xs semibold">Time to acknowledge before it moves up</p>
+        <div className="row" style={{ ["--gap" as string]: "6px", marginTop: 6 }}>
+          <span className="time-chip" data-level={1}>Critical {minutes(TIMEOUT_S.CRITICAL)}</span>
+          <span className="time-chip" data-level={2}>High {minutes(TIMEOUT_S.HIGH)}</span>
+          <span className="time-chip" data-level={3}>Normal {minutes(TIMEOUT_S.NORMAL)}</span>
+        </div>
       </div>
+      <ul className="ladder-notes xs muted">
+        <li>Critical alerts skip the nurses, unless no physician is on shift.</li>
+        <li>At the last step the alert is re-sent up to {MAX_REMINDERS} times, then stays overdue at the top of the queue.</li>
+        <li>Nobody on shift? Alerts wait as <b>Unassigned</b> and go out as soon as someone starts a shift.</li>
+      </ul>
       {error && <p className="small text-danger" style={{ marginTop: 8 }} role="alert">{error}</p>}
     </MPCard>
   );

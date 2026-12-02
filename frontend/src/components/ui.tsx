@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
 
 export type Tone = "neutral" | "brand" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
@@ -22,4 +22,18 @@ export function PageHead({ title, subtitle, action, id }: { title: ReactNode; su
       {action}
     </div>
   );
+}
+
+/** True while the viewport is phone-sized: dialogs then fill the screen. */
+export function usePhone(): boolean {
+  const query = "(max-width: 599px)";
+  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const update = () => setPhone(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return Boolean(phone);
 }

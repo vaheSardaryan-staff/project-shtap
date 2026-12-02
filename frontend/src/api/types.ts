@@ -129,6 +129,23 @@ export interface BookingResponse {
   triage: TriageResponse;
 }
 
+export type ProgressStepKey = "received" | "appointment" | "notified" | "escalated" | "handling";
+
+/** A request as the patient may see it by its reference: the stage only, nothing personal. */
+export interface BookingProgress {
+  reference: string;
+  status: BookingStatus;
+  action: string;
+  triage_level: Level;
+  created_at: string;
+  /** The first step still to happen, or "complete". */
+  stage: ProgressStepKey | "complete";
+  steps: { key: ProgressStepKey; done: boolean; at: string | null }[];
+  appointment: { slot_start: string; slot_type: string; clinician_role: string } | null;
+  /** Role of the clinician handling it (triage_nurse, physician, senior_physician), never a name. */
+  handled_by: string | null;
+}
+
 export interface AlertEvent {
   at: string;
   event: string;

@@ -2,11 +2,12 @@ import {
   IconBook2, IconChevronDown, IconHeartbeat, IconLayoutDashboard, IconLogout, IconMenu2, IconMoon, IconShieldCheck, IconSun,
 } from "@tabler/icons-react";
 import { MPDrawer, MPHeader, MPIconButton, MPMenu, MPMenuItem } from "material-plus-ui";
-import { useEffect, useState, type ReactNode } from "react";
+import { startTransition, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useScheme } from "../theme/scheme";
+import { TrackButton, TrackProvider } from "./TrackRequest";
 
 function ServerStatus() {
   const [state, setState] = useState<"checking" | "ok" | "down">("checking");
@@ -64,7 +65,7 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
   return (
-    <>
+    <TrackProvider>
       <a href="#main" className="skip-link">Skip to main content</a>
       <MPHeader className="app-header" position="sticky" variant="outlined" maxWidth="1360px"
         brand={
@@ -87,6 +88,8 @@ export function Layout({ children }: { children: ReactNode }) {
         }
         actions={
           <div className="row nowrap" style={{ ["--gap" as string]: "8px" }}>
+            {/* For patients: staff follow requests on the dashboard, and their header has no room on a phone. */}
+            {!user && <TrackButton />}
             {user && <ServerStatus />}
             {user ? (
               <MPMenu align="end" trigger={
@@ -99,8 +102,10 @@ export function Layout({ children }: { children: ReactNode }) {
                   <IconChevronDown size={14} aria-hidden />
                 </button>
               }>
+                {/* One transition, so logging out and leaving /staff commit together. Separately, the logout
+                    renders first and the auth guard sends the user to /login instead of the public page. */}
                 <MPMenuItem description={`Signed in as ${user.username}`} startIcon={<IconLogout size={16} />} color="error"
-                  onClick={() => { logout(); navigate("/"); }}>
+                  onClick={() => startTransition(() => { logout(); navigate("/"); })}>
                   Sign out
                 </MPMenuItem>
               </MPMenu>
@@ -126,7 +131,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
         Clinical decision-support prototype, not a certified medical device. In an emergency call 911 / 103.
       </footer>
-    </>
+    </TrackProvider>
   );
 }
 

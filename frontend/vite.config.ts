@@ -13,7 +13,9 @@ export default defineConfig({
       "/health": "http://127.0.0.1:8000",
     },
   },
-  build: { outDir: "dist", sourcemap: true },
+  // assetsInlineLimit 0: never turn small files (e.g. tiny font subsets) into data: URIs.
+  // The server's Content-Security-Policy only allows fonts from 'self', so an inlined font would be blocked.
+  build: { outDir: "dist", sourcemap: true, assetsInlineLimit: 0 },
   test: {
     environment: "jsdom",
     globals: true,

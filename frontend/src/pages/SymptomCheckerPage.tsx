@@ -4,11 +4,14 @@ import {
 import {
   MPAccordion, MPAccordionItem, MPAlert, MPButton, MPCard, MPChip, MPDialog, MPDialogClose, MPNumberField, MPSelect, MPTextField,
 } from "material-plus-ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../api/client";
 import type { BookingResponse, Lang, PatientInfo, TriageRequest, TriageResponse } from "../api/types";
+import { DemoSection, EmergencyNote, ForClinics, HowItWorks, UrgencyScale } from "../components/Landing";
 import { notRecognised, ResultCard } from "../components/ResultCard";
-import { Tag } from "../components/ui";
+import { rememberReference, useTrack } from "../components/TrackRequest";
+import { Tag, usePhone } from "../components/ui";
+import { LANDING } from "../i18n/landing";
 import { browserLang, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
 
 const COMORBIDITIES = [
@@ -19,20 +22,6 @@ const COMORBIDITIES = [
   { key: "copd", label: "COPD" },
   { key: "immunocompromised", label: "Weakened immunity" },
 ];
-
-/** True while the viewport is phone-sized: the result dialog then fills the screen. */
-function usePhone(): boolean {
-  const query = "(max-width: 599px)";
-  const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const update = () => setPhone(mq.matches);
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return Boolean(phone);
-}
 
 function newPatientId(): string {
   return `WEB-${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36).toUpperCase()}`;
@@ -59,6 +48,7 @@ export function SymptomCheckerPage() {
   const [contactTried, setContactTried] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const phoneScreen = usePhone();
+  const openTracker = useTrack();
 
   const patient = (): PatientInfo => ({
     comorbidities: conditions,
@@ -102,12 +92,19 @@ export function SymptomCheckerPage() {
       const b = await api.book({ ...checked, patient_id: newPatientId(), contact_name: name.trim(), contact_phone: phone.trim() });
       setResult(b.triage);
       setBooking(b);
+      rememberReference(b.booking_id);
       setStep("result");
     } catch (e) {
       setBookError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
+  };
+
+  /** From the booked result to its live status: one dialog at a time. */
+  const followRequest = (reference: string) => {
+    setResultOpen(false);
+    openTracker(reference);
   };
 
   /** Back to the text box, with the cursor at the end, once the dialog has handed focus back. */
@@ -134,12 +131,16 @@ export function SymptomCheckerPage() {
     setConditions((cur) => (cur.includes(key) ? cur.filter((c) => c !== key) : [...cur, key]));
 
   return (
-    <div className="checker-solo">
-      <MPCard render={<section aria-label="Symptom checker" />}>
-        <div style={{ marginBottom: 16 }}>
-          <h1 id="checker-title" style={{ fontSize: 22 }}>{t("title", lang)}</h1>
-          <p className="small muted">{t("subtitle", lang)}</p>
+    <div className="landing">
+      {/* The hero is the form itself: the page's one job, front and centre. */}
+      {/* No accessible name of its own: it would repeat "symptoms" next to the Symptoms field. */}
+      <div id="check" className="hero">
+        <div className="hero-head">
+          <h1 id="checker-title" className="hero-title">
+            {LANDING.heroA[lang]} <span className="hero-accent">{LANDING.heroB[lang]}</span>
+          </h1>
         </div>
+      <MPCard className="checker-card" render={<section aria-label="Symptom checker" />}>
 
         <form onSubmit={(e) => { e.preventDefault(); void check(); }} className="stack" style={{ ["--gap" as string]: "16px" }}>
           <div>
@@ -155,7 +156,7 @@ export function SymptomCheckerPage() {
             <p className="xs muted" style={{ marginBottom: 6 }}>{t("examples", lang)}</p>
             <div className="row" style={{ ["--gap" as string]: "6px" }}>
               {EXAMPLES.map((ex) => (
-                <MPChip key={ex.text} size="sm" title={ex.text} onClick={() => setText(ex.text)}>{ex.label[lang]}</MPChip>
+                <MPChip key={ex.text} size="sm" className="example-chip" title={ex.text} onClick={() => setText(ex.text)}>{ex.label[lang]}</MPChip>
               ))}
             </div>
           </div>
@@ -203,6 +204,13 @@ export function SymptomCheckerPage() {
           )}
         </form>
       </MPCard>
+      </div>
+
+      <DemoSection lang={lang} />
+      <HowItWorks lang={lang} />
+      <UrgencyScale lang={lang} />
+      <ForClinics lang={lang} />
+      <EmergencyNote lang={lang} />
 
       {result && (
         <MPDialog open={resultOpen} onOpenChange={setResultOpen} locale={resultLang}
@@ -255,7 +263,7 @@ export function SymptomCheckerPage() {
                   {error !== null ? RESULT_TEXT.previousFailed[lang] : RESULT_TEXT.previousEdited[lang]}
                 </MPAlert>
               )}
-              <div className={stale ? "result-stale" : undefined}><ResultCard result={result} booking={booking} lang={resultLang} /></div>
+              <div className={stale ? "result-stale" : undefined}><ResultCard result={result} booking={booking} lang={resultLang} onTrack={followRequest} /></div>
             </>
           )}
         </MPDialog>

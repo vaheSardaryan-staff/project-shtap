@@ -1,6 +1,7 @@
 import type {
   Alert,
   AuditEntry,
+  BookingProgress,
   BookingResponse,
   BookingRequest,
   Concept,
@@ -92,6 +93,8 @@ export const api = {
   health: () => request<Health>("/health"),
   triage: (body: TriageRequest) => post<TriageResponse>("/triage", body),
   book: (body: BookingRequest) => post<BookingResponse>("/bookings", body),
+  /** POST so the reference stays out of URLs and logs. */
+  track: (reference: string) => post<BookingProgress>("/bookings/track", { reference }),
   login: (username: string, password: string) => post<TokenResponse>("/auth/login", { username, password }),
   me: () => request<User>("/auth/me"),
   alerts: () => request<Alert[]>("/alerts"),

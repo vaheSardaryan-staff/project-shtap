@@ -6,11 +6,6 @@ const STRINGS = {
     ru: "Опишите симптомы своими словами",
     hy: "Նկարագրեք ախտանիշները ձեր բառերով",
   },
-  subtitle: {
-    en: "Armenian, Russian or English, in any alphabet: the language is detected automatically.",
-    ru: "На армянском, русском или английском, любым алфавитом: язык определяется автоматически.",
-    hy: "Հայերեն, ռուսերեն կամ անգլերեն, ցանկացած այբուբենով․ լեզուն որոշվում է ավտոմատ։",
-  },
   symptoms: { en: "Symptoms", ru: "Симптомы", hy: "Ախտանիշներ" },
   placeholder: {
     en: "e.g. sharp chest pain since this morning, spreading to my left arm",
