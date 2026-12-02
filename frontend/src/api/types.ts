@@ -23,6 +23,17 @@ export interface TriageRequest {
 export interface BookingRequest extends TriageRequest {
   patient_id: string;
   contact_phone?: string;
+  contact_name?: string;
+}
+
+/** Words of the patient's text a finding was read from. Offsets count Unicode code points, not UTF-16 units. */
+export interface Highlight {
+  start: number;
+  end: number;
+  status: "present" | "negated" | "historical";
+  key: string;
+  term: string;
+  approximate: boolean;
 }
 
 export interface Finding {
@@ -60,7 +71,8 @@ export interface ScoreComponent {
 export interface TriageResponse {
   assessment_id: string;
   created_at: string;
-  language: { detected: string; confidence: number; mixed: boolean; response_language: Lang };
+  /** `romanized`: Armenian or Russian typed in Latin letters, read after transliteration (normalized_text). */
+  language: { detected: string; confidence: number; mixed: boolean; response_language: Lang; romanized?: boolean };
   normalized_text: string;
   priority: {
     level: Level;
@@ -93,6 +105,9 @@ export interface TriageResponse {
   processing_ms: number;
   versions: Record<string, string>;
   disclaimer: string;
+  /** The text as the server received it; `highlights` index into it. */
+  source_text?: string;
+  highlights?: Highlight[];
 }
 
 export type BookingStatus =
@@ -126,8 +141,11 @@ export interface AlertDetails {
   pregnant?: boolean;
   postpartum?: boolean;
   contact_phone?: string | null;
+  contact_name?: string | null;
   patient_text?: string;
   language?: string;
+  romanized?: boolean;
+  read_as?: string;
   score?: number;
   rules?: string[];
   booking_status?: BookingStatus;

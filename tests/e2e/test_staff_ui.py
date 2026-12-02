@@ -98,11 +98,23 @@ def test_admin_sees_audit_but_cannot_acknowledge(page, server):
 
 def test_roster_switches_only_for_self(page):
     login(page, "dr.grigoryan")
-    expect(page.get_by_label("End shift for Dr. S. Grigoryan (ED physician)")).to_be_enabled()
-    expect(page.get_by_label("End shift for Triage Nurse A. Hakobyan")).to_be_disabled()
+    expect(page.get_by_role("switch", name="End shift for Dr. S. Grigoryan (ED physician)")).to_be_enabled()
+    expect(page.get_by_role("switch", name="End shift for Triage Nurse A. Hakobyan")).to_be_disabled()
 
 
 # --------------------------------------------------------------------------- live alerts
+def test_romanized_alert_shows_how_the_text_was_read(page, server):
+    """Armenian typed in Latin letters: staff see the language and the transliteration the triage was based on."""
+    login(page, "dr.grigoryan")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible()
+    text, marker = unique("tatiks ynkav u chi shnchum")
+    book(server, text)
+    card = card_for(page, marker)
+    expect(card).to_be_visible(timeout=5_000)
+    expect(card.get_by_text("HY (Latin letters)", exact=False)).to_be_visible()
+    expect(card.get_by_text("Read as:", exact=False)).to_contain_text("տատիկս ընկավ")
+
+
 def test_live_alert_toast_and_acknowledge(page, server):
     login(page, "dr.grigoryan")
     expect(page.get_by_text("Live", exact=True)).to_be_visible()
@@ -163,7 +175,7 @@ def test_nobody_on_duty_then_shift_starts(page, server):
         expect(page.get_by_test_id("duty-banner")).to_contain_text("No clinician is on duty")
         kpi = page.get_by_label("Open alerts by priority")
         expect(kpi.get_by_text("Unassigned", exact=True)).to_be_visible()
-        page.get_by_label("Start shift for Dr. L. Sargsyan (Senior on-call)").click(force=True)   # Mantine hides the native input; state flips after the API call
+        page.get_by_role("switch", name="Start shift for Dr. L. Sargsyan (Senior on-call)").click()   # state flips after the API call
         expect(card.get_by_text("Sent to Dr. L. Sargsyan", exact=False)).to_be_visible(timeout=5_000)
     finally:
         for sid in ("N-01", "N-02", "D-01", "D-99"):
@@ -235,3 +247,23 @@ def test_nurse_review_card_stays_open_after_ack(page, server):
     card.get_by_role("button", name="I’m handling this").click()
     page.get_by_text(re.compile(r"^All \(")).click()
     expect(card.get_by_test_id("still-open")).to_contain_text("booking stays on hold")
+
+
+def test_in_progress_view_keeps_acknowledged_open_requests_with_their_owner(page, server):
+    text, marker = unique("My son had a seizure")
+    book(server, text)
+    login(page, "dr.grigoryan")
+    card = card_for(page, marker)
+    card.get_by_role("button", name="I’m handling this").click()
+    expect(card).to_have_count(0)                                  # left "Waiting"
+    page.get_by_text(re.compile(r"^In progress \(")).click()
+    expect(card.get_by_test_id("still-open")).to_be_visible()
+
+
+def test_in_progress_is_per_owner(page, server):
+    text, marker = unique("Hello, I need an appointment")
+    alert_id = book(server, text)["alert_id"]
+    api(server, f"/api/v1/alerts/{alert_id}/acknowledge", {}, token(server, "nurse.ivanova"))
+    login(page, "dr.grigoryan")
+    page.get_by_text(re.compile(r"^In progress \(")).click()
+    expect(card_for(page, marker)).to_have_count(0)

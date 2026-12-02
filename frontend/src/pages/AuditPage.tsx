@@ -1,12 +1,11 @@
-import { Badge, Button, Card, Code, Group, ScrollArea, Stack, Table, Text, TextInput, Title } from "@mantine/core";
 import { IconRefresh, IconSearch } from "@tabler/icons-react";
+import { MPButton, MPBox, MPTable, MPTextField } from "material-plus-ui";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { AuditEntry } from "../api/types";
+import { PageHead, Tag, type Tone } from "../components/ui";
 
-const ACTION_COLOR: Record<string, string> = {
-  auth: "blue", booking: "teal", alert: "orange", staff: "grape",
-};
+const ACTION_TONE: Record<string, Tone> = { auth: "blue", booking: "green", alert: "orange", staff: "purple" };
 
 export function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
@@ -20,35 +19,26 @@ export function AuditPage() {
   const shown = f ? entries.filter((e) => [e.actor, e.action, e.entity_id, e.detail].some((s) => s.toLowerCase().includes(f))) : entries;
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between" align="flex-end">
-        <div>
-          <Title order={2} fz={24}>Audit log</Title>
-          <Text size="sm" c="dimmed">Append-only record of logins, bookings, alert dispatch, escalation, acknowledgement and duty changes.</Text>
+    <div className="stack" style={{ ["--gap" as string]: "16px" }}>
+      <PageHead title="Audit log"
+        subtitle="Append-only record of logins, bookings, alert dispatch, escalation, acknowledgement and duty changes."
+        action={<MPButton variant="outlined" startIcon={<IconRefresh size={16} />} onClick={load}>Refresh</MPButton>} />
+      <MPTextField type="search" aria-label="Filter" placeholder="Filter by actor, action, id…" value={filter} onChange={setFilter}
+        startIcon={<IconSearch size={16} />} fullWidth />
+      {error && <p className="text-danger">{error}</p>}
+      <MPBox padded={false}>
+        <div className="scroll-x">
+          <MPTable striped hoverable size="sm" items={shown} getRowKey={(e) => e.id ?? `${e.at}-${e.action}`} empty="No entries"
+            style={{ minWidth: 760 }}
+            headers={[
+              { key: "at", label: "Time", render: (e) => <span style={{ whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString()}</span> },
+              { key: "actor", label: "Actor", render: (e) => <span className="semibold">{e.actor}</span> },
+              { key: "action", label: "Action", render: (e) => <Tag tone={ACTION_TONE[e.action.split(".")[0] ?? ""] ?? "neutral"}>{e.action}</Tag> },
+              { key: "entity", label: "Entity", render: (e) => <span style={{ whiteSpace: "nowrap" }}>{e.entity_type} <code>{e.entity_id}</code></span> },
+              { key: "detail", label: "Detail", render: (e) => <span className="muted">{e.detail}</span> },
+            ]} />
         </div>
-        <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={load}>Refresh</Button>
-      </Group>
-      <TextInput leftSection={<IconSearch size={16} />} placeholder="Filter by actor, action, id…" value={filter}
-        onChange={(e) => setFilter(e.currentTarget.value)} aria-label="Filter" />
-      {error && <Text className="text-danger">{error}</Text>}
-      <Card padding={0}>
-        <ScrollArea>
-          <Table striped highlightOnHover verticalSpacing="xs" miw={760}>
-            <Table.Thead><Table.Tr><Table.Th>Time</Table.Th><Table.Th>Actor</Table.Th><Table.Th>Action</Table.Th><Table.Th>Entity</Table.Th><Table.Th>Detail</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>
-              {shown.map((e) => (
-                <Table.Tr key={e.id ?? `${e.at}-${e.action}`}>
-                  <Table.Td style={{ whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString()}</Table.Td>
-                  <Table.Td fw={500}>{e.actor}</Table.Td>
-                  <Table.Td><Badge variant="light" tt="none" color={ACTION_COLOR[e.action.split(".")[0] ?? ""] ?? "gray"}>{e.action}</Badge></Table.Td>
-                  <Table.Td style={{ whiteSpace: "nowrap" }}>{e.entity_type} <Code>{e.entity_id}</Code></Table.Td>
-                  <Table.Td c="dimmed">{e.detail}</Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </ScrollArea>
-      </Card>
-    </Stack>
+      </MPBox>
+    </div>
   );
 }

@@ -1,29 +1,37 @@
-import { Badge, Group, Text, Tooltip } from "@mantine/core";
-import type { Finding } from "../api/types";
+import { MPTooltip } from "material-plus-ui";
+import type { Finding, Lang } from "../api/types";
+import { FINDING_TEXT, MODIFIER_TEXT } from "../i18n/patient";
+import { Tag } from "./ui";
 
 type Variant = "present" | "negated" | "historical";
 
-export function FindingList({ findings, variant = "present" }: { findings: Finding[]; variant?: Variant }) {
+interface Props {
+  findings: Finding[];
+  variant?: Variant;
+  /** Language of the result: modifier tags ("severe", "radiating") are shown in it. */
+  lang?: Lang;
+}
+
+export function FindingList({ findings, variant = "present", lang = "en" }: Props) {
   return (
-    <Group gap={8}>
+    <div className="row">
       {findings.map((f) => {
-        const tip = variant === "negated" ? `Negated by “${f.negation_cue}”`
-          : variant === "historical" ? `Past history: “${f.temporal_cue}”`
+        const tip = variant === "negated" ? `${FINDING_TEXT.negatedBy[lang]} “${f.negation_cue}”`
+          : variant === "historical" ? `${FINDING_TEXT.pastHistory[lang]} “${f.temporal_cue}”`
           : `SNOMED CT ${f.sctid} · ${f.fsn} · “${f.evidence}”`;
+        const extra = variant === "historical" ? f.temporal_cue
+          : f.modifiers.length ? f.modifiers.map((m) => MODIFIER_TEXT[m]?.[lang] ?? m).join(" · ")
+          : f.source === "semantic" ? FINDING_TEXT.approx[lang] : null;
         return (
-          <Tooltip key={f.key} label={tip} multiline maw={320} withArrow>
-            <Badge size="lg" radius="md" tt="none" fw={500}
-              variant={variant === "present" ? "light" : "outline"}
-              color={variant === "present" ? "brand" : "gray"}
-              td={variant === "negated" ? "line-through" : undefined}
-              rightSection={variant === "historical" ? <Text span size="xs">{f.temporal_cue}</Text>
-                : f.modifiers.length ? <Text span size="xs" c="dimmed">{f.modifiers.join(" · ")}</Text>
-                : f.source === "semantic" ? <Text span size="xs" className="text-warning">approx.</Text> : null}>
+          <MPTooltip key={f.key} content={tip}>
+            <Tag tone={variant === "present" ? "brand" : "neutral"} outline={variant !== "present"}
+              className={variant === "negated" ? "negated" : undefined} tabIndex={0}>
               {f.term}
-            </Badge>
-          </Tooltip>
+              {extra && <span className={`tag-extra${f.source === "semantic" && variant === "present" && !f.modifiers.length ? " text-warning" : ""}`}>{extra}</span>}
+            </Tag>
+          </MPTooltip>
         );
       })}
-    </Group>
+    </div>
   );
 }

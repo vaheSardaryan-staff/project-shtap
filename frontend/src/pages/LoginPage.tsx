@@ -1,8 +1,9 @@
-import { Alert, Anchor, Badge, Button, Card, Code, Group, PasswordInput, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title } from "@mantine/core";
+import { MPAlert, MPButton, MPCard, MPTextField } from "material-plus-ui";
 import { IconAlertCircle, IconLock } from "@tabler/icons-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { Tag } from "../components/ui";
 
 const DEMO_USERS = [
   ["dr.grigoryan", "ED physician", "physician"],
@@ -38,32 +39,30 @@ export function LoginPage() {
   };
 
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }} maw={860} mx="auto" mt="xl" spacing="lg">
-      <Card padding="xl" component="section" aria-labelledby="login-title">
-        <ThemeIcon size={48} radius="md" variant="light" mb="md"><IconLock size={26} /></ThemeIcon>
-        <Title order={2} id="login-title">Staff sign in</Title>
-        <Text c="dimmed" size="sm" mb="lg">Alerts, roster and audit log are for clinical staff only. Patients never need to sign in.</Text>
-        <form onSubmit={submit}>
-          <Stack>
-            <TextInput label="Username" autoComplete="username" value={username} onChange={(e) => setUsername(e.currentTarget.value)} required />
-            <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
-            <Button type="submit" loading={busy} size="md" fullWidth>Sign in</Button>
-            {error && <Alert color="red" icon={<IconAlertCircle size={18} />} role="alert">{error}</Alert>}
-          </Stack>
+    <div className="grid-login">
+      <MPCard render={<section aria-labelledby="login-title" />}>
+        <span className="pipeline-icon" style={{ width: 48, height: 48, borderRadius: 12, marginBottom: 16 }}><IconLock size={26} aria-hidden /></span>
+        <h1 id="login-title">Staff sign in</h1>
+        <p className="small muted" style={{ margin: "4px 0 20px" }}>Alerts, roster and audit log are for clinical staff only. Patients never need to sign in.</p>
+        <form onSubmit={submit} className="stack" style={{ ["--gap" as string]: "16px" }}>
+          <MPTextField label="Username" autoComplete="username" value={username} onChange={setUsername} required fullWidth />
+          <MPTextField label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} required fullWidth />
+          <MPButton type="submit" loading={busy} size="lg" fullWidth>Sign in</MPButton>
+          {error && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{error}</MPAlert>}
         </form>
-      </Card>
-      <Card padding="xl" bg="var(--mantine-color-default-hover)">
-        <Title order={4}>Demo accounts</Title>
-        <Text size="sm" c="dimmed" mb="md">Seeded in development only, refused in production. Password <Code>demo1234</Code>. Click one to fill the form.</Text>
-        <Stack gap="sm">
+      </MPCard>
+      <MPCard variant="filled">
+        <h2 style={{ fontSize: 16 }}>Demo accounts</h2>
+        <p className="small muted" style={{ margin: "4px 0 16px" }}>Seeded in development only, refused in production. Password <code>demo1234</code>. Click one to fill the form.</p>
+        <div className="stack">
           {DEMO_USERS.map(([u, role, kind]) => (
-            <Group key={u} justify="space-between">
-              <Anchor component="button" type="button" fw={600} onClick={() => { setUsername(u); setPassword("demo1234"); }}>{u}</Anchor>
-              <Badge variant="light" color={kind === "admin" ? "grape" : kind === "nurse" ? "teal" : "blue"}>{role}</Badge>
-            </Group>
+            <div key={u} className="row between">
+              <button type="button" className="link-btn" onClick={() => { setUsername(u); setPassword("demo1234"); }}>{u}</button>
+              <Tag tone={kind === "admin" ? "purple" : kind === "nurse" ? "green" : "blue"}>{role}</Tag>
+            </div>
           ))}
-        </Stack>
-      </Card>
-    </SimpleGrid>
+        </div>
+      </MPCard>
+    </div>
   );
 }

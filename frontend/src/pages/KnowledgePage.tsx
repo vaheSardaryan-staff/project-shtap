@@ -1,9 +1,13 @@
-import { Badge, Card, Code, Group, Progress, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
 import { IconBook2, IconListCheck, IconSearch } from "@tabler/icons-react";
+import { MPBox, MPSelect, MPTab, MPTable, MPTabPanel, MPTabs, MPTextField } from "material-plus-ui";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
-import type { Concept, Lang, RulesResponse } from "../api/types";
-import { humanize, LEVEL_COLOR } from "../theme/theme";
+import type { Concept, Lang, Level, RulesResponse } from "../api/types";
+import { PageHead, Tag, type Tone } from "../components/ui";
+import { humanize } from "../theme/theme";
+
+const FLOOR_TONE: Record<number, Tone> = { 1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue" };
+const acuityLevel = (w: number): Level => (w >= 70 ? 1 : w >= 40 ? 2 : 4);
 
 export function KnowledgePage() {
   const [concepts, setConcepts] = useState<Concept[]>([]);
@@ -23,69 +27,62 @@ export function KnowledgePage() {
     .filter((r) => !q || [r.id, r.title, r.category, r.rationale, ...r.concepts].some((s) => s.toLowerCase().includes(q))), [rules, q]);
 
   return (
-    <Stack gap="md">
-      <div>
-        <Title order={2} fz={24}>Knowledge base</Title>
-        <Text size="sm" c="dimmed">
-          Curated SNOMED CT subset and clinical inference rules, loaded from versioned YAML and validated at start-up.
-          {rules && <> Rules <Code>{rules.version}</Code>.</>}
-        </Text>
+    <div className="stack" style={{ ["--gap" as string]: "16px" }}>
+      <PageHead title="Knowledge base" subtitle={<>
+        Curated SNOMED CT subset and clinical inference rules, loaded from versioned YAML and validated at start-up.
+        {rules && <> Rules <code>{rules.version}</code>.</>}
+      </>} />
+      <div className="row top" style={{ ["--gap" as string]: "12px" }}>
+        <div style={{ flex: "1 1 260px" }}>
+          <MPTextField type="search" aria-label="Search" placeholder="Search code, term, rule…" value={query} onChange={setQuery}
+            startIcon={<IconSearch size={16} />} fullWidth />
+        </div>
+        <div style={{ width: 220 }}>
+          <MPSelect label="Term language" value={lang} onValueChange={(v) => setLang((v ?? "en") as Lang)} fullWidth
+            items={[{ value: "en", label: "English terms" }, { value: "ru", label: "Русские термины" }, { value: "hy", label: "Հայերեն տերմիններ" }]} />
+        </div>
       </div>
-      <Group>
-        <TextInput leftSection={<IconSearch size={16} />} placeholder="Search code, term, rule…" value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)} style={{ flex: "1 1 260px" }} aria-label="Search" />
-        <Select w={190} value={lang} onChange={(v) => setLang((v ?? "en") as Lang)} aria-label="Term language" allowDeselect={false}
-          data={[{ value: "en", label: "English terms" }, { value: "ru", label: "Русские термины" }, { value: "hy", label: "Հայերեն տերմիններ" }]} />
-      </Group>
-      {error && <Text className="text-danger">{error}</Text>}
-      <Card padding={0}>
-        <Tabs defaultValue="concepts">
-          <Tabs.List px="md" pt="xs">
-            <Tabs.Tab value="concepts" leftSection={<IconBook2 size={16} />}>Concepts <Badge size="sm" variant="light" ml={4}>{filteredConcepts.length}</Badge></Tabs.Tab>
-            <Tabs.Tab value="rules" leftSection={<IconListCheck size={16} />}>Rules <Badge size="sm" variant="light" ml={4}>{filteredRules.length}</Badge></Tabs.Tab>
-          </Tabs.List>
-          <Tabs.Panel value="concepts" p="md">
-            <ScrollArea>
-              <Table striped highlightOnHover verticalSpacing="xs" miw={720}>
-                <Table.Thead><Table.Tr><Table.Th>SCTID</Table.Th><Table.Th>Term</Table.Th><Table.Th>Fully specified name</Table.Th><Table.Th>Body system</Table.Th><Table.Th w={170}>Acuity weight</Table.Th></Table.Tr></Table.Thead>
-                <Table.Tbody>
-                  {filteredConcepts.map((c) => (
-                    <Table.Tr key={c.key}>
-                      <Table.Td><Code>{c.sctid}</Code></Table.Td>
-                      <Table.Td fw={500}>{c.term}</Table.Td>
-                      <Table.Td c="dimmed">{c.fsn}</Table.Td>
-                      <Table.Td><Badge variant="default" tt="none">{humanize(c.body_system)}</Badge></Table.Td>
-                      <Table.Td>
-                        <Group gap={8} wrap="nowrap">
-                          <Progress aria-hidden value={c.acuity_weight} w={100} color={c.acuity_weight >= 70 ? "red" : c.acuity_weight >= 40 ? "orange" : "teal"} />
-                          <Text size="sm" fw={600}>{c.acuity_weight}</Text>
-                        </Group>
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </ScrollArea>
-          </Tabs.Panel>
-          <Tabs.Panel value="rules" p="md">
-            <Stack gap={0}>
+      {error && <p className="text-danger">{error}</p>}
+      <MPBox padded={false}>
+        <MPTabs defaultValue="concepts" aria-label="Knowledge base sections">
+          <MPTab value="concepts" icon={<IconBook2 size={16} />}>Concepts <Tag tone="brand" small>{filteredConcepts.length}</Tag></MPTab>
+          <MPTab value="rules" icon={<IconListCheck size={16} />}>Rules <Tag tone="brand" small>{filteredRules.length}</Tag></MPTab>
+          <MPTabPanel value="concepts">
+            <div className="scroll-x" style={{ padding: 16 }}>
+              <MPTable striped hoverable size="sm" items={filteredConcepts} getRowKey={(c) => c.key} style={{ minWidth: 720 }}
+                headers={[
+                  { key: "sctid", label: "SCTID", render: (c) => <code>{c.sctid}</code> },
+                  { key: "term", label: "Term", render: (c) => <span className="semibold">{c.term}</span> },
+                  { key: "fsn", label: "Fully specified name", render: (c) => <span className="muted">{c.fsn}</span> },
+                  { key: "body", label: "Body system", render: (c) => <Tag outline>{humanize(c.body_system)}</Tag> },
+                  { key: "weight", label: "Acuity weight", width: 170, render: (c) => (
+                    <span className="row nowrap" style={{ ["--gap" as string]: "8px" }}>
+                      <span className="acuity" data-level={acuityLevel(c.acuity_weight)} aria-hidden><span style={{ width: `${c.acuity_weight}%` }} /></span>
+                      <span className="small semibold">{c.acuity_weight}</span>
+                    </span>
+                  ) },
+                ]} />
+            </div>
+          </MPTabPanel>
+          <MPTabPanel value="rules">
+            <div style={{ padding: "0 16px 8px" }}>
               {filteredRules.map((r) => (
-                <div key={r.id} style={{ padding: "12px 0", borderBottom: "1px solid var(--mantine-color-default-border)" }}>
-                  <Group gap={6} mb={4}>
-                    <Text fw={600}>{r.title}</Text>
-                    <Badge variant="default" tt="none">{humanize(r.category)}</Badge>
-                    {r.floor && <Badge color={LEVEL_COLOR[r.floor as 1]} variant="light">at least P{r.floor}</Badge>}
-                    {r.add > 0 && <Badge color="orange" variant="light">+{r.add}</Badge>}
-                    {r.flags.map((f) => <Badge key={f} variant="outline" color="brand" tt="none">{humanize(f)}</Badge>)}
-                  </Group>
-                  <Text size="sm">{r.rationale}</Text>
-                  <Text size="xs" c="dimmed" mt={2}><Code fz="xs">{r.id}</Code>{r.concepts.length > 0 && <> · {r.concepts.join(", ")}</>}</Text>
+                <div key={r.id} className="rule-item">
+                  <div className="row" style={{ ["--gap" as string]: "6px", marginBottom: 4 }}>
+                    <span className="semibold">{r.title}</span>
+                    <Tag outline>{humanize(r.category)}</Tag>
+                    {r.floor && <Tag tone={FLOOR_TONE[r.floor]}>at least P{r.floor}</Tag>}
+                    {r.add > 0 && <Tag tone="orange">+{r.add}</Tag>}
+                    {r.flags.map((f) => <Tag key={f} tone="brand">{humanize(f)}</Tag>)}
+                  </div>
+                  <p className="small">{r.rationale}</p>
+                  <p className="xs muted" style={{ marginTop: 2 }}><code>{r.id}</code>{r.concepts.length > 0 && <> · {r.concepts.join(", ")}</>}</p>
                 </div>
               ))}
-            </Stack>
-          </Tabs.Panel>
-        </Tabs>
-      </Card>
-    </Stack>
+            </div>
+          </MPTabPanel>
+        </MPTabs>
+      </MPBox>
+    </div>
   );
 }
