@@ -62,7 +62,8 @@ class TokenStream:
 
     def clauses(self) -> List[List[Token]]:
         """Split into clauses on punctuation."""
-        out, current = [], []
+        out: List[List[Token]] = []
+        current: List[Token] = []
         for tok in self.tokens:
             if tok.is_punct:
                 if current:

@@ -8,3 +8,9 @@ htmlcov/
 .env
 .env.*
 !.env.example
+.mypy_cache/
+.ruff_cache/
+triage.db
+triage.db-*
+frontend/node_modules/
+frontend/dist/

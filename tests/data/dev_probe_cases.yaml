@@ -1,0 +1,168 @@
+# ---------------------------------------------------------------------------
+# DEVELOPMENT probe corpus (v2.0). Used for tuning, together with
+# cross_lingual_cases.yaml.
+# ---------------------------------------------------------------------------
+# Written after the v1 failure analysis, to cover phenomena v1 could not
+# handle: patient-named diagnoses, choking, ongoing seizures, postpartum
+# bleeding, fractures, ingestions, asthma severity, renal colic,
+# dehydration, past history vs. current symptoms, superlatives and lookalike
+# terms ("hay fever"). Sentences differ from the frozen held-out corpus
+# (heldout_cases.yaml), which is never used for tuning.
+# Same schema as cross_lingual_cases.yaml.
+# ---------------------------------------------------------------------------
+scenarios:
+  - id: dev_mi_self_report
+    level: 2
+    concepts: [suspected_mi, chest_pain]
+    flags: [ACS_PATHWAY]
+    texts:
+      en: "I'm afraid it's a heart attack, my chest hurts"
+      ru: "Боюсь, это инфаркт, болит в груди"
+      hy: "Վախենում եմ ինֆարկտ է, կուրծքս ցավում է"
+
+  - id: dev_stroke_self_report
+    level: 2
+    concepts: [suspected_stroke]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "I think my mother is having a stroke"
+      ru: "Похоже, у мамы инсульт"
+      hy: "Կարծում եմ մայրիկս ինսուլտ է ստանում"
+
+  - id: dev_choking_cannot_breathe
+    level: 1
+    concepts: [choking, dyspnea]
+    flags: [RESUSCITATION]
+    texts:
+      en: "He is choking on food and cannot breathe"
+      ru: "Он подавился едой и не может дышать"
+      hy: "Նա խեղդվում է ուտելիքից և չի կարողանում շնչել"
+
+  - id: dev_seizure_ongoing
+    level: 1
+    concepts: [seizure]
+    texts:
+      en: "She is still convulsing, for five minutes now"
+      ru: "У неё до сих пор судороги, уже пять минут"
+      hy: "Նա արդեն հինգ րոպե ցնցումներ ունի"
+
+  - id: dev_postpartum_bleeding
+    level: 1
+    concepts: [bleeding]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "Two days after giving birth I am bleeding heavily"
+      ru: "Через два дня после родов сильное кровотечение"
+      hy: "Ծննդաբերությունից երկու օր անց ուժեղ արյունահոսություն ունեմ"
+
+  - id: dev_fracture_deformity
+    level: 2
+    concepts: [injury]
+    texts:
+      en: "My arm is broken and the bone came through the skin"
+      ru: "Сломал руку, кость торчит наружу"
+      hy: "Ձեռքս կոտրվել է, ոսկորը դուրս է եկել"
+
+  - id: dev_tablet_ingestion
+    level: 2
+    concepts: [poisoning]
+    flags: [TOXICOLOGY_PATHWAY]
+    texts:
+      en: "My son swallowed a handful of my tablets"
+      ru: "Сын проглотил горсть моих таблеток"
+      hy: "Տղաս կուլ է տվել իմ դեղահաբերից մի բուռ"
+
+  # "Barely able to breathe" may be life-threatening asthma (BTS/SIGN), so
+  # P1 or P2 are both acceptable.
+  - id: dev_asthma_severe
+    level_at_most: 2
+    concepts: [wheezing]
+    texts:
+      en: "Bad asthma attack, I can barely breathe"
+      ru: "Тяжелый приступ астмы, едва могу дышать"
+      hy: "Ասթմայի ծանր նոպա, հազիվ եմ շնչում"
+
+  - id: dev_asthma_attack_not_seizure
+    absent: [seizure]
+    concepts: [wheezing]
+    level_at_most: 3
+    texts:
+      en: "I am having an asthma attack"
+      ru: "У меня приступ астмы"
+      hy: "Ասթմայի նոպա ունեմ"
+
+  - id: dev_renal_colic
+    level: 3
+    concepts: [flank_pain]
+    texts:
+      en: "Severe pain in my right side, it comes in waves"
+      ru: "Сильная боль в правом боку, накатывает волнами"
+      hy: "Ուժեղ ցավ աջ կողքիս, ալիքներով է գալիս"
+
+  - id: dev_hematuria
+    level: 4
+    concepts: [hematuria]
+    texts:
+      en: "There is blood in my urine"
+      ru: "В моче кровь"
+      hy: "Մեզիս մեջ արյուն կա"
+
+  - id: dev_child_not_drinking
+    level: 3
+    concepts: [vomiting, dehydration]
+    texts:
+      en: "My toddler keeps vomiting and is not drinking"
+      ru: "Малыш постоянно рвет и не пьет"
+      hy: "Փոքրիկս անընդհատ փսխում է և չի խմում"
+
+  - id: dev_history_stroke
+    level: 5
+    absent: [suspected_stroke]
+    texts:
+      en: "Had a stroke two years ago, now I just need my blood pressure pills"
+      ru: "Инсульт был два года назад, сейчас нужны таблетки от давления"
+      hy: "Երկու տարի առաջ ինսուլտ եմ տարել, հիմա ճնշման դեղեր են պետք"
+
+  - id: dev_since_last_week_is_current
+    level_at_most: 2
+    concepts: [chest_pain]
+    texts:
+      en: "Chest pain since last week, getting worse"
+      ru: "Боль в груди с прошлой недели, усиливается"
+      hy: "Անցյալ շաբաթվանից կուրծքս ցավում է, վատանում է"
+
+  - id: dev_hay_fever
+    level: 5
+    absent: [fever]
+    concepts: [sneezing]
+    texts:
+      en: "Sneezing a lot, it's my hay fever again"
+      ru: "Постоянно чихаю, опять сенная лихорадка"
+      hy: "Շատ եմ փռշտում, խոտի տենդն է նորից"
+
+  - id: dev_superlative_headache
+    level: 2
+    concepts: [headache]
+    flags: [SAH_SUSPECTED]
+    texts:
+      en: "The worst headache I've ever had, it started suddenly"
+      ru: "Самая сильная головная боль в моей жизни, началась внезапно"
+      hy: "Իմ ամենասաստիկ գլխացավն է, սկսվեց հանկարծակի"
+
+  - id: dev_infant_weeks_fever
+    level: 2
+    concepts: [fever]
+    texts:
+      en: "Our 5 week old has a fever of 38.1"
+      ru: "Малышу 5 недель, температура 38,1"
+      hy: "5 շաբաթական երեխան ունի 38.1 ջերմություն"
+
+  - id: dev_lower_abdomen
+    level: 3
+    concepts: [abdominal_pain]
+    texts:
+      en: "Sharp pain in the lower left part of my abdomen"
+      ru: "Острая боль внизу живота слева"
+      hy: "Ուժեղ ցավ որովայնիս ձախ ստորին հատվածում"
+
+no_findings: []

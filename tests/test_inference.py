@@ -146,8 +146,8 @@ class TestEndToEnd:
         assert "ambulance" in assess("Grandma is not breathing").recommendation
 
     def test_language_hint_overrides_response_language(self, service):
-        from app.schemas import TriageRequest
-        result = service.assess(TriageRequest(text="chest pain", language="hy"))
+        from app.domain.triage import TriageInput
+        result = service.assess(TriageInput(text="chest pain", language="hy"))
         assert result.language.detected == "en"
         assert result.language.response_language == "hy"
         assert result.findings[0].term == "Կրծքավանդակի ցավ"

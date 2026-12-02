@@ -18,14 +18,14 @@ RECOMMENDATIONS: Dict[int, Dict[str, str]] = {
         "hy": "Հնարավոր է կյանքին սպառնացող վիճակ։ Անմիջապես զանգահարեք շտապ օգնություն ({num})։ Մի սպասեք հերթագրմանը։",
     },
     2: {
-        "en": "Your symptoms need urgent medical attention. The on-duty clinician has been alerted and will contact you within 10 minutes. If you get worse, call {num}.",
-        "ru": "Ваши симптомы требуют срочной медицинской помощи. Дежурный врач уведомлён и свяжется с вами в течение 10 минут. При ухудшении звоните {num}.",
-        "hy": "Ձեր ախտանիշները պահանջում են շտապ բժշկական օգնություն։ Հերթապահ բժիշկը տեղեկացված է և կկապվի ձեզ հետ 10 րոպեի ընթացքում։ Վիճակի վատացման դեպքում զանգահարեք {num}։",
+        "en": "Your symptoms need urgent medical attention. Do not wait for a routine appointment: contact a doctor now. If you get worse, call {num}.",
+        "ru": "Ваши симптомы требуют срочной медицинской помощи. Не ждите плановой записи: обратитесь к врачу сейчас. При ухудшении звоните {num}.",
+        "hy": "Ձեր ախտանիշները պահանջում են շտապ բժշկական օգնություն։ Մի սպասեք պլանային հերթագրմանը․ դիմեք բժշկի հենց հիմա։ Վիճակի վատացման դեպքում զանգահարեք {num}։",
     },
     3: {
-        "en": "You should be seen today. A same-day urgent appointment is being reserved for you.",
-        "ru": "Вас необходимо осмотреть сегодня. Для вас резервируется срочный приём в тот же день.",
-        "hy": "Ձեզ անհրաժեշտ է այսօր զննվել։ Ձեզ համար ամրագրվում է նույն օրվա հրատապ ընդունելություն։",
+        "en": "You should be seen by a doctor today. If you get worse, call {num}.",
+        "ru": "Вас должен осмотреть врач сегодня. При ухудшении звоните {num}.",
+        "hy": "Ձեզ անհրաժեշտ է այսօր զննվել բժշկի մոտ։ Վիճակի վատացման դեպքում զանգահարեք {num}։",
     },
     4: {
         "en": "A standard appointment is appropriate. Seek help sooner if your symptoms get worse.",

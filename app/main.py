@@ -3,87 +3,108 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Optional
+from typing import Any, AsyncIterator, Dict, Optional
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
-from app.api.routes import router
-from app.config import Settings
-from app.engine.triage_service import TriageService
-from app.knowledge import KnowledgeBase, get_knowledge_base
-from app.orchestration.booking import BookingService
-from app.orchestration.notifications import AlertService, InboxChannel, LogChannel, WebhookChannel
-from app.orchestration.router import PriorityRouter
-from app.orchestration.staff import StaffRoster
+from app.api.routers import alerts, auth, bookings, events, knowledge, ops, staff, triage
+from app.container import Services, build_services, start_services, stop_services
+from app.core.config import Settings
+from app.core.middleware import RequestContextMiddleware
 
-STATIC_DIR = Path(__file__).parent / "static"
+log = logging.getLogger("app")
 
-
-@dataclass
-class Services:
-    settings: Settings
-    kb: KnowledgeBase
-    triage: TriageService
-    roster: StaffRoster
-    alerts: AlertService
-    inbox: InboxChannel
-    bookings: BookingService
-
-
-def build_services(settings: Optional[Settings] = None) -> Services:
-    settings = settings or Settings()
-    kb = get_knowledge_base()
-    triage = TriageService(kb, settings)
-    roster = StaffRoster()
-    inbox = InboxChannel()
-    channels = [LogChannel(), inbox]
-    if settings.webhook_url:
-        channels.append(WebhookChannel(settings.webhook_url))
-    alerts = AlertService(roster, channels, settings.ack_timeouts, settings.escalation_check_interval)
-    bookings = BookingService(triage, PriorityRouter(), alerts)
-    return Services(settings, kb, triage, roster, alerts, inbox, bookings)
+_API_ROUTERS = (auth.router, triage.router, bookings.router, alerts.router, staff.router,
+                events.router, knowledge.router, ops.router)
+# Paths the SPA fallback must never swallow.
+_RESERVED_PREFIXES = ("api/", "docs", "redoc", "openapi.json", "health")
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     settings = settings or Settings()
+    settings.validate()
     logging.basicConfig(level=settings.log_level,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        await app.state.services.alerts.start()
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        svc: Services = app.state.services
+        await start_services(svc)
+        log.info("started: env=%s db=%s kb=%s", settings.env,
+                 settings.database_url.split("://")[0], svc.kb.versions)
         yield
-        await app.state.services.alerts.stop()
+        await stop_services(svc)
 
     app = FastAPI(
         title=settings.app_name,
-        version="1.0.0",
+        version=settings.version,
         description=(
             "Trilingual (Armenian · Russian · English) symptom triage engine built on a SNOMED CT "
             "knowledge layer with explainable rule inference, plus a priority router that "
-            "intercepts high-urgency bookings and alerts on-duty staff."
+            "intercepts high-urgency bookings and alerts on-duty staff.\n\n"
+            "**Staff endpoints** need a bearer token from `POST /api/v1/auth/login`."
         ),
         lifespan=lifespan,
     )
     app.state.services = build_services(settings)
-    app.include_router(router, prefix=settings.api_prefix)
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["GET", "POST", "PATCH"],
+                       allow_headers=["Authorization", "Content-Type", "X-Request-ID"])
+    app.add_middleware(RequestContextMiddleware)
+    for router in _API_ROUTERS:
+        app.include_router(router, prefix=settings.api_prefix)
 
-    @app.get("/health", tags=["ops"])
-    async def health():
-        svc = app.state.services
-        return {"status": "ok", "versions": {**svc.kb.versions,
-                                             "semantic_backend": svc.triage.semantic_backend},
-                "concepts": len(svc.kb.ontology), "rules": len(svc.kb.rules.rules),
-                "lexicon_matchers": len(svc.kb.lexicon.matchers)}
+    @app.get("/health", tags=["ops"], summary="Liveness and readiness (database reachable)")
+    async def health() -> JSONResponse:
+        svc: Services = app.state.services
+        body: Dict[str, Any] = {
+            "status": "ok", "version": settings.version,
+            "versions": {**svc.kb.versions, "semantic_backend": svc.triage.semantic_backend},
+            "concepts": len(svc.kb.ontology), "rules": len(svc.kb.rules.rules),
+            "lexicon_matchers": len(svc.kb.lexicon.matchers),
+            "live_subscribers": svc.bus.subscriber_count,
+        }
+        try:
+            async with svc.db.engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            body["database"] = "ok"
+        except Exception as exc:  # pragma: no cover - exercised only when the DB is down
+            log.error("health check: database unavailable: %s", exc)
+            body.update(status="degraded", database="unavailable")
+            return JSONResponse(body, status_code=503)
+        return JSONResponse(body)
 
-    @app.get("/", include_in_schema=False)
-    async def demo_console():
-        return FileResponse(STATIC_DIR / "index.html")
-
+    _mount_frontend(app, settings)
     return app
+
+
+def _mount_frontend(app: FastAPI, settings: Settings) -> None:
+    """Serve the built React app (``frontend/dist``) with client-side routing fallback."""
+    dist = settings.frontend_dist
+    index = dist / "index.html"
+    if not index.is_file():
+        @app.get("/", include_in_schema=False)
+        async def no_frontend() -> JSONResponse:
+            return JSONResponse({"message": "API is running. Frontend not built: "
+                                            "run `make frontend` (or use the Vite dev server).",
+                                 "docs": "/docs"})
+        return
+
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path.startswith(_RESERVED_PREFIXES):
+            raise HTTPException(404)
+        candidate = (dist / path).resolve()
+        if path and candidate.is_file() and dist.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 app = create_app()

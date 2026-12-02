@@ -197,3 +197,79 @@ class TestDemographics:
     ])
     def test_pregnancy(self, extract, text, pregnant):
         assert extract(text).demographics.pregnant is pregnant
+
+
+class TestTemporality:
+    """v2: past history must not drive urgency; present-time cues override (safety bias)."""
+
+    @pytest.mark.parametrize("text", [
+        "I had chest pain last year",
+        "В прошлом году болела грудь",
+        "Անցյալ տարի կուրծքս ցավում էր",
+        "Chest pain two years ago, but today only a cough",
+    ])
+    def test_past_symptom_is_historical(self, extract, text):
+        r = extract(text)
+        assert "chest_pain" in keys(r.historical)
+        assert "chest_pain" not in keys(r.findings)
+
+    @pytest.mark.parametrize("text", [
+        "Chest pain since last year",
+        "Боль в груди с прошлого года",
+        "Chest pain started last week and is still there",
+    ])
+    def test_current_cue_overrides(self, extract, text):
+        r = extract(text)
+        assert "chest_pain" in keys(r.findings) and not r.historical
+
+    def test_scope_is_the_clause(self, extract):
+        r = extract("Had a stroke years ago, now severe headache")
+        assert "suspected_stroke" in keys(r.historical)
+        assert "headache" in keys(r.findings)
+
+    def test_measured_fever_is_never_historical(self, extract):
+        assert "fever" in keys(extract("Last year I was tested, temperature 39.2").findings)
+
+
+class TestSemanticGuards:
+    def test_polarity_guard(self, assess):
+        """v1 bug: 'եմ շնչում' (I am breathing) fuzzy-matched 'չի շնչում' (NOT breathing)."""
+        r = assess("Ասթմայի նոպա, հազիվ եմ շնչում")
+        assert "respiratory_arrest" not in {f.key for f in r.findings}
+
+    def test_stopword_is_not_a_symptom(self, assess):
+        assert "fever" not in {f.key for f in assess("Worst headache I have ever had").findings}
+
+    def test_barely_is_not_cough(self, extract):
+        assert "cough" not in keys(extract("հազիվ եմ քայլում").findings)
+
+    @pytest.mark.parametrize("text", ["my hay fever is back", "сенная лихорадка", "խոտի տենդ"])
+    def test_hay_fever_is_not_fever(self, assess, text):
+        assert "fever" not in {f.key for f in assess(text).findings}
+
+
+class TestNewContexts:
+    @pytest.mark.parametrize("text", [
+        "She gave birth yesterday and is bleeding heavily",
+        "После родов сильное кровотечение",
+        "Ծննդաբերությունից հետո ուժեղ արյունահոսություն",
+    ])
+    def test_postpartum_haemorrhage(self, assess, text):
+        r = assess(text)
+        assert r.demographics.postpartum and r.priority.level == 1
+        assert "OBS_POSTPARTUM_HAEMORRHAGE_SEVERE" in {x.id for x in r.fired_rules}
+
+    def test_seizure_ten_minutes_ago_is_not_ongoing(self, assess):
+        assert assess("У сына были судороги десять минут назад").priority.level == 2
+        assert assess("Судороги не прекращаются уже 10 минут").priority.level == 1
+
+    def test_asthma_attack_is_not_a_seizure(self, extract):
+        r = extract("Ասթմայի նոպա ունեմ")
+        assert "wheezing" in keys(r.findings) and "seizure" not in keys(r.findings)
+
+
+def test_modifier_words_are_not_fuzzy_matched(assess):
+    """'սաստիկ' (severe) was fuzzy-matched as chills and stole the modifier."""
+    r = assess("Հանկարծակի սաստիկ գլխացավ, կյանքիս ամենաուժեղը")
+    assert {f.key for f in r.findings} == {"headache"}
+    assert r.priority.level == 2

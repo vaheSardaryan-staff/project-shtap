@@ -1,16 +1,11 @@
-"""Priority router: maps a triage assessment onto an orchestration action.
-
-The routing policy is an explicit, auditable table.  High-urgency
-classifications *intercept* the self-service booking loop: no appointment
-slot is offered and on-duty staff are alerted through the priority queue.
-"""
+"""Priority router: maps an assessment onto an orchestration action."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from app.orchestration.notifications import AlertPriority
-from app.schemas import RouteAction, TriageResponse
+from app.domain.alerts import AlertPriority
+from app.domain.booking import RouteAction, RoutingDecision
+from app.domain.triage import Assessment
 
 # level → (action, intercept booking?, alert priority)
 ROUTING_POLICY: Dict[int, Tuple[RouteAction, bool, Optional[AlertPriority]]] = {
@@ -25,22 +20,13 @@ ROUTING_POLICY: Dict[int, Tuple[RouteAction, bool, Optional[AlertPriority]]] = {
 ALWAYS_ALERT_FLAGS = frozenset({"MENTAL_HEALTH_CRISIS", "STROKE_PATHWAY", "SEPSIS_SCREEN"})
 
 
-@dataclass(frozen=True)
-class RoutingDecision:
-    action: RouteAction
-    intercept_booking: bool
-    alert_priority: Optional[AlertPriority]
-    reason: str
-
-
 class PriorityRouter:
-    def decide(self, assessment: TriageResponse) -> RoutingDecision:
+    def decide(self, assessment: Assessment) -> RoutingDecision:
         level = assessment.priority.level
         action, intercept, priority = ROUTING_POLICY[level]
         reason = f"Triage level {level} ({assessment.priority.code})"
 
         if assessment.requires_human_review and level >= 3:
-            # Uncertain assessments are never silently auto-booked.
             action, intercept = RouteAction.NURSE_REVIEW, True
             priority = priority if priority is not None else AlertPriority.NORMAL
             reason += f"; human review required ({', '.join(assessment.review_reasons)})"

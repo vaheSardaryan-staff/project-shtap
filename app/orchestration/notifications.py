@@ -1,77 +1,23 @@
-"""High-priority staff notification queue with acknowledgement & escalation.
-
-* :class:`AlertService` – single entry point: ``publish`` / ``acknowledge``.
-* An ``asyncio.PriorityQueue`` orders alerts CRITICAL → HIGH → NORMAL, FIFO
-  within a priority, so a resuscitation alert can never wait behind routine
-  traffic.
-* A dispatcher worker assigns each alert to the right on-duty responder and
-  fans it out to every configured channel (log, in-app inbox, webhook).
-* A watchdog re-escalates alerts that are not acknowledged within the
-  priority's deadline to the next rank of the escalation chain.
-"""
+"""High-priority staff notification queue with acknowledgement and escalation."""
 from __future__ import annotations
 
 import asyncio
 import itertools
 import logging
-import uuid
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from enum import IntEnum
-from typing import Dict, List, Optional, Protocol
+from datetime import datetime, timedelta
+from typing import Awaitable, Callable, Dict, List, Optional, Protocol, Tuple
 
-from app.orchestration.staff import StaffMember, StaffRoster
+from app.domain.alerts import Alert, AlertPriority, AlertStatus, utcnow
+from app.domain.ports import AlertRepository, AuditLog, ConcurrencyError, StaffRepository
+from app.domain.staff import AuditEvent, StaffMember
+from app.orchestration.events import DomainEvent, EventBus
+from app.orchestration.staff import select_responder
 
 log = logging.getLogger("alerts")
 
-
-class AlertPriority(IntEnum):
-    CRITICAL = 0
-    HIGH = 1
-    NORMAL = 2
-
-
-class AlertStatus:
-    QUEUED = "QUEUED"
-    DISPATCHED = "DISPATCHED"
-    ESCALATED = "ESCALATED"
-    ACKNOWLEDGED = "ACKNOWLEDGED"
-    UNASSIGNED = "UNASSIGNED"
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-@dataclass
-class AlertEvent:
-    at: datetime
-    event: str
-    detail: str = ""
-
-
-@dataclass
-class Alert:
-    priority: AlertPriority
-    title: str
-    summary: str
-    triage_level: int
-    assessment_id: str
-    flags: List[str] = field(default_factory=list)
-    booking_id: Optional[str] = None
-    patient_id: Optional[str] = None
-    language: Optional[str] = None
-    alert_id: str = field(default_factory=lambda: f"ALR-{uuid.uuid4().hex[:10].upper()}")
-    status: str = AlertStatus.QUEUED
-    created_at: datetime = field(default_factory=_now)
-    assigned_to: Optional[str] = None
-    escalation_step: int = 0
-    ack_deadline: Optional[datetime] = None
-    acknowledged_by: Optional[str] = None
-    history: List[AlertEvent] = field(default_factory=list)
-
-    def log(self, event: str, detail: str = "") -> None:
-        self.history.append(AlertEvent(_now(), event, detail))
+MAX_RETRIES = 5
+# Changes the alert in place; returns the event name, or None for no write.
+Mutation = Callable[[Alert], Awaitable[Optional[str]]]
 
 
 class NotificationChannel(Protocol):
@@ -89,7 +35,7 @@ class LogChannel:
 
 
 class InboxChannel:
-    """In-app staff inbox (what the dashboard polls)."""
+    """In-app inbox per staff member (kept for the CLI demo and tests)."""
     name = "inbox"
 
     def __init__(self) -> None:
@@ -100,102 +46,140 @@ class InboxChannel:
 
 
 class WebhookChannel:  # pragma: no cover - network side effect
-    """POSTs alerts to a pager / messaging integration (e.g. Slack, Telegram bot, SMS gateway)."""
+    """POSTs alerts to a pager / messaging integration (Slack, Telegram bot, SMS gateway)."""
     name = "webhook"
 
-    def __init__(self, url: str, timeout: float = 3.0):
+    def __init__(self, url: str, timeout: float = 3.0, retries: int = 2):
         self.url = url
         self.timeout = timeout
+        self.retries = retries
 
     async def send(self, alert: Alert, recipient: StaffMember) -> None:
         import httpx
 
         payload = {
             "alert_id": alert.alert_id, "priority": alert.priority.name, "title": alert.title,
-            "summary": alert.summary, "triage_level": alert.triage_level, "flags": alert.flags,
-            "recipient": recipient.staff_id, "booking_id": alert.booking_id,
+            "triage_level": alert.triage_level, "flags": alert.flags,
+            "recipient": recipient.staff_id, "escalation_step": alert.escalation_step,
         }
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            await client.post(self.url, json=payload)
+            for attempt in range(self.retries + 1):
+                try:
+                    r = await client.post(self.url, json=payload)
+                    r.raise_for_status()
+                    return
+                except httpx.HTTPError:
+                    if attempt == self.retries:
+                        raise
+                    await asyncio.sleep(0.5 * 2 ** attempt)
 
 
 class AlertService:
-    def __init__(self, roster: StaffRoster, channels: List[NotificationChannel],
+    def __init__(self, alerts: AlertRepository, staff: StaffRepository, audit: AuditLog,
+                 bus: EventBus, channels: List[NotificationChannel],
                  ack_timeouts: Dict[str, float], escalation_interval: float = 5.0):
-        self.roster = roster
+        self.repo = alerts
+        self.staff = staff
+        self.audit = audit
+        self.bus = bus
         self.channels = channels
         self.ack_timeouts = ack_timeouts
         self.escalation_interval = escalation_interval
-        self._alerts: Dict[str, Alert] = {}
         self._seq = itertools.count()
         self._queue: Optional[asyncio.PriorityQueue] = None
         self._tasks: List[asyncio.Task] = []
-
-    # ---------------------------------------------------------------- lifecycle
-    async def start(self) -> None:
+    async def start(self, run_workers: bool = True) -> None:
         self._queue = asyncio.PriorityQueue()
-        self._tasks = [asyncio.create_task(self._dispatch_loop(), name="alert-dispatcher"),
-                       asyncio.create_task(self._watchdog_loop(), name="alert-watchdog")]
-        # Re-queue anything published before the loop started.
-        for alert in self._alerts.values():
-            if alert.status == AlertStatus.QUEUED:
-                self._enqueue(alert)
+        for alert in await self.repo.list_by_status(AlertStatus.QUEUED, AlertStatus.UNASSIGNED):
+            self._enqueue(alert)
+        if run_workers:
+            self._tasks = [asyncio.create_task(self._dispatch_loop(), name="alert-dispatcher"),
+                           asyncio.create_task(self._watchdog_loop(), name="alert-watchdog")]
 
     async def stop(self) -> None:
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks = []
-
-    # ---------------------------------------------------------------- public API
-    def publish(self, alert: Alert) -> Alert:
-        alert.log("queued", f"priority={alert.priority.name}")
-        self._alerts[alert.alert_id] = alert
-        self._enqueue(alert)
+    async def publish(self, alert: Alert) -> Alert:
+        """Store and schedule a standalone alert."""
+        created = self.prepare(alert)
+        await self.repo.add(alert)
+        await self.audit.record(created)
+        self.schedule(alert)
         return alert
 
-    def acknowledge(self, alert_id: str, staff_id: str, note: Optional[str] = None) -> Alert:
-        alert = self._alerts[alert_id]
-        if self.roster.get(staff_id) is None:
+    @staticmethod
+    def prepare(alert: Alert) -> AuditEvent:
+        """Initialise a new alert; returns its audit entry. The caller persists both."""
+        alert.log("queued", f"priority={alert.priority.name}")
+        return AuditEvent("system", "alert.created", "alert", alert.alert_id,
+                          f"{alert.priority.name} P{alert.triage_level}")
+
+    def schedule(self, alert: Alert) -> None:
+        """After the alert is committed: notify dashboards and queue it for dispatch.
+
+        If the process dies before this runs, start-up recovery re-queues the
+        alert from the database (it is stored as QUEUED).
+        """
+        self.bus.publish(DomainEvent("alert", alert))
+        self._enqueue(alert)
+
+    async def acknowledge(self, alert_id: str, staff_id: str, note: Optional[str] = None,
+                          actor: Optional[str] = None) -> Alert:
+        """Acknowledge an alert. Idempotent: a second acknowledgement changes nothing."""
+        if await self.staff.get(staff_id) is None:
             raise PermissionError(f"Unknown staff member {staff_id}")
-        if alert.status != AlertStatus.ACKNOWLEDGED:
+
+        async def ack(alert: Alert) -> Optional[str]:
+            if alert.status is AlertStatus.ACKNOWLEDGED:
+                return None
             alert.status = AlertStatus.ACKNOWLEDGED
             alert.acknowledged_by = staff_id
             alert.ack_deadline = None
             alert.log("acknowledged", f"by {staff_id}" + (f": {note}" if note else ""))
+            return "alert.acknowledged"
+
+        alert, outcome = await self._mutate(alert_id, ack)
+        if alert is None:
+            raise KeyError(alert_id)
+        if outcome:
+            await self._record(actor or staff_id, outcome, alert, note or "")
+            self.bus.publish(DomainEvent("alert", alert))
         return alert
 
-    def get(self, alert_id: str) -> Optional[Alert]:
-        return self._alerts.get(alert_id)
+    async def get(self, alert_id: str) -> Optional[Alert]:
+        return await self.repo.get(alert_id)
 
-    def list(self, status: Optional[str] = None) -> List[Alert]:
-        alerts = [a for a in self._alerts.values() if status is None or a.status == status]
-        return sorted(alerts, key=lambda a: (a.status == AlertStatus.ACKNOWLEDGED,
-                                             a.priority, a.created_at))
+    async def list(self, status: Optional[AlertStatus] = None) -> List[Alert]:
+        return await self.repo.list(status)
 
     async def process_pending(self) -> int:
-        """Synchronously drain the queue (used by tests / CLI demo)."""
+        """Drain the dispatch queue synchronously (tests, CLI demo)."""
         count = 0
         while self._queue is not None and not self._queue.empty():
             _, _, alert_id = self._queue.get_nowait()
-            await self._dispatch(self._alerts[alert_id])
+            await self._dispatch(alert_id)
             count += 1
         return count
 
     async def run_escalation_check(self, now: Optional[datetime] = None) -> int:
-        now = now or _now()
+        """Escalate overdue alerts and retry undelivered ones. Returns escalations."""
+        now = now or utcnow()
         escalated = 0
-        for alert in list(self._alerts.values()):
-            if alert.status in (AlertStatus.DISPATCHED, AlertStatus.ESCALATED) \
-                    and alert.ack_deadline and now >= alert.ack_deadline:
-                alert.escalation_step += 1
-                alert.status = AlertStatus.ESCALATED
-                alert.log("escalated", f"no acknowledgement from {alert.assigned_to}")
-                await self._dispatch(alert, escalation=True)
+        for alert in await self.repo.list_due_for_escalation(now):
+            if await self._dispatch(alert.alert_id, escalate_before=now):
                 escalated += 1
+        await self.retry_unassigned()
         return escalated
 
-    # ---------------------------------------------------------------- internals
+    async def retry_unassigned(self) -> int:
+        """Re-dispatch alerts that found nobody on duty (also called on duty changes)."""
+        delivered = 0
+        for alert in await self.repo.list_by_status(AlertStatus.UNASSIGNED):
+            if await self._dispatch(alert.alert_id):
+                delivered += 1
+        return delivered
     def _enqueue(self, alert: Alert) -> None:
         if self._queue is not None:
             self._queue.put_nowait((int(alert.priority), next(self._seq), alert.alert_id))
@@ -205,7 +189,7 @@ class AlertService:
         while True:
             _, _, alert_id = await self._queue.get()
             try:
-                await self._dispatch(self._alerts[alert_id])
+                await self._dispatch(alert_id)
             except Exception:  # pragma: no cover - keep the worker alive
                 log.exception("dispatch failed for %s", alert_id)
 
@@ -217,27 +201,81 @@ class AlertService:
             except Exception:  # pragma: no cover
                 log.exception("escalation check failed")
 
-    async def _dispatch(self, alert: Alert, escalation: bool = False) -> None:
-        if alert.status == AlertStatus.ACKNOWLEDGED:
-            return
-        # CRITICAL alerts go straight to physicians (rank ≥ 2), never only to a nurse.
-        min_rank = 2 if alert.priority == AlertPriority.CRITICAL else 1
-        recipient = self.roster.responder_for(alert.escalation_step, alert.language, min_rank) \
-            or self.roster.responder_for(alert.escalation_step, alert.language)
-        if recipient is None:
-            alert.status = AlertStatus.UNASSIGNED
-            alert.log("unassigned", "no staff on duty")
-            log.error("No on-duty staff for alert %s", alert.alert_id)
-            return
-        alert.assigned_to = recipient.staff_id
-        if not escalation:
-            alert.status = AlertStatus.DISPATCHED
-        timeout = self.ack_timeouts.get(alert.priority.name, 300)
-        alert.ack_deadline = _now() + timedelta(seconds=timeout)
+    async def _dispatch(self, alert_id: str, escalate_before: Optional[datetime] = None) -> bool:
+        """Assign (or escalate) an alert, persist it, then notify. Returns True if delivered."""
+        recipient: Optional[StaffMember] = None
+        members = await self.staff.all()
+
+        async def assign(alert: Alert) -> Optional[str]:
+            nonlocal recipient
+            if alert.status is AlertStatus.ACKNOWLEDGED:
+                return None
+            escalating = escalate_before is not None
+            if escalate_before is not None:
+                if alert.status not in (AlertStatus.DISPATCHED, AlertStatus.ESCALATED) \
+                        or alert.ack_deadline is None or alert.ack_deadline > escalate_before:
+                    return None
+                alert.escalation_step += 1
+            elif alert.status in (AlertStatus.DISPATCHED, AlertStatus.ESCALATED):
+                return None
+
+            # CRITICAL alerts skip nurses.
+            min_rank = 2 if alert.priority is AlertPriority.CRITICAL else 1
+            recipient = select_responder(members, alert.escalation_step, alert.language, min_rank) \
+                or select_responder(members, alert.escalation_step, alert.language)
+            if recipient is None:
+                if alert.status is AlertStatus.UNASSIGNED:
+                    return None
+                alert.status = AlertStatus.UNASSIGNED
+                alert.assigned_to = None
+                alert.ack_deadline = None
+                alert.log("unassigned", "no staff on duty – will retry")
+                return "alert.unassigned"
+
+            previous = alert.assigned_to
+            alert.assigned_to = recipient.staff_id
+            alert.status = AlertStatus.ESCALATED if escalating else AlertStatus.DISPATCHED
+            timeout = self.ack_timeouts.get(alert.priority.name, 300)
+            alert.ack_deadline = utcnow() + timedelta(seconds=timeout)
+            if escalating:
+                alert.log("escalated", f"no acknowledgement from {previous}; now {recipient.staff_id}")
+            alert.log("dispatched", f"to {recipient.staff_id} ({recipient.role}) via "
+                                    f"{', '.join(c.name for c in self.channels)}")
+            return "alert.escalated" if escalating else "alert.dispatched"
+
+        alert, outcome = await self._mutate(alert_id, assign)
+        if alert is None or outcome is None:
+            return False
+        await self._record("system", outcome, alert,
+                           f"to {alert.assigned_to}" if alert.assigned_to else "no staff on duty")
+        self.bus.publish(DomainEvent("alert", alert))
+        if outcome == "alert.unassigned":
+            log.error("No on-duty staff for %s alert %s", alert.priority.name, alert.alert_id)
+            return False
+        assert recipient is not None
         for channel in self.channels:
             try:
                 await channel.send(alert, recipient)
             except Exception as exc:  # pragma: no cover - channel isolation
-                alert.log("channel_error", f"{channel.name}: {exc}")
-        alert.log("dispatched", f"to {recipient.staff_id} ({recipient.role}) via "
-                                f"{', '.join(c.name for c in self.channels)}")
+                log.error("channel %s failed for %s: %s", channel.name, alert.alert_id, exc)
+                await self._record("system", "alert.channel_error", alert, f"{channel.name}: {exc}")
+        return True
+
+    async def _mutate(self, alert_id: str, fn: Mutation) -> Tuple[Optional[Alert], Optional[str]]:
+        """Optimistic read-modify-write with retry on version conflict."""
+        for _ in range(MAX_RETRIES):
+            alert = await self.repo.get(alert_id)
+            if alert is None:
+                return None, None
+            outcome = await fn(alert)
+            if outcome is None:
+                return alert, None
+            try:
+                await self.repo.save(alert)
+                return alert, outcome
+            except ConcurrencyError:
+                log.info("version conflict on %s, retrying", alert_id)
+        raise ConcurrencyError(f"could not update {alert_id} after {MAX_RETRIES} attempts")
+
+    async def _record(self, actor: str, action: str, alert: Alert, detail: str) -> None:
+        await self.audit.record(AuditEvent(actor, action, "alert", alert.alert_id, detail))

@@ -1,29 +1,10 @@
-"""Semantic fallback matcher.
-
-The lexicon is precise but brittle against typos ("hedache", "темпиратура")
-and paraphrases.  For text regions *not* already covered by a lexicon match,
-we slide token windows (1–4 tokens) over each clause and compare them with
-the concept exemplars from the lexicon.
-
-Two interchangeable backends:
-
-* :class:`CharNgramBackend` (default) – character tri-gram TF-IDF cosine.
-  Pure Python, deterministic, no model download; robust to misspellings
-  and inflection in all three scripts.
-* :class:`TransformerBackend` – multilingual sentence embeddings from
-  HuggingFace (``paraphrase-multilingual-MiniLM-L12-v2``, 118 M params,
-  covers hy/ru/en).  Enabled with ``TRIAGE_SEMANTIC_BACKEND=transformer``
-  when ``sentence-transformers`` is installed; falls back gracefully.
-
-Semantic matches carry their similarity as confidence and are flagged for
-human review if they drive a high-acuity decision.
-"""
+"""Semantic fallback matcher."""
 from __future__ import annotations
 
 import logging
 import math
 from collections import Counter
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from app.nlp.extractor import Mention
 from app.nlp.tokenizer import Token, TokenStream
@@ -38,8 +19,10 @@ TOKEN_ALIGN_MIN = 0.4
 class CharNgramBackend:
     name = "charngram"
 
-    def __init__(self, labels: Sequence[str], phrases: Sequence[str], n: int = 3):
+    def __init__(self, labels: Sequence[str], phrases: Sequence[str], n: int = 3,
+                 stopwords: FrozenSet[str] = frozenset()):
         self.n = n
+        self.stopwords = stopwords
         self.labels = list(labels)
         self.phrases = list(phrases)
         self.lengths = [len(p) for p in phrases]
@@ -50,7 +33,7 @@ class CharNgramBackend:
         self.vectors = [self._vector(g) for g in grams]
 
     def _grams(self, text: str) -> List[str]:
-        out = []
+        out: List[str] = []
         for word in text.split():
             padded = f"#{word}#"
             out.extend(padded[i:i + self.n] for i in range(max(1, len(padded) - self.n + 1)))
@@ -62,32 +45,26 @@ class CharNgramBackend:
         norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
         return {g: v / norm for g, v in vec.items()}
 
-    def best(self, phrases: Sequence[str]) -> List[Tuple[str, float]]:
+    def best(self, phrases: Sequence[str]) -> List[Tuple[str, float, str]]:
         results = []
         for phrase in phrases:
             q = self._vector(self._grams(phrase))
-            best_label, best_score = "", 0.0
-            for label, vec, length, exemplar in zip(self.labels, self.vectors, self.lengths, self.phrases):
+            best_label, best_score, best_exemplar = "", 0.0, ""
+            for label, vec, length, exemplar in zip(self.labels, self.vectors, self.lengths, self.phrases, strict=True):
                 score = sum(w * vec.get(g, 0.0) for g, w in q.items())
                 if score <= best_score:
                     continue
-                # Length-ratio penalty: a fragment ("хочу") must not match a
-                # longer exemplar ("хочу умереть") just because it is a prefix.
+                # Penalise length mismatch ("хочу" vs "хочу умереть").
                 score *= math.sqrt(min(len(phrase), length) / max(len(phrase), length))
                 if score > best_score and self._aligned(phrase, exemplar):
-                    best_label, best_score = label, score
-            results.append((best_label, best_score))
+                    best_label, best_score, best_exemplar = label, score, exemplar
+            results.append((best_label, best_score, best_exemplar))
         return results
 
     def _aligned(self, window: str, exemplar: str) -> bool:
-        """Token alignment guard.
-
-        Every content token of the window must fuzzily match some exemplar
-        token and vice versa (bidirectional coverage).  Rejects "хочу продлить" ≈ "хочу умереть" (shared function
-        word only) while accepting "shortnes of breth" ≈ "shortness of breath".
-        """
-        w_toks = [t for t in window.split() if len(t) >= 3]
-        e_toks = [t for t in exemplar.split() if len(t) >= 3]
+        """Token alignment guard."""
+        w_toks = [t for t in window.split() if len(t) >= 3 and t not in self.stopwords]
+        e_toks = [t for t in exemplar.split() if len(t) >= 3 and t not in self.stopwords]
         if not w_toks or not e_toks:
             return False
 
@@ -105,13 +82,14 @@ class TransformerBackend:  # pragma: no cover - optional heavy dependency
 
     def __init__(self, labels: Sequence[str], phrases: Sequence[str],
                  model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"):
-        from sentence_transformers import SentenceTransformer  # lazy import
+        from sentence_transformers import SentenceTransformer
 
         self.labels = list(labels)
+        self.phrases = list(phrases)
         self.model = SentenceTransformer(model_name)
         self.matrix = self.model.encode(list(phrases), normalize_embeddings=True)
 
-    def best(self, phrases: Sequence[str]) -> List[Tuple[str, float]]:
+    def best(self, phrases: Sequence[str]) -> List[Tuple[str, float, str]]:
         if not phrases:
             return []
         emb = self.model.encode(list(phrases), normalize_embeddings=True)
@@ -119,7 +97,7 @@ class TransformerBackend:  # pragma: no cover - optional heavy dependency
         out = []
         for row in sims:
             idx = int(row.argmax())
-            out.append((self.labels[idx], float(row[idx])))
+            out.append((self.labels[idx], float(row[idx]), self.phrases[idx]))
         return out
 
 
@@ -127,25 +105,31 @@ class SemanticMatcher:
     """Applies a backend over uncovered token windows and emits mentions."""
 
     def __init__(self, exemplars: Dict[str, Dict[str, List[str]]], backend: str = "charngram",
-                 threshold: Optional[float] = None):
+                 threshold: Optional[float] = None, stopwords: Iterable[str] = (),
+                 negation_cues: Iterable[str] = ()):
+        self.stopwords = frozenset(stopwords)
+        self.negation_cues = frozenset(negation_cues)
         labels, phrases = [], []
         for key, per_lang in exemplars.items():
             for lang_phrases in per_lang.values():
                 for p in lang_phrases:
                     labels.append(key)
                     phrases.append(p.lower())
-        self.backend = self._make_backend(backend, labels, phrases)
-        default = 0.80 if self.backend.name == "transformer" else 0.60
+        self.backend = self._make_backend(backend, labels, phrases, self.stopwords)
+        default = 0.93 if self.backend.name == "transformer" else 0.60   # tuned on the dev corpus
         self.threshold = threshold if threshold is not None else default
 
     @staticmethod
-    def _make_backend(name: str, labels, phrases):
+    def _make_backend(name: str, labels, phrases, stopwords):
         if name == "transformer":
             try:
                 return TransformerBackend(labels, phrases)
             except Exception as exc:  # pragma: no cover
                 log.warning("Transformer backend unavailable (%s); using char n-grams", exc)
-        return CharNgramBackend(labels, phrases)
+        return CharNgramBackend(labels, phrases, stopwords=stopwords)
+
+    def _negated(self, phrase: str) -> bool:
+        return any(tok in self.negation_cues for tok in phrase.split())
 
     @property
     def backend_name(self) -> str:
@@ -160,10 +144,10 @@ class SemanticMatcher:
                     win = words[i:i + size]
                     if len(win) < size:
                         break
-                    # windows must be contiguous in the original text
                     if win[-1].index - win[0].index != size - 1:
                         break
-                    if not any(len(t.text) >= MIN_TOKEN_CHARS and t.text.isalpha() for t in win):
+                    if not any(len(t.text) >= MIN_TOKEN_CHARS and t.text.isalpha()
+                               and t.text not in self.stopwords for t in win):
                         continue
                     candidates.append((win[0], win[-1], " ".join(t.text for t in win)))
         if not candidates:
@@ -171,9 +155,9 @@ class SemanticMatcher:
 
         scored = [
             (score, label, first, last, phrase)
-            for (first, last, phrase), (label, score) in zip(
-                candidates, self.backend.best([c[2] for c in candidates]))
-            if score >= self.threshold
+            for (first, last, phrase), (label, score, exemplar) in zip(
+                candidates, self.backend.best([c[2] for c in candidates]), strict=True)
+            if score >= self.threshold and self._negated(phrase) == self._negated(exemplar)
         ]
         scored.sort(key=lambda x: x[0], reverse=True)
         taken: Set[int] = set()

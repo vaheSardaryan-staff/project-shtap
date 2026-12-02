@@ -1,0 +1,30 @@
+# API + PostgreSQL. Demo accounts are seeded because this is a demo stack;
+# set TRIAGE_ENV=prod and TRIAGE_SEED_DEMO=false for anything real.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: triage
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-triage-dev-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triage -d triage"]
+      interval: 5s
+      retries: 10
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      TRIAGE_DATABASE_URL: postgresql+asyncpg://triage:${POSTGRES_PASSWORD:-triage-dev-only}@db/triage
+      TRIAGE_JWT_SECRET: ${TRIAGE_JWT_SECRET:-change-me-in-production-at-least-32-chars}
+      TRIAGE_ENV: ${TRIAGE_ENV:-dev}
+      TRIAGE_ACK_TIMEOUT_CRITICAL: ${TRIAGE_ACK_TIMEOUT_CRITICAL:-60}
+      TRIAGE_ACK_TIMEOUT_HIGH: ${TRIAGE_ACK_TIMEOUT_HIGH:-300}
+      TRIAGE_ACK_TIMEOUT_NORMAL: ${TRIAGE_ACK_TIMEOUT_NORMAL:-1800}
+      TRIAGE_ESCALATION_INTERVAL: ${TRIAGE_ESCALATION_INTERVAL:-5}
+      TRIAGE_PUBLIC_RATE_LIMIT: ${TRIAGE_PUBLIC_RATE_LIMIT:-30}
+    ports: ["${SHTAP_PORT:-8000}:8000"]
+volumes:
+  pgdata:

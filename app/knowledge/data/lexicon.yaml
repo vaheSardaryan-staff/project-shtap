@@ -20,7 +20,7 @@
 # on NFC-normalised, case-folded text (ё→е, Armenian punctuation normalised).
 # YAML single-quoted strings keep backslashes literal; '' is an apostrophe.
 # ---------------------------------------------------------------------------
-version: "1.0.0"
+version: "2.0.0"
 
 stems:
   PAIN:
@@ -77,7 +77,7 @@ stems:
   COUGH:
     en: '(?:cough\w*)'
     ru: '(?:кашл\w*|кашел\w*)'
-    hy: '(?:հազ(?!ար)\w*)'
+    hy: '(?:հազ(?!ար|իվ)\w*)'
   STOOL:
     en: '(?:stools?|poo\w*|feces|faeces|bowel movements?)'
     ru: '(?:стул\w*|кал\w*)'
@@ -114,6 +114,14 @@ stems:
     en: '(?:weak\w*|numb\w*|paraly\w*|can''?t move|cannot move)'
     ru: '(?:слаб\w*|онеме\w*|немеет|немеют|парализ\w*|не двига\w*)'
     hy: '(?:թուլ\w*|թմր\w*|կաթված\w*|չի շարժվում|չեմ կարողանում շարժել)'
+  FLANK:
+    en: '(?:flank|loin|side)'
+    ru: '(?:бок(?:у|а|ом)?|почк\w*)'
+    hy: '(?:կող(?!մ)\w*|երիկամ\w*)'
+  URINE:
+    en: '(?:urine|pee|wee)'
+    ru: '(?:моч[аеиу]\w*)'
+    hy: '(?:մեզ\w*)'
 
 concepts:
   # ======================= CARDIOVASCULAR =================================
@@ -173,9 +181,9 @@ concepts:
       hy: ["չի շնչում"]
 
   dyspnea:
-    en: ['short(?:ness)? of breath', 'breathless\w*', 'out of breath', 'can''?t breathe', 'cannot breathe', '(?:difficult\w*|trouble|hard|struggl\w*) (?:to )?breath\w*', 'gasping\w*', 'dyspn\w*', 'can''?t catch (?:my|his|her) breath', 'suffocat\w*']
-    ru: ['одышк\w*', 'задыха\w*', '(?:тяжело|трудно|больно) дышать', 'не могу дышать', 'не может дышать', 'нехватк\w* воздуха', 'не хватает воздуха', 'затрудненн\w* дыхани\w*', 'удушь\w*']
-    hy: ['շնչահեղձ\w*', 'շնչարգել\w*', 'դժվար(?:ությամբ)? (?:եմ |է )?շնչ\w*', 'չեմ կարողանում շնչել', 'շնչել չեմ կարողանում', 'չի կարողանում շնչել', 'շնչառ\w* դժվար\w*', 'օդ(?:ը)? չի (?:հերիքում|բավականացնում)', 'օդի պակաս\w*', 'խեղդվ\w*']
+    en: ['short(?:ness)? of breath', 'breathless\w*', 'out of breath', 'can''?t breathe', 'cannot breathe', '(?:difficult\w*|trouble|hard|struggl\w*) (?:to )?breath\w*', 'gasping\w*', 'dyspn\w*', 'can''?t catch (?:my|his|her) breath', 'suffocat\w*', 'barely (?:breath\w*|get air)']
+    ru: ['одышк\w*', 'задыха\w*', '(?:тяжело|трудно|больно) дышать', 'не могу дышать', 'не может дышать', 'нехватк\w* воздуха', 'не хватает воздуха', 'затрудненн\w* дыхани\w*', 'удушь\w*', 'едва (?:могу |может )?дыш\w*']
+    hy: ['շնչահեղձ\w*', 'շնչարգել\w*', 'դժվար(?:ությամբ)? (?:եմ |է )?շնչ\w*', 'չեմ կարողանում շնչել', 'շնչել չեմ կարողանում', 'չի կարողանում շնչել', 'շնչառ\w* դժվար\w*', 'օդ(?:ը)? չի (?:հերիքում|բավականացնում)', 'օդի պակաս\w*', 'խեղդվ\w*', 'հազիվ (?:եմ |է )?շնչ\w*']
     exemplars:
       en: ["shortness of breath", "difficulty breathing", "can't breathe"]
       ru: ["одышка", "трудно дышать", "не хватает воздуха"]
@@ -184,7 +192,7 @@ concepts:
   cough:
     en: ['cough\w*']
     ru: ['кашл\w*', 'кашел\w*', 'покашлива\w*']
-    hy: ['հազ(?!ար)\w*']
+    hy: ['հազ(?!ար|իվ)\w*']
     exemplars:
       en: ["cough", "coughing"]
       ru: ["кашель", "кашляю"]
@@ -200,9 +208,9 @@ concepts:
       hy: ["արյունով հազ"]
 
   wheezing:
-    en: ['wheez\w*', 'whistl\w* (?:when|while) (?:i )?breath\w*']
-    ru: ['свистящ\w* дыхани\w*', 'свист\w* (?:при|в) (?:дыхани\w*|груди)', 'хрип\w*']
-    hy: ['սուլող շնչառ\w*', 'սուլոց\w*', 'խզզոց\w*', 'շնչառության ժամանակ սուլ\w*']
+    en: ['wheez\w*', 'whistl\w* (?:when|while) (?:i )?breath\w*', 'asthma (?:attack|exacerbation|flare)\w*', 'asthmatic attack\w*']
+    ru: ['свистящ\w* дыхани\w*', 'свист\w* (?:при|в) (?:дыхани\w*|груди)', 'хрип\w*', 'приступ\w* (?:бронхиальн\w* )?астм\w*', 'астматическ\w* приступ\w*']
+    hy: ['սուլող շնչառ\w*', 'սուլոց\w*', 'խզզոց\w*', 'շնչառության ժամանակ սուլ\w*', 'ասթմայի(?: \w+)? նոպա\w*', 'ասթմատիկ նոպա\w*']
     exemplars:
       en: ["wheezing"]
       ru: ["хрипы", "свистящее дыхание"]
@@ -302,7 +310,7 @@ concepts:
   seizure:
     en: ['seizur\w*', 'convuls\w*', 'epilep\w*', 'fitting', 'having a fit', 'shaking uncontrollably']
     ru: ['судорог\w*', 'припад\w*', 'эпилеп\w*', 'конвульс\w*', 'бьется в судорогах', 'трясет всего']
-    hy: ['ցնցում\w*', 'ջղաձգ\w*', 'նոպա\w*', 'էպիլեպս\w*', 'կծկումներ\w*']
+    hy: ['ցնցում\w*', 'ջղաձգ\w*', '(?:էպիլեպտիկ|ցնցումային|ջղաձգային) նոպա\w*', 'էպիլեպս\w*', 'կծկումներ\w*']
     exemplars:
       en: ["seizure", "convulsions"]
       ru: ["судороги", "припадок"]
@@ -310,8 +318,8 @@ concepts:
 
   hemiparesis:
     en: [{near: [ONE_SIDE, WEAK_NUMB], window: 5}, 'hemipar\w*', 'hemipleg\w*', 'can''?t (?:lift|move|raise) (?:my|his|her) (?:left |right )?(?:arm|leg)', '(?:arm|leg) (?:is |went |feels )?(?:weak|numb|limp|paralyzed)']
-    ru: [{near: [ONE_SIDE, WEAK_NUMB], window: 5}, 'гемипарез\w*', 'не (?:могу|может) поднять (?:лев\w* |прав\w* )?(?:руку|ногу)', '(?:рука|нога) (?:не двигается|отнялась|онемела|не слушается)', 'отнял\w* (?:рука|нога)', 'слабость в (?:лев\w* |прав\w* )?(?:руке|ноге)']
-    hy: [{near: [ONE_SIDE, WEAK_NUMB], window: 5}, '(?:ձեռքս|ոտքս|ձեռքը|ոտքը) (?:չի շարժվում|թուլացել\w*|թմրել\w*|կաթվածահար\w*)', 'չեմ կարողանում (?:բարձրացնել|շարժել) (?:ձեռքս|ոտքս)', 'կիսակաթված\w*']
+    ru: [{near: [ONE_SIDE, WEAK_NUMB], window: 5}, 'гемипарез\w*', 'не (?:могу|может) (?:поднять|пошевелить|шевельнуть|двигать|двинуть) (?:лев\w* |прав\w* )?(?:руку|рукой|ногу|ногой)', '(?:рука|нога) (?:не двигается|отнялась|онемела|не слушается)', 'отнял\w* (?:рука|нога)', 'слабость в (?:лев\w* |прав\w* )?(?:руке|ноге)']
+    hy: [{near: [ONE_SIDE, WEAK_NUMB], window: 5}, '(?:ձեռքս|ոտքս|ձեռքը|ոտքը) (?:չի շարժվում|թուլացել\w*|թմրել\w*|կաթվածահար\w*)', 'չ(?:եմ|ի) կարողանում (?:բարձրացնել|շարժել) (?:աջ |ձախ )?(?:ձեռքս|ոտքս|ձեռքը|ոտքը)', 'կիսակաթված\w*']
     exemplars:
       en: ["weakness on one side", "can't lift my arm"]
       ru: ["слабость в одной половине тела", "рука не двигается"]
@@ -328,8 +336,8 @@ concepts:
 
   slurred_speech:
     en: ['slurr\w*', '(?:difficult\w*|trouble|problem\w*) (?:with )?speak\w*', 'can''?t (?:speak|talk)', 'cannot (?:speak|talk)', 'speech (?:is )?(?:slurred|garbled|strange)', 'dysarthr\w*', 'aphasi\w*']
-    ru: ['невнятн\w* реч\w*', 'нарушени\w* речи', 'нарушен\w* реч\w*', 'не (?:могу|может) говорить', 'заплета\w* язык', 'речь (?:нарушена|невнятная|спутанная)', 'трудно говорить', 'афази\w*']
-    hy: ['խոսք\w* (?:անհասկանալի|խանգար|խառն)\w*', 'լեզուն (?:կապվել|պապանձվել)\w*', 'չի կարողանում խոսել', 'չեմ կարողանում խոսել', 'դժվար(?:անում)? (?:է |եմ )?խոսել', 'խոսքի խանգարում\w*']
+    ru: ['невнятн\w* реч\w*', 'нарушени\w* речи', 'нарушен\w* реч\w*', 'не (?:могу|может) говорить', 'заплета\w* язык', 'речь (?:нарушена|невнятн\w*|спутанн\w*|странн\w*|непонятн\w*)', '(?:странн|непонятн)\w* реч\w*', 'трудно говорить', 'афази\w*']
+    hy: ['խոսք\w* (?:անհասկանալի|խանգար|խառն|տարօրինակ)\w*', 'լեզուն (?:կապվել|պապանձվել)\w*', 'չի կարողանում խոսել', 'չեմ կարողանում խոսել', 'դժվար(?:անում)? (?:է |եմ )?խոսել', 'խոսքի խանգարում\w*']
     exemplars:
       en: ["slurred speech", "difficulty speaking"]
       ru: ["невнятная речь", "заплетается язык"]
@@ -391,9 +399,9 @@ concepts:
 
   # ======================= GASTROINTESTINAL ===============================
   abdominal_pain:
-    en: [{near: [ABDOMEN, PAIN], window: 3}, 'stomach ?ache\w*', 'belly ?ache\w*', 'abdominal cramp\w*', 'stomach cramp\w*']
-    ru: [{near: [ABDOMEN, PAIN], window: 3}, 'рези в живот\w*', 'спазм\w* в живот\w*', 'колики']
-    hy: [{near: [ABDOMEN, PAIN], window: 3}, 'փորացավ\w*', 'որովայնացավ\w*', 'փորս (?:կծկվում|կտրում)\w*']
+    en: [{near: [ABDOMEN, PAIN], window: 5}, 'pain in (?:the |my )?(?:\w+ ){0,5}?(?:abdomen|belly|stomach|tummy)', 'stomach ?ache\w*', 'belly ?ache\w*', 'abdominal cramp\w*', 'stomach cramp\w*']
+    ru: [{near: [ABDOMEN, PAIN], window: 5}, 'рези в живот\w*', 'спазм\w* в живот\w*', 'колики']
+    hy: [{near: [ABDOMEN, PAIN], window: 5}, 'փորացավ\w*', 'որովայնացավ\w*', 'փորս (?:կծկվում|կտրում)\w*']
     exemplars:
       en: ["abdominal pain", "stomach ache"]
       ru: ["боль в животе", "болит живот"]
@@ -420,7 +428,7 @@ concepts:
   diarrhea:
     en: ['diarrh\w*', 'loose (?:stool|bowel)\w*', 'watery stool\w*', 'the runs']
     ru: ['диаре\w*', 'понос\w*', 'жидк\w* стул\w*', 'расстройств\w* желудка']
-    hy: ['փորլուծ\w*', 'լուծ(?:ում|ի|ել)\w*', 'ջրիկ կղանք\w*']
+    hy: ['փորլուծ\w*', 'լուծ(?:ում|ի|ել)?', 'լուծ(?:ում|ի)\w*', 'ջրիկ կղանք\w*']
     exemplars:
       en: ["diarrhea", "diarrhoea"]
       ru: ["понос", "диарея"]
@@ -463,9 +471,9 @@ concepts:
       hy: ["արյուն կղանքում"]
 
   dehydration:
-    en: ['dehydrat\w*', 'very thirsty', 'no urine', 'not peeing', 'haven''?t peed', 'no wet diapers?', 'dry mouth']
-    ru: ['обезвож\w*', 'сильн\w* жажд\w*', 'не мочил\w*', 'нет мочи', 'сухо во рту', 'сухость во рту', 'сухие подгузники']
-    hy: ['ջրազրկ\w*', 'անջրացում\w*', 'շատ ծարավ\w*', 'չի միզում', 'չեմ միզում', 'բերանս չորանում\w*', 'բերանի չորություն\w*']
+    en: ['dehydrat\w*', 'not drinking', 'won''?t drink', 'refus\w* (?:to drink|(?:all )?fluids|drinks)', 'very thirsty', 'no urine', 'not peeing', 'haven''?t peed', 'no wet diapers?', 'dry mouth']
+    ru: ['обезвож\w*', 'не пьет', 'отказыва\w* (?:от )?(?:пить|питья|воды)', 'сильн\w* жажд\w*', 'не мочил\w*', 'нет мочи', 'сухо во рту', 'сухость во рту', 'сухие подгузники']
+    hy: ['ջրազրկ\w*', 'չի խմում', 'հրաժարվում է խմել', 'ջուր չի խմում', 'անջրացում\w*', 'շատ ծարավ\w*', 'չի միզում', 'չեմ միզում', 'բերանս չորանում\w*', 'բերանի չորություն\w*']
     exemplars:
       en: ["dehydration", "very thirsty"]
       ru: ["обезвоживание"]
@@ -473,9 +481,9 @@ concepts:
 
   # ======================= GENERAL ========================================
   fever:
-    en: ['fever\w*', 'febrile', 'high temp\w*', 'temperature', 'pyrex\w*', 'running a temp\w*', 'burning up']
-    ru: ['температур\w*', 'жар', 'лихорад\w*', 'температурю', 'горит весь', 'горячий лоб']
-    hy: ['ջերմ(?:ությ|ում|ել|ած)\w*', 'տաքություն\w*', 'տենդ\w*', 'տաքացել\w*', 'ջերմաստիճան\w*']
+    en: ['(?<!hay )fever\w*', 'febrile', 'high temp\w*', 'temperature', 'pyrex\w*', 'running a temp\w*', 'burning up']
+    ru: ['температур\w*', 'жар', '(?<!сенная )лихорад\w*', 'температурю', 'горит весь', 'горячий лоб']
+    hy: ['ջերմ(?:ությ|ում|ել|ած)\w*', 'տաքություն\w*', '(?<!խոտի )տենդ\w*', 'տաքացել\w*', 'ջերմաստիճան\w*']
     exemplars:
       en: ["fever", "temperature", "high temperature"]
       ru: ["температура", "жар"]
@@ -509,7 +517,7 @@ concepts:
       hy: ["մկանային ցավ", "մարմինս ջարդված է"]
 
   back_pain:
-    en: ['back ?ache\w*', 'back pain\w*', '(?:lower|upper) back (?:pain|hurts|is (?:killing|sore))', 'back (?:is )?(?:hurt\w*|ach\w*|sore|killing)', 'pain in (?:my|the|his|her) (?:lower |upper )?back', 'lumbago']
+    en: ['back ?ache\w*', 'back pain\w*', '(?:lower|upper) back (?:pain|hurts|is (?:killing|sore))', 'back (?:is |has been |keeps )?(?:hurt\w*|ach\w*|sore|killing|painful)', 'pain in (?:my|the|his|her) (?:lower |upper )?back', 'lumbago']
     ru: [{near: [BACK, PAIN], window: 3}, 'прострел\w*', 'люмбаго']
     hy: [{near: [BACK, PAIN], window: 3}, 'մեջքացավ\w*']
     exemplars:
@@ -591,9 +599,9 @@ concepts:
       hy: ["միզելիս ցավ"]
 
   injury:
-    en: ['injur\w*', 'trauma\w*', 'fell (?:down|off|from)', 'had a fall', 'car (?:accident|crash)', 'accident', 'hit by a', 'stab\w*', 'gunshot', 'fractur\w*', 'broke(?:n)? (?:my |his |her )?(?:arm|leg|bone|wrist|ankle|hip)', 'deep (?:cut|wound)', 'wound\w*', 'dislocat\w*']
-    ru: ['травм\w*', 'упал[аи]?(?! в обморок)', 'падени\w*', 'авари\w*', 'дтп', 'ранени\w*', 'ранен\w*', 'перелом\w*', 'вывих\w*', 'ножев\w*', 'огнестрел\w*', 'глубок\w* порез\w*', 'сбила машина', 'сбил\w* машин\w*']
-    hy: ['վնասվածք\w*', 'վիրավոր\w*', 'ընկել\w*', 'ընկա', 'վթար\w*', 'կոտրվածք\w*', 'կոտրել\w*', 'դանակահար\w*', 'հրազենային\w*', 'խոր կտրվածք\w*', 'հոդախախտ\w*', 'մեքենան (?:խփել|վրաերթի)\w*']
+    en: ['injur\w*', 'trauma\w*', 'fell (?:down|off|from)', 'had a fall', 'car (?:accident|crash)', 'accident', 'hit by a', 'stab\w*', 'gunshot', 'fractur\w*', 'broke(?:n)? (?:my |his |her )?(?:arm|leg|bone|wrist|ankle|hip)', 'deep (?:cut|wound)', 'wound\w*', 'dislocat\w*', '(?:arm|leg|wrist|ankle|hip|bone|finger|nose|rib)s? (?:is |are |was |were |got )?broken', 'bone (?:is )?(?:sticking|poking|came|coming) (?:out|through)']
+    ru: ['травм\w*', 'упал[аи]?(?! в обморок)', 'падени\w*', 'авари\w*', 'дтп', 'ранени\w*', 'ранен\w*', 'перелом\w*', 'сломал\w*', 'кость (?:торчит|наружу|прорвала кожу)', 'торчит кость', 'вывих\w*', 'ножев\w*', 'огнестрел\w*', 'глубок\w* порез\w*', 'сбила машина', 'сбил\w* машин\w*']
+    hy: ['վնասվածք\w*', 'վիրավոր\w*', 'ընկել\w*', 'ընկա', 'վթար\w*', 'կոտրվածք\w*', 'կոտրել\w*', 'կոտրվ\w*', 'ոսկոր\w* դուրս\w*', 'դանակահար\w*', 'հրազենային\w*', 'խոր կտրվածք\w*', 'հոդախախտ\w*', 'մեքենան (?:խփել|վրաերթի)\w*']
     exemplars:
       en: ["injury", "fell down", "car accident"]
       ru: ["травма", "упал"]
@@ -618,13 +626,72 @@ concepts:
       hy: ["այրվածք"]
 
   poisoning:
-    en: ['poison\w*', 'overdos\w*', 'took too many (?:pills|tablets)', 'swallowed (?:pills|bleach|chemicals?|detergent|battery)', 'drank (?:bleach|chemicals?|antifreeze)']
-    ru: ['отравлени\w*', 'отравил\w*', 'передозировк\w*', 'передозир\w*', 'наглотал\w*', 'выпил\w* (?:много|все|пачку) таблет\w*', 'выпил\w* (?:уксус|отбеливатель|химию)']
-    hy: ['թունավոր\w*', 'գերդոզ\w*', '(?:շատ|բոլոր) (?:դեղ|հաբ)\w* (?:է |եմ )?(?:խմել|կուլ տվել)', 'դեղահաբեր\w* (?:է |եմ )?կուլ տվել']
+    en: ['poison\w*', 'overdos\w*', 'took too many (?:pills|tablets)', 'swallowed (?:\w+ ){0,4}?(?:pills|tablets|medicines?|medication|chemicals?|bleach|detergent|batter(?:y|ies))', 'drank (?:bleach|chemicals?|antifreeze)']
+    ru: ['отравлени\w*', 'отравил\w*', 'передозировк\w*', 'передозир\w*', 'наглотал\w*', 'проглотил\w* (?:\w+ ){0,3}?(?:таблет\w*|лекарств\w*|пилюл\w*|батарейк\w*|химик\w*)', 'выпил\w* (?:много|все|пачку) таблет\w*', 'выпил\w* (?:уксус|отбеливатель|химию)']
+    hy: ['թունավոր\w*', 'գերդոզ\w*', '(?:շատ|բոլոր) (?:դեղ|հաբ)\w* (?:է |եմ )?(?:խմել|կուլ տվել)', '(?:դեղահաբ|դեղ|հաբ)\w* (?:է |եմ |են )?կուլ տվել', 'կուլ (?:է|եմ|են) տվել (?:\w+ ){0,3}?(?:դեղահաբ|դեղ|հաբ)\w*']
     exemplars:
       en: ["poisoning", "overdose"]
       ru: ["отравление", "передозировка"]
       hy: ["թունավորում"]
+
+  # ======================= ADDED IN 2.0 ===================================
+  # Patient-named diagnoses: people often say what they fear, not what they feel.
+  suspected_mi:
+    en: ['heart attack', 'myocardial infarction', 'cardiac arrest']
+    ru: ['инфаркт\w*', 'сердечн\w* приступ\w*']
+    hy: ['ինֆարկտ\w*', 'սրտի կաթված\w*', 'սրտի նոպա\w*']
+    exemplars:
+      en: ["heart attack"]
+      ru: ["инфаркт"]
+      hy: ["ինֆարկտ"]
+
+  suspected_stroke:
+    en: ['stroke']
+    ru: ['инсульт\w*']
+    hy: ['ինսուլտ\w*', 'ուղեղի կաթված\w*']
+    exemplars:
+      en: ["stroke"]
+      ru: ["инсульт"]
+      hy: ["ինսուլտ"]
+
+  # Armenian խեղդվել covers both "choke" and "suffocate"; it maps to choking
+  # AND dyspnea (see dyspnea), which resolves the ambiguity towards over-triage.
+  choking:
+    en: ['chok(?:e|es|ed|ing)', '(?:something|food|a \w+) (?:is )?stuck in (?:my|his|her|the) (?:throat|windpipe)', 'foreign (?:body|object) in (?:the )?(?:throat|airway)']
+    ru: ['подавил\w*', 'поперхнул\w*', 'застрял\w* в горле', 'в горле застрял\w*', 'инородн\w* тел\w*']
+    hy: ['խեղդվ\w*', 'կոկորդում (?:\w+ )?խրվ\w*', 'կոկորդ\w* (?:\w+ )?կանգնել\w*']
+    exemplars:
+      en: ["choking"]
+      ru: ["подавился"]
+      hy: ["խեղդվում է"]
+
+  flank_pain:
+    en: [{near: [FLANK, PAIN], window: 3}, 'renal colic', 'kidney (?:pain|stones?)']
+    ru: [{near: [FLANK, PAIN], window: 3}, 'почечн\w* колик\w*', 'камн\w* в почк\w*']
+    hy: [{near: [FLANK, PAIN], window: 3}, 'երիկամային կոլիկ\w*', 'երիկամ\w* քար\w*']
+    exemplars:
+      en: ["flank pain", "kidney pain"]
+      ru: ["боль в боку", "почечная колика"]
+      hy: ["կողի ցավ", "երիկամի ցավ"]
+
+  hematuria:
+    en: [{near: [BLOOD, URINE], window: 3}, 'h(?:a)?ematuria']
+    ru: [{near: [BLOOD, URINE], window: 3}, 'гематури\w*']
+    hy: [{near: [BLOOD, URINE], window: 3}, 'հեմատուրիա\w*']
+    exemplars:
+      en: ["blood in urine"]
+      ru: ["кровь в моче"]
+      hy: ["արյուն մեզի մեջ"]
+
+  # "hay fever" is listed here so the semantic layer can never read it as Fever.
+  sneezing:
+    en: ['sneez\w*', 'hay fever']
+    ru: ['чиха\w*', 'чихани\w*', 'сенн\w* лихорадк\w*', 'поллиноз\w*']
+    hy: ['փռշտ\w*', 'խոտի տենդ\w*']
+    exemplars:
+      en: ["sneezing"]
+      ru: ["чихание"]
+      hy: ["փռշտոց"]
 
   # ======================= MENTAL HEALTH ==================================
   suicidal_ideation:
@@ -664,15 +731,16 @@ modifiers:
   # Modifiers that usually sit in their own clause ("chest pain, radiating to
   # the left arm"; "worst headache ever, came on suddenly") attach within the
   # whole sentence instead of the clause.
-  sentence_scoped: [radiating, sudden]
+  sentence_scoped: [radiating, sudden, ongoing, worsening]
   # Optional restriction of which findings a modifier may attach to.
   targets:
-    radiating: [chest_pain, abdominal_pain, back_pain]
+    radiating: [chest_pain, abdominal_pain, back_pain, flank_pain]
+    ongoing: [seizure]
   cues:
     severe:
-      en: ['severe\w*', 'intense\w*', 'excruciat\w*', 'unbearabl\w*', 'terribl\w*', 'worst', 'very bad', 'extreme\w*', 'agoniz\w*', 'really bad', 'crushing', 'heavy', 'a lot of', 'lots of', 'massive']
-      ru: ['сильн\w*', 'невыносим\w*', 'нестерпим\w*', 'ужасн\w*', 'жутк\w*', 'адск\w*', 'резк(?:ая|ой|ую|ие)', 'острая', 'обильн\w*']
-      hy: ['ուժեղ\w*', 'սաստիկ\w*', 'անտանելի\w*', 'խիստ\w*', 'ահավոր\w*', 'սարսափելի\w*', 'սուր', 'առատ\w*', 'շատ ուժեղ']
+      en: ['severe\w*', 'intense\w*', 'excruciat\w*', 'unbearabl\w*', 'terribl\w*', 'worst', 'very bad', 'extreme\w*', 'agoniz\w*', 'really bad', 'crushing', 'heavy', 'a lot of', 'lots of', 'massive', 'heavil\w*', 'sharp', 'barely (?:breathe|breathing|talk|speak)\w*', 'inhaler (?:is not|isn''t|not|doesn''t|does not) (?:help|work)\w*', 'bone (?:is )?(?:sticking|poking|came|coming) (?:out|through)', 'can''?t breathe', 'cannot breathe']
+      ru: ['сильн\w*', 'невыносим\w*', 'нестерпим\w*', 'ужасн\w*', 'жутк\w*', 'адск\w*', 'резк(?:ая|ой|ую|ие)', 'острая', 'тяжел(?:ый|ая|ое|ые|ого|ой)', 'обильн\w*', 'ингалятор не помога\w*', 'едва (?:могу |может )?(?:говор|дыш)\w*', 'кость (?:торчит|наружу|прорвала кожу)', 'торчит кость', 'не (?:могу|может) дышать']
+      hy: ['ուժեղ\w*', 'սաստիկ\w*', 'անտանելի\w*', 'խիստ\w*', 'ահավոր\w*', 'սարսափելի\w*', 'սուր', 'առատ\w*', 'ծանր', 'շատ ուժեղ', 'ամենա(?:ուժեղ|սաստիկ|վատ|ահավոր)\w*', 'ինհալատոր\w* չի օգնում', 'հազիվ (?:եմ |է )?(?:խոսում|շնչում)', 'ոսկոր\w* դուրս\w*', 'չ(?:եմ|ի) կարողանում շնչել']
     mild:
       en: ['mild\w*', 'slight\w*', 'a (?:little|bit)', 'minor']
       ru: ['слаб(?:ая|ый|ое|ые|о)\b', 'небольш\w*', 'легк\w*', 'немного', 'незначительн\w*', 'чуть']
@@ -689,10 +757,14 @@ modifiers:
       en: ['for (?:several |many |a few )?(?:weeks|months|years)', 'chronic\w*', 'for a long time', 'on and off', 'recurr\w*']
       ru: ['(?:несколько|много) (?:недель|месяцев|лет)', 'хроническ\w*', 'давно', 'периодически', 'годами', 'месяцами']
       hy: ['(?:մի քանի |երկար )?(?:շաբաթներ|ամիսներ|տարիներ)\w*', 'քրոնիկ\w*', 'վաղուց', 'երկար ժամանակ', 'պարբերաբար']
+    ongoing:
+      en: ['(?:still|keeps?) (?:seizing|convulsing|fitting|shaking)', 'won''?t stop', 'will not stop', 'not stopping', 'hasn''?t stopped', 'for (?:\d+|five|ten|several) minutes(?! ago)', 'ongoing', 'right now']
+      ru: ['не прекраща\w*', 'не останавлива\w*', 'до сих пор', 'уже \d+ минут\w*(?! назад)', '(?:пять|десять|несколько) минут(?! назад)', 'прямо сейчас']
+      hy: ['չի դադարում', 'չի անցնում', 'դեռ', 'արդեն \d+ րոպե(?! առաջ)', '(?:հինգ|տասը|մի քանի) րոպե(?! առաջ)', 'հենց հիմա']
     radiating:
-      en: ['radiat\w* (?:to|into|down) (?:my |the |his |her )?(?:left )?(?:arm|jaw|shoulder|neck|back)', 'spread\w* (?:to|into|down) (?:my |the |his |her )?(?:left )?(?:arm|jaw|shoulder|neck)', '(?:left )?arm and jaw']
-      ru: ['отда(?:ет|ёт|ют)\w* в (?:лев\w* )?(?:руку|челюсть|лопатку|плечо|шею)', 'иррадиир\w*', 'отдает влево']
-      hy: ['տալիս է (?:ձախ )?(?:ձեռք|ծնոտ|ուս|թիակ|վիզ)\w*', 'տարածվում է (?:ձախ )?(?:ձեռք|ծնոտ|ուս|վիզ)\w*', 'անցնում է (?:ձախ )?(?:ձեռք|ծնոտ)\w*']
+      en: ['radiat\w* (?:to|into|down) (?:my |the |his |her )?(?:left )?(?:arm|jaw|shoulder|neck|back)', 'spread\w* (?:to|into|down) (?:my |the |his |her )?(?:left )?(?:arm|jaw|shoulder|neck)', '(?:left )?arm and jaw', '(?:radiat\w*|spread\w*|going|goes|moving) (?:down )?(?:to|into|towards) (?:the |my )?groin']
+      ru: ['отда(?:ет|ёт|ют)\w* в (?:лев\w* )?(?:руку|челюсть|лопатку|плечо|шею)', 'иррадиир\w*', 'отдает влево', 'отда(?:ет|ют)\w* в пах']
+      hy: ['տալիս է (?:ձախ )?(?:ձեռք|ծնոտ|ուս|թիակ|վիզ)\w*', 'տարածվում է (?:ձախ )?(?:ձեռք|ծնոտ|ուս|վիզ)\w*', 'անցնում է (?:ձախ )?(?:ձեռք|ծնոտ)\w*', '(?:տալիս|տարածվում) է աճուկ\w*']
 
 # ---------------------------------------------------------------------------
 # Negation (NegEx-style, adapted to three languages).
@@ -725,6 +797,36 @@ negation:
     hy: ['բայց', 'սակայն', 'իսկ', 'չնայած', 'և', 'ու', 'հիմա', 'դեռ']
 
 # ---------------------------------------------------------------------------
+# Semantic-fallback stopwords (new in 2.0): never matched as content tokens
+# ("ever" must not fuzzy-match "fever").
+# ---------------------------------------------------------------------------
+semantic_stopwords:
+  en: [ever, never, every, have, been, very, really, about, after, before, since, there, their, they, them, this, that, what, when, where, which, with, would, could, should, just, like, also, some, much, more, most, still, even, over, again, here, from, into, your, yours, mine, ours]
+  ru: [это, было, были, есть, очень, уже, еще, когда, тоже, только, после, перед, сейчас, опять, снова, всегда, никогда, потом, теперь, если]
+  hy: [արդեն, հետո, շատ, հիմա, երբ, նույնպես, նորից, միշտ, երբեք, հետո, եթե, այնպես]
+
+# ---------------------------------------------------------------------------
+# Temporality (new in 2.0). A finding in the same clause as a `historical`
+# cue is reported as past history and does not drive urgency ("I had chest
+# pain last year"). Safety bias: any `current` cue in that clause overrides
+# it ("chest pain SINCE last year" stays present). Clauses are split at
+# punctuation and at `scope_breakers`.
+# ---------------------------------------------------------------------------
+temporality:
+  historical:
+    en: ['last (?:year|month|week|summer|winter|spring|autumn|fall)', '(?:\d+|a|one|two|three|four|five|six|several|few|many) (?:years?|months?|weeks?) ago', 'years ago', 'in the past', 'used to', 'previously', 'history of', 'when i was (?:a )?(?:child|kid|young)']
+    ru: ['в прошлом (?:году|месяце)', 'в прошлом', 'на прошлой неделе', '(?:\d+|один|два|две|три|четыре|пять|несколько|много) (?:лет|год\w*|месяц\w*|недел\w*) назад', '(?:год|месяц|неделю) назад', 'когда-то', 'ранее', 'в анамнезе', 'в детстве']
+    hy: ['անցյալ (?:տարի|ամիս|շաբաթ)', '(?:\d+|մեկ|երկու|երեք|չորս|հինգ|մի քանի|շատ) (?:տարի|ամիս|շաբաթ) առաջ', 'տարիներ առաջ', 'նախկինում', 'ժամանակին', 'մանկությանս ժամանակ']
+  current:
+    en: ['since', 'still', 'again', 'now', 'today', 'currently', 'this (?:morning|evening|week)', 'started', 'yesterday']
+    ru: ['с (?:прошл\w*|утра|вчера\w*|ночи|\d+)', 'сейчас', 'снова', 'опять', 'до сих пор', 'сегодня', 'теперь', 'вчера', 'начал\w*', 'продолжа\w*', 'все еще']
+    hy: ['հիմա', 'դեռ', 'նորից', 'կրկին', 'այսօր', 'երեկ', 'սկսվել\w*', 'շարունակ\w*', '\w+ից ի վեր']
+  scope_breakers:
+    en: ['but', 'however', 'although', 'though', 'and', 'while']
+    ru: ['но', 'однако', 'хотя', 'а', 'и', 'зато']
+    hy: ['բայց', 'սակայն', 'իսկ', 'և', 'ու', 'չնայած']
+
+# ---------------------------------------------------------------------------
 # Demographic cues extracted from free text.  Explicit request fields
 # always take precedence over values inferred here.
 # ---------------------------------------------------------------------------
@@ -739,7 +841,7 @@ demographics:
     hy: ['(\d{1,2}) ամսական\w*']
   age_weeks:
     en: ['(\d{1,2})[- ]?(?:weeks?|wk)[- ]old']
-    ru: ['(\d{1,2})[- ]?недельн\w*(?! беремен)']
+    ru: ['(\d{1,2})[- ]?недельн\w*(?! беремен)', '(?:ребенку|малышу|сыну|дочке|дочери|младенцу) (\d{1,2}) недел\w*']
     hy: ['(\d{1,2}) շաբաթական\w*(?! հղի)']
   infant:
     en: ['newborn\w*', 'infant\w*', '(?:my|our|the) baby']
@@ -749,6 +851,11 @@ demographics:
     en: ['elderly', '(?:my )?grand(?:mother|father|ma|pa)', 'old (?:man|woman|lady)']
     ru: ['пожил\w*', 'бабушк\w*', 'дедушк\w*', 'престарел\w*']
     hy: ['տարեց\w*', 'տատիկ\w*', 'պապիկ\w*']
+  # Postpartum state (new in 2.0): feeds obstetric haemorrhage rules.
+  postpartum:
+    en: ['(?:just |recently )?gave birth', 'after (?:giving )?(?:birth|delivery|childbirth)', 'post-?partum', 'delivered (?:a|the|my|her) baby']
+    ru: ['родил[аи]?', 'после родов', 'послеродов\w*']
+    hy: ['ծննդաբերել(?:ուց)?', 'ծննդաբերեց\w*', 'ծննդաբերությունից', 'հետծննդյան\w*']
   pregnant:
     en: ['pregnan\w*', 'expecting a baby']
     ru: ['беремен\w*']

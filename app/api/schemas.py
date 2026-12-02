@@ -1,0 +1,315 @@
+"""Public HTTP contract (Pydantic v2 DTOs) and their mapping to and from the domain."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domain.alerts import Alert
+from app.domain.booking import Booking, RouteAction
+from app.domain.staff import AuditEvent, StaffMember
+from app.domain.triage import COMORBIDITY_KEYS, PatientInfo, TriageInput
+from app.orchestration.booking import BookingInput
+
+Language = Literal["hy", "ru", "en"]
+class PatientInfoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_years: Optional[float] = Field(None, ge=0, le=120, description="Age in years (0.25 = 3 months)")
+    sex: Optional[Literal["female", "male"]] = None
+    pregnant: Optional[bool] = None
+    postpartum: Optional[bool] = Field(None, description="Gave birth within the last 6 weeks")
+    comorbidities: List[str] = Field(default_factory=list, description=f"Any of {list(COMORBIDITY_KEYS)}")
+
+    @field_validator("comorbidities")
+    @classmethod
+    def _known_comorbidities(cls, value: List[str]) -> List[str]:
+        unknown = sorted(set(value) - set(COMORBIDITY_KEYS))
+        if unknown:
+            raise ValueError(f"unknown comorbidities {unknown}; allowed: {list(COMORBIDITY_KEYS)}")
+        return sorted(set(value))
+
+    def to_domain(self) -> PatientInfo:
+        return PatientInfo(self.age_years, self.sex, self.pregnant, self.postpartum,
+                           tuple(self.comorbidities))
+
+
+class TriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "text": "Կուրծքս ուժեղ ցավում է, տալիս է ձախ ձեռքիս, սառը քրտինք",
+        "patient": {"age_years": 58, "sex": "male", "comorbidities": ["diabetes"]},
+    }]})
+
+    text: str = Field(..., min_length=2, max_length=4000, description="Free-text symptom description")
+    language: Optional[Language] = Field(None, description="Optional UI language hint")
+    patient: PatientInfoIn = Field(default_factory=PatientInfoIn)
+
+    def to_domain(self) -> TriageInput:
+        return TriageInput(self.text, self.language, self.patient.to_domain())
+
+
+class BatchTriageRequest(BaseModel):
+    items: List[TriageRequest] = Field(..., min_length=1, max_length=100)
+
+
+class BookingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "patient_id": "P-1001",
+        "text": "У меня болит горло и насморк уже 3 дня",
+        "patient": {"age_years": 34},
+    }]})
+
+    patient_id: str = Field(..., min_length=1, max_length=64, pattern=r"^[\w\-.]+$")
+    text: str = Field(..., min_length=2, max_length=4000)
+    language: Optional[Language] = None
+    patient: PatientInfoIn = Field(default_factory=PatientInfoIn)
+    contact_phone: Optional[str] = Field(None, max_length=32, pattern=r"^\+?[\d\s\-()]{5,32}$")
+    preferred_time: Optional[datetime] = None
+
+    @field_validator("preferred_time")
+    @classmethod
+    def _aware(cls, value: Optional[datetime]) -> Optional[datetime]:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("preferred_time must include a timezone offset")
+        return value
+
+    def to_domain(self) -> BookingInput:
+        return BookingInput(self.patient_id, self.text, self.language, self.patient.to_domain(),
+                            self.contact_phone, self.preferred_time)
+
+
+class AcknowledgeRequest(BaseModel):
+    """The acknowledging clinician is taken from the access token, never from the body."""
+    model_config = ConfigDict(extra="forbid")
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class DutyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    on_duty: bool
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=256)
+class _Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LanguageOut(_Out):
+    detected: str
+    confidence: float
+    mixed: bool
+    distribution: Dict[str, float]
+    response_language: str
+
+
+class PriorityOut(_Out):
+    level: int = Field(..., ge=1, le=5)
+    code: str
+    color: str
+    label: str
+    score: float
+    max_wait_minutes: int
+    raised_by_rule: bool
+
+
+class FindingOut(_Out):
+    sctid: str
+    key: str
+    fsn: str
+    term: str
+    body_system: str
+    evidence: str
+    span: List[int]
+    modifiers: List[str]
+    source: str
+    confidence: float
+    negation_cue: Optional[str] = None
+    temporal_cue: Optional[str] = None
+
+
+class FiredRuleOut(_Out):
+    id: str
+    title: str
+    category: str
+    add: float
+    floor: Optional[int]
+    flags: List[str]
+    rationale: str
+
+
+class ScoreComponentOut(_Out):
+    component: str
+    reference: str
+    points: float
+    detail: str = ""
+
+
+class DemographicsOut(_Out):
+    age_years: Optional[float]
+    sex: Optional[str]
+    pregnant: bool
+    postpartum: bool
+    comorbidities: List[str]
+    sources: Dict[str, str]
+
+
+class TriageResponse(_Out):
+    assessment_id: str
+    created_at: datetime
+    language: LanguageOut
+    normalized_text: str
+    priority: PriorityOut
+    findings: List[FindingOut]
+    negated_findings: List[FindingOut]
+    historical_findings: List[FindingOut]
+    fired_rules: List[FiredRuleOut]
+    flags: List[str]
+    score_breakdown: List[ScoreComponentOut]
+    demographics: DemographicsOut
+    vitals: Dict[str, Optional[float]]
+    recommendation: str
+    requires_human_review: bool
+    review_reasons: List[str]
+    confidence: float
+    processing_ms: float
+    versions: Dict[str, str]
+    disclaimer: str
+
+
+class RoutingOut(BaseModel):
+    action: RouteAction
+    intercepted: bool
+    alert_priority: Optional[str]
+    reason: str
+
+
+class AppointmentOut(_Out):
+    slot_start: datetime
+    slot_type: str
+    clinician_role: str
+
+
+class BookingResponse(BaseModel):
+    booking_id: str
+    patient_id: str
+    status: str
+    created_at: datetime
+    routing: RoutingOut
+    appointment: Optional[AppointmentOut]
+    alert_id: Optional[str]
+    message: str
+    triage: TriageResponse
+
+    @classmethod
+    def from_domain(cls, b: Booking) -> "BookingResponse":
+        d = b.decision
+        return cls(
+            booking_id=b.booking_id, patient_id=b.patient_id, status=b.status.value,
+            created_at=b.created_at,
+            routing=RoutingOut(action=d.action, intercepted=d.intercept_booking,
+                               alert_priority=d.alert_priority.name if d.alert_priority is not None else None,
+                               reason=d.reason),
+            appointment=AppointmentOut.model_validate(b.appointment) if b.appointment else None,
+            alert_id=b.alert_id, message=b.message,
+            triage=TriageResponse.model_validate(b.assessment),
+        )
+
+
+class BookingSummaryOut(BaseModel):
+    """List view for staff: no free text, no full assessment."""
+    booking_id: str
+    patient_id: str
+    status: str
+    created_at: datetime
+    triage_level: int
+    action: RouteAction
+    alert_id: Optional[str]
+
+    @classmethod
+    def from_domain(cls, b: Booking) -> "BookingSummaryOut":
+        return cls(booking_id=b.booking_id, patient_id=b.patient_id, status=b.status.value,
+                   created_at=b.created_at, triage_level=b.assessment.priority.level,
+                   action=b.decision.action, alert_id=b.alert_id)
+
+
+class AlertEventOut(_Out):
+    at: datetime
+    event: str
+    detail: str = ""
+
+
+class AlertOut(BaseModel):
+    alert_id: str
+    priority: str
+    status: str
+    title: str
+    summary: str
+    triage_level: int
+    flags: List[str]
+    details: Dict[str, Any]
+    booking_id: Optional[str]
+    patient_id: Optional[str]
+    language: Optional[str]
+    assessment_id: str
+    assigned_to: Optional[str]
+    escalation_step: int
+    created_at: datetime
+    ack_deadline: Optional[datetime]
+    acknowledged_by: Optional[str]
+    history: List[AlertEventOut]
+
+    @classmethod
+    def from_domain(cls, a: Alert) -> "AlertOut":
+        return cls(
+            alert_id=a.alert_id, priority=a.priority.name, status=a.status.value, title=a.title,
+            summary=a.summary, triage_level=a.triage_level, flags=list(a.flags), details=dict(a.details),
+            booking_id=a.booking_id, patient_id=a.patient_id, language=a.language,
+            assessment_id=a.assessment_id, assigned_to=a.assigned_to,
+            escalation_step=a.escalation_step, created_at=a.created_at,
+            ack_deadline=a.ack_deadline, acknowledged_by=a.acknowledged_by,
+            history=[AlertEventOut.model_validate(e) for e in a.history],
+        )
+
+
+class StaffOut(_Out):
+    staff_id: str
+    name: str
+    role: str
+    languages: List[str]
+    on_duty: bool
+    escalation_rank: int
+
+    @classmethod
+    def from_domain(cls, m: StaffMember) -> "StaffOut":
+        return cls.model_validate(m)
+
+
+class UserOut(BaseModel):
+    username: str
+    display_name: str
+    role: str
+    staff_id: Optional[str]
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"  # noqa: S105 - not a secret
+    expires_in: int
+    user: UserOut
+
+
+class AuditEventOut(_Out):
+    id: Optional[int]
+    at: datetime
+    actor: str
+    action: str
+    entity_type: str
+    entity_id: str
+    detail: str
+
+    @classmethod
+    def from_domain(cls, e: AuditEvent) -> "AuditEventOut":
+        return cls.model_validate(e)

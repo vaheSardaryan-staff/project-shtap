@@ -10,10 +10,10 @@ import yaml
 from app.knowledge.ontology import SnomedOntology
 
 CONTEXT_CATEGORIES = frozenset({"demographic", "vital"})
-KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating"})
+KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating", "ongoing"})
 _CONDITION_KEYS = frozenset({
     "all", "any", "min_any", "none", "any_groups", "modifiers_all", "modified_any",
-    "age_min", "age_max", "sex", "pregnant", "comorbidities_any", "temperature_min",
+    "age_min", "age_max", "sex", "pregnant", "postpartum", "comorbidities_any", "temperature_min",
     "any_finding",
 })
 _EFFECT_KEYS = frozenset({"add", "floor", "flags"})
@@ -45,6 +45,7 @@ class Condition:
     age_max: Optional[float] = None
     sex: Optional[str] = None
     pregnant: Optional[bool] = None
+    postpartum: Optional[bool] = None
     comorbidities_any: Tuple[str, ...] = ()
     temperature_min: Optional[float] = None
     any_finding: bool = False
@@ -100,7 +101,7 @@ class RuleBase:
         return self._by_level[number]
 
     def level_for_score(self, score: float) -> TriageLevel:
-        for lv in self.levels:  # level 1 (highest threshold) first
+        for lv in self.levels:
             if score >= lv.min_score:
                 return lv
         return self.levels[-1]
@@ -110,8 +111,6 @@ class RuleBase:
             if r.id == rule_id:
                 return r
         raise KeyError(rule_id)
-
-    # ------------------------------------------------------------------
     @classmethod
     def from_yaml(cls, path: Path, ontology: SnomedOntology) -> "RuleBase":
         with open(path, encoding="utf-8") as fh:
@@ -181,6 +180,7 @@ def _parse_rule(raw: dict) -> Rule:
         age_max=when.get("age_max"),
         sex=when.get("sex"),
         pregnant=when.get("pregnant"),
+        postpartum=when.get("postpartum"),
         comorbidities_any=tuple(when.get("comorbidities_any", ())),
         temperature_min=when.get("temperature_min"),
         any_finding=bool(when.get("any_finding", False)),

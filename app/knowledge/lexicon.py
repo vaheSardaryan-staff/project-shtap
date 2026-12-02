@@ -1,13 +1,4 @@
-"""Multilingual lexicon compiler.
-
-Turns the declarative ``lexicon.yaml`` into compiled matchers:
-
-* :class:`PhraseMatcher`    – a single regular expression;
-* :class:`ProximityMatcher` – two stems that must co-occur (in any order)
-  within a token window inside one clause.  This is the "regex-semantic"
-  core that handles the free word order and rich morphology of Armenian
-  and Russian.
-"""
+"""Multilingual lexicon compiler."""
 from __future__ import annotations
 
 import re
@@ -75,6 +66,13 @@ class NegationConfig:
 
 
 @dataclass
+class TemporalityConfig:
+    historical: List[Pattern[str]]
+    current: List[Pattern[str]]
+    scope_breakers: frozenset
+
+
+@dataclass
 class Lexicon:
     version: str
     matchers: List[Matcher]
@@ -86,12 +84,12 @@ class Lexicon:
     negation: NegationConfig
     demographics: Dict[str, List[Tuple[str, Pattern[str]]]]
     temperature_context: List[Pattern[str]]
+    temporality: TemporalityConfig
+    semantic_stopwords: frozenset = frozenset()
     stems: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
     def concept_keys(self) -> List[str]:
         return sorted({m.concept_key for m in self.matchers})
-
-    # ------------------------------------------------------------------
     @classmethod
     def from_yaml(cls, path: Path, ontology: SnomedOntology) -> "Lexicon":
         with open(path, encoding="utf-8") as fh:
@@ -123,7 +121,7 @@ class Lexicon:
             for name, per_lang in mod["cues"].items()
         }
 
-        for name, keys in (mod.get("targets") or {}).items():
+        for _name, keys in (mod.get("targets") or {}).items():
             for key in keys:
                 if not ontology.has(key):
                     raise LexiconError(f"Modifier target {key!r} is not in the ontology")
@@ -145,13 +143,23 @@ class Lexicon:
         temperature_context = [
             re.compile(p) for pats in data["vitals"]["temperature_context"].values() for p in pats
         ]
+        temp = data.get("temporality") or {}
+        temporality = TemporalityConfig(
+            historical=[compile_bounded(p) for pats in (temp.get("historical") or {}).values() for p in pats],
+            current=[compile_bounded(p) for pats in (temp.get("current") or {}).values() for p in pats],
+            scope_breakers=frozenset(
+                w for words in (temp.get("scope_breakers") or {}).values() for w in words),
+        )
         return cls(
             version=str(data["version"]), matchers=matchers, exemplars=exemplars,
             modifiers=modifiers, modifier_attach_window=int(mod["attach_window"]),
             modifier_sentence_scoped=frozenset(mod.get("sentence_scoped", [])),
             modifier_targets={k: frozenset(v) for k, v in (mod.get("targets") or {}).items()},
             negation=negation, demographics=demographics,
-            temperature_context=temperature_context, stems=stems,
+            temperature_context=temperature_context, temporality=temporality,
+            semantic_stopwords=frozenset(
+                w for words in (data.get("semantic_stopwords") or {}).values() for w in words),
+            stems=stems,
         )
 
 

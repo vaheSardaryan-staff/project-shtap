@@ -1,0 +1,14 @@
+# ADR-0001: Deterministic rule-based NLP with an optional semantic fallback
+
+**Context.** Input is short free text in Armenian, Russian and English, often code-switched. No labelled clinical triage corpus exists for Armenian. Every decision must be explainable to a clinician and reproducible for an audit. Misses are dangerous, and so are false "all clear" results.
+
+**Decision.** The primary extractor is a declarative lexicon: morphological stems combined by phrase and order-free proximity matchers, followed by NegEx-style negation, temporality and modifiers, then a rule engine with safety floors. A semantic matcher (character n-gram TF-IDF by default, multilingual MiniLM optional) runs **only on text no rule covered**, is down-weighted (× 0.85), and forces human review when it drives an urgent level.
+
+**Alternatives rejected.**
+* *End-to-end fine-tuned classifier (e.g. XLM-R)*: there is no labelled Armenian triage data to train or validate it. It cannot explain individual points of a score. Its behaviour changes silently when retrained.
+* *LLM prompting*: non-deterministic, unverifiable latency and cost, and patient text would leave the hospital.
+* *Embeddings as the primary layer*: in testing, fuzzy matching dropped negation particles ("եմ շնչում" ≈ "չի շնչում"). This is why the fallback now has a polarity guard and stays secondary.
+
+**Measured (held-out corpus, 25 vignettes × 3; HuggingFace threshold tuned on the dev corpus only).** Default (char-n-gram fallback): 61/75, 11 under-triaged. No fuzzy fallback at all: also 61/75. The lexicon does the work; neither fallback changes a held-out result for the better. HuggingFace MiniLM fallback: 60/75, 10 under-triaged, 5 over-triaged. It differs on two inputs, both false matches (back pain P5→P3, which removes one under-triage by accident, and a mild rash P5→P3). Runtime per triage call (single thread, Apple M5): 1.1 ms p50 default vs 5.6 ms with MiniLM, plus a ~470 MB model and a ~3 s start-up load. The default stays char n-grams because the measured evidence favours it: one more input in agreement (61/75 vs 60/75, within noise; only the no-fuzzy ablation ties it), no false matches on held-out, ~5× faster, no model, and it catches typos the embedding model misses ("shortnes of breth", tested). Switch with `TRIAGE_SEMANTIC_BACKEND=transformer`. Testing the transformer also exposed a shared bug: modifier words ("սաստիկ" = severe) were fuzzy-matched as symptoms. That is now fixed for both backends.
+
+**Consequences.** + Every output is explainable and deterministic, with ~1 ms per call and no GPU. + Clinicians can review the YAML. − Coverage depends on lexicon work: held-out agreement went from 32/75 to 61/75 only after targeted additions, and phrasing nobody anticipated will still be missed. This is mitigated by routing anything unrecognised to nurse review, never to auto-booking.

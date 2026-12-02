@@ -1,17 +1,4 @@
-"""Regex-semantic symptom extractor.
-
-Pipeline for one (already normalised) text:
-
-1. run every compiled lexicon matcher (phrase + proximity) → *mentions*;
-2. suppress mentions fully contained in a more specific phrase mention of
-   another concept ("нос не дышит" ⊃ "не дышит", "vaginal bleeding" ⊃
-   "bleeding");
-3. negation detection per mention;
-4. optional semantic fallback for clauses no lexicon matcher covered;
-5. vital-sign extraction (temperature) and reconciliation with *fever*;
-6. modifier attachment (severity, onset, course, radiation);
-7. aggregation of mentions into one :class:`Finding` per SNOMED concept.
-"""
+"""Regex-semantic symptom extractor."""
 from __future__ import annotations
 
 import re
@@ -39,6 +26,7 @@ class Mention:
     gap: Tuple[int, ...] = ()
     negation: NegationResult = NOT_NEGATED
     text: str = ""
+    historical: Optional[str] = None    # past-time cue that scopes this mention
 
 
 @dataclass
@@ -47,6 +35,11 @@ class Finding:
     mentions: List[Mention]
     negated: bool
     modifiers: Set[str] = field(default_factory=set)
+    historical: bool = False
+
+    @property
+    def historical_cue(self) -> Optional[str]:
+        return next((m.historical for m in self.mentions if m.historical), None)
 
     @property
     def key(self) -> str:
@@ -73,6 +66,7 @@ class Finding:
 class InferredDemographics:
     age_years: Optional[float] = None
     pregnant: Optional[bool] = None
+    postpartum: Optional[bool] = None
     evidence: Dict[str, str] = field(default_factory=dict)
 
 
@@ -86,6 +80,7 @@ class Vitals:
 class ExtractionResult:
     findings: List[Finding]
     negated: List[Finding]
+    historical: List[Finding]
     vitals: Vitals
     demographics: InferredDemographics
     tokens: TokenStream
@@ -103,8 +98,6 @@ class SymptomExtractor:
         self.lex = kb.lexicon
         self.negation = NegationDetector(kb.lexicon.negation)
         self.semantic = semantic_matcher
-
-    # ------------------------------------------------------------------
     def extract(self, text: str) -> ExtractionResult:
         stream = TokenStream(text)
         mentions = self._lexicon_mentions(text, stream)
@@ -114,23 +107,64 @@ class SymptomExtractor:
 
         if self.semantic is not None:
             covered = {i for m in mentions for i in range(m.first_tok, m.last_tok + 1)}
+            covered |= self._modifier_tokens(text, stream)   # "severe" is not a symptom
             for m in self.semantic.match(stream, covered):
                 m.negation = self.negation.check(stream, m.first_tok, m.last_tok, m.gap)
                 mentions.append(m)
 
         vitals = self._extract_temperature(text, stream)
         mentions = self._reconcile_fever(mentions, vitals, stream)
+        self._mark_historical(text, stream, mentions)
         findings = self._aggregate(mentions)
         self._attach_modifiers(text, stream, findings)
         demographics = self._infer_demographics(text, stream)
 
-        present = [f for f in findings if not f.negated]
+        present = [f for f in findings if not f.negated and not f.historical]
         negated = [f for f in findings if f.negated]
-        present.sort(key=lambda f: f.primary.start)
-        negated.sort(key=lambda f: f.primary.start)
-        return ExtractionResult(present, negated, vitals, demographics, stream)
+        historical = [f for f in findings if f.historical and not f.negated]
+        for group in (present, negated, historical):
+            group.sort(key=lambda f: f.primary.start)
+        return ExtractionResult(present, negated, historical, vitals, demographics, stream)
+    def _mark_historical(self, text: str, stream: TokenStream, mentions: List[Mention]) -> None:
+        """Mark mentions that sit in a clause describing the past."""
+        cfg = self.lex.temporality
+        if not cfg.historical or not mentions:
+            return
+        for seg_start, seg_end in self._temporal_segments(stream, cfg.scope_breakers):
+            segment = text[seg_start:seg_end]
+            cue = next((m.group() for p in cfg.historical for m in [p.search(segment)] if m), None)
+            if cue is None or any(p.search(segment) for p in cfg.current):
+                continue
+            for m in mentions:
+                if m.kind != "vital" and seg_start <= m.start and m.end <= seg_end:
+                    m.historical = cue
 
-    # ------------------------------------------------------------------
+    @staticmethod
+    def _temporal_segments(stream: TokenStream, breakers: frozenset) -> List[Tuple[int, int]]:
+        segments: List[Tuple[int, int]] = []
+        start: Optional[int] = None
+        end = 0
+        for tok in stream.tokens:
+            if tok.is_punct or tok.text in breakers:
+                if start is not None:
+                    segments.append((start, end))
+                start = None
+                continue
+            if start is None:
+                start = tok.start
+            end = tok.end
+        if start is not None:
+            segments.append((start, end))
+        return segments
+    def _modifier_tokens(self, text: str, stream: TokenStream) -> Set[int]:
+        out: Set[int] = set()
+        for cues in self.lex.modifiers.values():
+            for _, regex in cues:
+                for m in regex.finditer(text):
+                    first, last = stream.token_span(m.start(), m.end())
+                    out.update(range(first, last + 1))
+        return out
+
     def _lexicon_mentions(self, text: str, stream: TokenStream) -> List[Mention]:
         out: List[Mention] = []
         conf = self.kb.rules.regex_confidence
@@ -161,15 +195,15 @@ class SymptomExtractor:
                 if b_s < a_e and a_s < b_e:  # overlapping → same words
                     continue
                 if b_f > a_l:
-                    dist, gap = b_f - a_l - 1, range(a_l + 1, b_f)
+                    dist, gap = b_f - a_l - 1, tuple(range(a_l + 1, b_f))
                 else:
-                    dist, gap = a_f - b_l - 1, range(b_l + 1, a_f)
+                    dist, gap = a_f - b_l - 1, tuple(range(b_l + 1, a_f))
                 if dist < 0 or dist > matcher.window:
                     continue
                 if stream.has_boundary_between(min(a_l, b_l), max(a_f, b_f)):
                     continue
                 if best is None or dist < best[0]:
-                    best = (dist, tuple(gap), (b_s, b_e, b_f, b_l))
+                    best = (dist, gap, (b_s, b_e, b_f, b_l))
             if best:
                 _, gap, (b_s, b_e, b_f, b_l) = best
                 start, end = min(a_s, b_s), max(a_e, b_e)
@@ -191,8 +225,6 @@ class SymptomExtractor:
             if not contained:
                 kept.append(m)
         return kept
-
-    # ------------------------------------------------------------------
     def _extract_temperature(self, text: str, stream: TokenStream) -> Vitals:
         best: Optional[Tuple[float, str]] = None
         for m in _TEMP_RE.finditer(text):
@@ -223,7 +255,7 @@ class SymptomExtractor:
             return mentions
         fever = [m for m in mentions if m.concept_key == "fever"]
         if t >= 38.0:
-            for m in fever:  # a measured fever overrides a textual negation
+            for m in fever:
                 m.negation = NOT_NEGATED
             if not fever:
                 mentions.append(Mention("fever", 0, 0, 0, 0, "vital:temperature", "", "vital",
@@ -232,8 +264,6 @@ class SymptomExtractor:
             for m in fever:
                 m.negation = NegationResult(True, f"measured {t} °C", "vital")
         return mentions
-
-    # ------------------------------------------------------------------
     def _aggregate(self, mentions: List[Mention]) -> List[Finding]:
         grouped: Dict[str, List[Mention]] = {}
         for m in mentions:
@@ -241,7 +271,9 @@ class SymptomExtractor:
         findings = []
         for key, ms in grouped.items():
             negated = all(m.negation.negated for m in ms)
-            findings.append(Finding(self.kb.ontology.get(key), ms, negated))
+            asserted = [m for m in ms if not m.negation.negated]
+            historical = bool(asserted) and all(m.historical for m in asserted)
+            findings.append(Finding(self.kb.ontology.get(key), ms, negated, historical=historical))
         return findings
 
     def _attach_modifiers(self, text: str, stream: TokenStream, findings: Sequence[Finding]) -> None:
@@ -271,8 +303,6 @@ class SymptomExtractor:
                                 continue
                             dist = hi - lo - 1
                             if sentence_scoped:
-                                # "chest pain, radiating to the left arm": radiation is
-                                # usually a separate clause → sentence scope, wider window
                                 if dist > 2 * window or stream.has_sentence_boundary_between(lo, hi):
                                     continue
                             else:
@@ -286,8 +316,6 @@ class SymptomExtractor:
                         for d, f in scored:
                             if d == nearest:
                                 f.modifiers.add(name)
-
-    # ------------------------------------------------------------------
     def _infer_demographics(self, text: str, stream: TokenStream) -> InferredDemographics:
         demo = InferredDemographics()
         pats = self.lex.demographics
@@ -327,4 +355,14 @@ class SymptomExtractor:
             demo.pregnant = not neg.negated
             demo.evidence["pregnant"] = m.group()
             break
+
+        for _, regex in pats.get("postpartum", []):
+            m = regex.search(text)
+            if not m:
+                continue
+            first, last = stream.token_span(m.start(), m.end())
+            if not self.negation.check(stream, first, last).negated:
+                demo.postpartum = True
+                demo.evidence["postpartum"] = m.group()
+                break
         return demo

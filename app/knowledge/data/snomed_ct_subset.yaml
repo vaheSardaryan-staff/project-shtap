@@ -10,7 +10,7 @@
 # production deployments must validate this subset against a licensed release
 # (e.g. via a FHIR terminology server `CodeSystem/$lookup`).
 # ---------------------------------------------------------------------------
-version: "2026-11-snomed-triage-subset-1.0"
+version: "2026-12-snomed-triage-subset-2.0"
 root: "404684003"   # Clinical finding (finding)
 
 concepts:
@@ -317,6 +317,40 @@ concepts:
     fsn: "Insomnia (disorder)"
     body_system: mental_health
     terms: {en: "Insomnia", ru: "Бессонница", hy: "Անքնություն"}
+
+  # --- Added in 2.0 (codes checked against SNOMED CT browsers, 2026-12) ----
+  # Patient-reported suspected diagnoses. Patients often name the condition
+  # they fear ("heart attack", "инсульт") instead of describing symptoms.
+  - sctid: "22298006"
+    key: suspected_mi
+    fsn: "Myocardial infarction (disorder)"
+    body_system: cardiovascular
+    terms: {en: "Suspected heart attack", ru: "Подозрение на инфаркт", hy: "Ինֆարկտի կասկած"}
+  - sctid: "230690007"
+    key: suspected_stroke
+    fsn: "Cerebrovascular accident (disorder)"
+    body_system: neurological
+    terms: {en: "Suspected stroke", ru: "Подозрение на инсульт", hy: "Ինսուլտի կասկած"}
+  - sctid: "249489001"
+    key: choking
+    fsn: "Choking (finding)"
+    body_system: respiratory
+    terms: {en: "Choking", ru: "Поперхивание / удушье", hy: "Խեղդվել"}
+  - sctid: "247355005"
+    key: flank_pain
+    fsn: "Flank pain (finding)"
+    body_system: genitourinary
+    terms: {en: "Flank pain", ru: "Боль в боку", hy: "Կողային ցավ"}
+  - sctid: "34436003"
+    key: hematuria
+    fsn: "Blood in urine (finding)"
+    body_system: genitourinary
+    terms: {en: "Blood in urine", ru: "Кровь в моче", hy: "Արյուն մեզի մեջ"}
+  - sctid: "76067001"
+    key: sneezing
+    fsn: "Sneezing (finding)"
+    body_system: respiratory
+    terms: {en: "Sneezing", ru: "Чихание", hy: "Փռշտոց"}
 
 # Demographic / history concepts used by inference rules (comorbidities).
 comorbidities:

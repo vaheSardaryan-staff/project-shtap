@@ -1,0 +1,138 @@
+"""Cross-cutting UI quality: knowledge base, navigation, responsive layout, dark mode, accessibility."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+
+from tests.e2e.conftest import api, login, set_duty, token
+
+pytestmark = pytest.mark.e2e
+
+AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
+
+
+def test_knowledge_base_search_tabs_and_languages(page):
+    page.goto("/knowledge")
+    expect(page.locator("tbody tr")).to_have_count(64)
+    page.get_by_label("Search").fill("280816001")
+    expect(page.locator("tbody tr")).to_have_count(1)
+    expect(page.get_by_text("Facial paresis (finding)")).to_be_visible()
+    page.get_by_label("Search").fill("")
+    page.locator('input[aria-label="Term language"]').click()
+    page.get_by_role("option", name="Русские термины").click()
+    expect(page.get_by_text("Лихорадка")).to_be_visible()
+    page.get_by_role("tab", name=re.compile("Rules")).click()
+    expect(page.get_by_text("Suspected stroke (≥2 FAST signs)")).to_be_visible()
+    page.get_by_label("Search").fill("postpartum")
+    expect(page.get_by_text("Heavy bleeding after childbirth (primary PPH)")).to_be_visible()
+
+
+def test_top_navigation(page):
+    page.goto("/")
+    page.get_by_role("link", name="Knowledge base").first.click()
+    expect(page).to_have_url(re.compile(r".*/knowledge$"))
+    page.get_by_role("link", name="Symptom checker").first.click()
+    expect(page.get_by_role("heading", name="How urgent is it?")).to_be_visible()
+
+
+def test_not_found_page(page):
+    page.goto("/this/does/not/exist")
+    expect(page.get_by_role("heading", name="Page not found")).to_be_visible()
+    page.get_by_role("link", name="Back to the symptom checker").click()
+    expect(page.get_by_role("heading", name="How urgent is it?")).to_be_visible()
+
+
+def test_mobile_menu(page_factory):
+    page = page_factory(width=390, height=844)
+    page.goto("/")
+    expect(page.get_by_role("link", name="Knowledge base")).to_be_hidden()   # desktop nav hidden, drawer closed
+    expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)
+    page.get_by_label("Open menu").click()
+    page.get_by_role("navigation", name="Mobile").get_by_role("link", name="Knowledge base").click()
+    expect(page).to_have_url(re.compile(r".*/knowledge$"))
+
+
+@pytest.mark.parametrize("width", [360, 390, 768, 1024, 1440, 1920])
+def test_no_horizontal_overflow(page_factory, width):
+    page = page_factory(width=width, height=900)
+    for path in ("/", "/login", "/knowledge"):
+        page.goto(path)
+        page.wait_for_load_state("networkidle")
+        overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert overflow <= 1, f"{path} overflows by {overflow}px at {width}px"
+
+
+def test_dark_mode_toggle(page):
+    page.goto("/")
+    html = page.locator("html")
+    before = html.get_attribute("data-mantine-color-scheme")
+    page.get_by_label("Toggle colour scheme").click()
+    expect(html).not_to_have_attribute("data-mantine-color-scheme", before or "")
+
+
+def test_server_status_badge(page):
+    page.goto("/")
+    expect(page.get_by_text("Online", exact=True)).to_be_visible()
+
+
+def _axe(page) -> list:
+    page.wait_for_timeout(400)   # let transitions settle
+    page.add_script_tag(content=AXE.read_text())
+    result = page.evaluate("""async () => (await axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } })).violations
+        .filter(v => v.impact === 'serious' || v.impact === 'critical')
+        .map(v => `${v.id}: ${v.help} (${v.nodes.length}) ${v.nodes.slice(0,2).map(n => n.target.join(' ')).join(' | ')}`)""")
+    return result
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_accessibility_wcag_aa(page_factory, server, scheme):
+    if not AXE.is_file():
+        pytest.skip("axe-core not installed")
+    page = page_factory(scheme=scheme, bypass_csp=True, reduced_motion="reduce")
+    problems = {}
+    page.goto("/")
+    problems["/ (empty)"] = _axe(page)
+    page.get_by_role("button", name="Possible stroke").click()
+    page.get_by_role("button", name="Check urgency").click()
+    expect(page.get_by_test_id("result")).to_be_visible()
+    problems["/ (result)"] = _axe(page)
+    page.goto("/login")
+    problems["/login"] = _axe(page)
+    page.goto("/knowledge")
+    page.wait_for_load_state("networkidle")
+    problems["/knowledge"] = _axe(page)
+    login(page, "dr.grigoryan")
+    page.wait_for_timeout(800)
+    problems["/staff"] = _axe(page)
+    problems = {k: v for k, v in problems.items() if v}
+    assert not problems, "\n".join(f"{k}: {v}" for k, v in problems.items())
+
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_accessibility_of_every_alert_state(page_factory, server, scheme):
+    """Overdue, escalated, unassigned and handled alerts use status colours that must pass in both schemes."""
+    if not AXE.is_file():
+        pytest.skip("axe-core not installed")
+    handled = api(server, "/api/v1/bookings", {"patient_id": "A11Y-1", "text": "Бабушка упала и не дышит"})
+    api(server, f"/api/v1/alerts/{handled['alert_id']}/acknowledge", {}, token(server, "dr.grigoryan"))
+    api(server, "/api/v1/bookings", {"patient_id": "A11Y-2", "text": "Temperature 39.8, chills"})
+    staff_ids = ("N-01", "N-02", "D-01", "D-99")
+    for sid in staff_ids:
+        set_duty(server, sid, False)
+    try:
+        api(server, "/api/v1/bookings", {"patient_id": "A11Y-3", "text": "Бабушка упала и не дышит"})
+        page = page_factory(scheme=scheme, bypass_csp=True, reduced_motion="reduce")
+        login(page, "admin")
+        page.get_by_text(re.compile(r"^All \(")).click()
+        page.wait_for_timeout(5500)          # past the 4 s deadline: overdue/escalated states render
+        expect(page.get_by_text("Nobody on duty", exact=False).first).to_be_visible()
+        problems = _axe(page)
+        assert not problems, problems
+    finally:
+        for sid in staff_ids:
+            set_duty(server, sid, True)

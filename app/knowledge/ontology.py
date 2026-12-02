@@ -1,9 +1,4 @@
-"""SNOMED CT ontology layer.
-
-Loads the curated SNOMED CT subset, validates every identifier (Verhoeff
-check digit + concept partition) and exposes lookups by SCTID or by the
-human-readable key used throughout the lexicon and rule tables.
-"""
+"""SNOMED CT ontology layer."""
 from __future__ import annotations
 
 import re
@@ -14,8 +9,6 @@ from typing import Dict, Iterable, List, Optional
 import yaml
 
 SUPPORTED_LANGUAGES = ("en", "ru", "hy")
-
-# --- Verhoeff check digit (used by SNOMED CT identifiers) -------------------
 _D = [
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
     [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
@@ -42,11 +35,7 @@ def verhoeff_valid(number: str) -> bool:
 
 
 def is_valid_concept_id(sctid: str) -> bool:
-    """Validate a SNOMED CT *concept* identifier.
-
-    Rules (SNOMED CT TIG §6.6): 6–18 digits, no leading zero, valid Verhoeff
-    check digit, and partition identifier ``00`` (short-format concept).
-    """
+    """Validate a SNOMED CT *concept* identifier."""
     return (
         bool(re.fullmatch(r"[1-9]\d{5,17}", sctid))
         and sctid[-3:-1] == "00"
@@ -121,8 +110,6 @@ class SnomedOntology:
             raise OntologyError(f"Concept {concept.key} lacks terms for {missing}")
         self._by_key[concept.key] = concept
         self._by_id[concept.sctid] = concept
-
-    # --- lookups ----------------------------------------------------------
     def get(self, ref: str) -> Concept:
         """Resolve a concept by key or SCTID."""
         concept = self._by_key.get(ref) or self._by_id.get(ref)
@@ -146,8 +133,6 @@ class SnomedOntology:
 
     def __len__(self) -> int:
         return len(self._by_key)
-
-    # --- loading ----------------------------------------------------------
     @classmethod
     def from_yaml(cls, path: Path) -> "SnomedOntology":
         with open(path, encoding="utf-8") as fh:

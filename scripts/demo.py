@@ -10,9 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.engine.triage_service import TriageService  # noqa: E402
-from app.knowledge import get_knowledge_base  # noqa: E402
-from app.schemas import TriageRequest  # noqa: E402
+from app.domain.triage import PatientInfo, TriageInput
+from app.engine.triage_service import TriageService
+from app.knowledge import get_knowledge_base
 
 COLORS = {1: "\033[41;97m", 2: "\033[48;5;208;97m", 3: "\033[43;30m", 4: "\033[42;97m", 5: "\033[44;97m"}
 
@@ -25,12 +25,9 @@ def main() -> None:
     p.add_argument("--comorbidity", action="append", default=[])
     a = p.parse_args()
 
-    patient = {"comorbidities": a.comorbidity}
-    if a.age is not None:
-        patient["age_years"] = a.age
-    if a.pregnant:
-        patient["pregnant"] = True
-    r = TriageService(get_knowledge_base()).assess(TriageRequest(text=a.text, patient=patient))
+    patient = PatientInfo(age_years=a.age, pregnant=True if a.pregnant else None,
+                          comorbidities=tuple(a.comorbidity))
+    r = TriageService(get_knowledge_base()).assess(TriageInput(text=a.text, patient=patient))
 
     pr = r.priority
     print(f"\n{COLORS[pr.level]} P{pr.level} {pr.code} \033[0m  score {pr.score}  "
@@ -40,6 +37,8 @@ def main() -> None:
         print(f"  + {f.sctid:<10} {f.fsn:<45} ← “{f.evidence}”{mods} ({f.source})")
     for f in r.negated_findings:
         print(f"  - {f.sctid:<10} {f.fsn:<45} negated by “{f.negation_cue}”")
+    for f in r.historical_findings:
+        print(f"  ~ {f.sctid:<10} {f.fsn:<45} past history (“{f.temporal_cue}”)")
     if r.fired_rules:
         print("\n  Rules:")
         applied = {c.reference: c.points for c in r.score_breakdown if c.component == "rule"}

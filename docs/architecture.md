@@ -1,0 +1,208 @@
+# Architecture
+
+## 1. Goals and quality attributes
+
+| Attribute | What it means here | How it is achieved |
+|---|---|---|
+| **Patient safety** | An urgent case must never be under-prioritised because of a technical fault or an ambiguous sentence | Safety floors (rules only raise urgency), ambiguity resolved towards over-triage, nurse review for uncertain input, persisted alerts with escalation and retry |
+| **Explainability** | A clinician can see why every level was chosen | Score breakdown per point, named rules with written rationales, SNOMED codes with evidence spans |
+| **Separation of knowledge and code** | Clinicians change clinical content without changing Python | Ontology, lexicon and rules in versioned YAML, cross-validated at start-up |
+| **Durability** | A restart loses no booking or alert | Database is the source of truth; the dispatch queue is rebuilt from it on start-up |
+| **Security and privacy** | Only staff see patient data, and actions are attributable | JWT + roles, identity taken from the token, append-only audit log, no symptom text in logs or webhooks |
+| **Testability** | The core runs without a web server or database | Domain and engine are pure Python; services depend on interfaces |
+
+## 2. Layers and dependency rule
+
+```mermaid
+flowchart TB
+  api["api/ (FastAPI routers, Pydantic DTOs, auth)"]
+  orch["orchestration/ (use cases: booking, routing, alerting, accounts)"]
+  engine["engine/ + nlp/ + knowledge/ (triage pipeline)"]
+  domain["domain/ (dataclasses + repository ports)"]
+  pers["persistence/ (SQLAlchemy repositories)"]
+  api --> orch --> domain
+  api --> engine --> domain
+  orch --> engine
+  pers -->|implements| domain
+  container["container.py (composition root)"] -.wires.-> api & orch & pers
+```
+
+**Rule:** arrows point inwards. `domain/` imports nothing from FastAPI, Pydantic DTOs or SQLAlchemy. A test can run `BookingService` against any object that satisfies `BookingRepository`, which the tests do with real SQLite.
+
+*v1 contrast:* the engine returned the HTTP response model, and booking/alert services imported `app/schemas.py`, so the core depended on the transport layer.
+
+## 3. Triage pipeline
+
+```mermaid
+flowchart LR
+  T[text] --> N[normalise<br/>NFC · case · Armenian marks · ё→е]
+  N --> L[language ID<br/>script statistics]
+  N --> K[tokens + clauses]
+  K --> X[lexicon matchers<br/>phrase + proximity over stems]
+  X --> NEG[negation<br/>pre / gap / post]
+  X --> SEM[semantic fallback<br/>uncovered windows only<br/>polarity + stopword guards]
+  NEG & SEM --> V[vitals · fever reconciliation]
+  V --> TMP[temporality<br/>historical vs current]
+  TMP --> M[modifiers<br/>severe · sudden · ongoing · radiating …]
+  M --> F[(findings)]
+  F --> I[inference<br/>weights · burden · rules · floors]
+  I --> A[Assessment<br/>level · score · trace]
+```
+
+Design choices: [ADR-0001](adr/0001-rule-based-nlp-with-semantic-fallback.md).
+
+## 4. Booking → alert → escalation (sequence)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Patient (browser)
+  participant API as FastAPI
+  participant B as BookingService
+  participant T as TriageService (thread)
+  participant R as PriorityRouter
+  participant A as AlertService
+  participant DB as Database
+  participant Q as Dispatch queue
+  participant D as Staff dashboard (SSE)
+
+  P->>API: POST /bookings
+  API->>B: request()
+  B->>T: assess() in worker thread
+  T-->>B: Assessment (P1, findings, rules)
+  B->>R: decide()
+  R-->>B: EMERGENCY_INTERCEPT, CRITICAL
+  B->>DB: insert booking
+  B->>A: publish(alert)
+  A->>DB: insert alert (QUEUED) + audit
+  A-->>D: event: alert (QUEUED)
+  A->>Q: enqueue (priority, seq)
+  API-->>P: 201 INTERCEPTED_EMERGENCY + localised advice
+  Q->>A: dispatcher picks most urgent
+  A->>DB: UPDATE … WHERE version = n (DISPATCHED → D-01)
+  A-->>D: event: alert (DISPATCHED)
+  Note over A: watchdog every 5 s
+  alt not acknowledged before deadline
+    A->>DB: UPDATE … (ESCALATED → senior)
+    A-->>D: event: alert (ESCALATED)
+  else clinician acknowledges
+    D->>API: POST /alerts/{id}/acknowledge (JWT)
+    API->>A: acknowledge(staff_id from token)
+    A->>DB: UPDATE … WHERE version = m (ACKNOWLEDGED) + audit
+    A-->>D: event: alert (ACKNOWLEDGED)
+  end
+```
+
+### Alert state machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> QUEUED: publish
+  QUEUED --> DISPATCHED: responder found
+  QUEUED --> UNASSIGNED: nobody on duty
+  UNASSIGNED --> DISPATCHED: someone starts a shift / watchdog retry
+  DISPATCHED --> ESCALATED: deadline passed
+  ESCALATED --> ESCALATED: deadline passed again (next rank)
+  DISPATCHED --> ACKNOWLEDGED
+  ESCALATED --> ACKNOWLEDGED
+  UNASSIGNED --> ACKNOWLEDGED
+  QUEUED --> ACKNOWLEDGED
+  ACKNOWLEDGED --> [*]
+```
+
+### Concurrency
+
+The dispatcher task, the watchdog task and HTTP acknowledgements can touch the same alert at the same time. Each change is a read-modify-write guarded by `alerts.version`:
+
+```sql
+UPDATE alerts SET …, version = version + 1 WHERE alert_id = :id AND version = :loaded_version
+```
+
+Zero rows updated means someone else changed the alert first. The service reloads and re-applies its change, or stops if the alert is already acknowledged. `test_dispatch_never_overwrites_a_concurrent_acknowledgement` reproduces this race deterministically. Why optimistic rather than pessimistic locking: [ADR-0003](adr/0003-persistence-and-optimistic-locking.md).
+
+CPU-bound NLP (~2–5 ms) runs in a worker thread (`asyncio.to_thread`), so the event loop keeps serving SSE streams and other requests.
+
+## 5. Data model
+
+```mermaid
+erDiagram
+  BOOKINGS ||--o| ALERTS : "may raise"
+  ALERTS ||--|{ ALERT_EVENTS : "history"
+  STAFF ||--o| USERS : "account"
+  STAFF ||--o{ ALERTS : "assigned_to"
+  BOOKINGS {
+    string booking_id PK
+    string patient_id
+    string status
+    int triage_level
+    json assessment "full explainable result"
+    datetime created_at
+  }
+  ALERTS {
+    string alert_id PK
+    int priority
+    string status
+    string assigned_to
+    int escalation_step
+    datetime ack_deadline
+    int version "optimistic lock"
+  }
+  ALERT_EVENTS {
+    int id PK
+    string alert_id FK
+    string event
+    datetime at
+  }
+  STAFF {
+    string staff_id PK
+    string role
+    json languages
+    bool on_duty
+    int escalation_rank
+  }
+  USERS {
+    string username PK
+    string role
+    string password_hash
+    string staff_id FK
+  }
+  AUDIT_LOG {
+    int id PK
+    datetime at
+    string actor
+    string action
+    string entity_id
+  }
+```
+
+All timestamps are stored in UTC by a custom column type (`UTCDateTime`), because SQLite would otherwise return naive datetimes.
+
+## 6. Security model
+
+| Threat | Control |
+|---|---|
+| Unauthenticated access to patient data | All staff endpoints require a JWT (HS256, 8 h, issuer-checked). Public endpoints are triage and booking only |
+| Impersonation (v1: `{"staff_id": "D-01"}` in the body) | The acknowledging clinician is taken **only** from the token. Extra body fields are rejected (422) |
+| Privilege escalation | Role checks on the server (`require_roles`); the frontend guard is UX only. Clinicians may only change their own duty status |
+| Password theft | scrypt (memory-hard, salted, parameters stored with the hash), constant-time comparison |
+| User enumeration | Identical response and timing for unknown user and wrong password (dummy hash) |
+| Abuse of public endpoints | Sliding-window rate limit per IP (429 + `Retry-After`) |
+| XSS / clickjacking | Strict CSP, `X-Frame-Options: DENY`, `nosniff`; React escapes output; the token lives in `sessionStorage`, not in a cookie, so there is no CSRF surface |
+| Insecure deployment | `TRIAGE_ENV=prod` refuses weak secrets, demo accounts and in-memory DBs |
+| Repudiation | Append-only audit log of logins, bookings, alert lifecycle and duty changes |
+| Data leakage | Logs contain IDs, SNOMED codes and levels, never symptom text. Webhooks carry no free text |
+
+## 7. Frontend
+
+* **Pages**: symptom checker (public, UI in hy/ru/en), login, staff dashboard, knowledge-base explorer, audit log (admin).
+* **State**: React state and context. The only global state is the session. The dashboard keeps a `Map<alert_id, Alert>`, loaded from a REST snapshot and then merged with SSE events. After every reconnect or `resync` hint it reloads the snapshot, so no update missed while offline is lost.
+* **SSE over fetch()**: `EventSource` cannot send an `Authorization` header, and a token in the URL would leak into logs. `api/sse.ts` is a small spec-compliant stream parser with exponential back-off.
+* **Typed contract**: `api/types.ts` mirrors the Pydantic DTOs. TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`.
+* **Design system**: Mantine 9 (it has a matching Figma kit, so designs and code use the same components and tokens), Tabler icons, and the self-hosted Inter font, so no CDN is needed and the CSP stays strict.
+* **Accessibility**: semantic landmarks, labelled controls, `aria-live` for results and connection state, visible focus, `prefers-reduced-motion`, dark mode.
+
+## 8. Deployment
+
+`Dockerfile` is multi-stage: Node builds the SPA, then a slim Python image serves the API and the static files as a non-root user, with a health check. `docker-compose.yml` adds PostgreSQL. CI (`.github/workflows/ci.yml`) runs the following on every push: ruff, mypy, pytest with a 90% branch-coverage gate, the evaluation report, ESLint, `tsc`, Vitest, the frontend build and the Docker build.
+
+**Scaling path.** Everything is stateless except three in-process components, each behind an interface: the event bus (→ Redis pub/sub / PostgreSQL LISTEN/NOTIFY), the rate limiter (→ Redis) and the dispatch queue (→ `SELECT … FOR UPDATE SKIP LOCKED` worker on PostgreSQL).

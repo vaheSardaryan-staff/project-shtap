@@ -1,14 +1,8 @@
-"""Script-based language identification for Armenian / Russian / English.
-
-The three target languages use three distinct alphabets (Armenian, Cyrillic,
-Latin), so character-script statistics are a fast, dependency-free and
-highly accurate identifier.  Code-switching (very common in Armenia, e.g.
-Armenian sentences with Russian medical terms) is reported via ``is_mixed``.
-"""
+"""Script-based language identification for Armenian / Russian / English."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict
+from typing import Dict, Optional
 
 MIXED_THRESHOLD = 0.2
 
@@ -32,7 +26,7 @@ def _script_of(ch: str) -> str:
     return ""
 
 
-def detect_language(text: str, hint: str = None) -> LanguageResult:
+def detect_language(text: str, hint: Optional[str] = None) -> LanguageResult:
     counts = {"hy": 0, "ru": 0, "en": 0}
     for ch in text:
         script = _script_of(ch)

@@ -7,8 +7,8 @@ import pytest
 import yaml
 
 from app.knowledge import DATA_DIR, load_knowledge_base
-from app.knowledge.ontology import SUPPORTED_LANGUAGES, is_valid_concept_id, verhoeff_valid
 from app.knowledge.lexicon import ProximityMatcher
+from app.knowledge.ontology import SUPPORTED_LANGUAGES, is_valid_concept_id, verhoeff_valid
 from app.knowledge.rules import RuleBaseError
 
 

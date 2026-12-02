@@ -1,0 +1,29 @@
+body { background: var(--mantine-color-body); }
+.app-bg { background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8)); min-height: 100dvh; }
+.nav-link { border-radius: var(--mantine-radius-md); }
+.brand-mark { background: linear-gradient(135deg, var(--mantine-color-red-6), var(--mantine-color-red-8)); }
+.verdict { border-left: 6px solid var(--verdict-color); }
+.alert-card { border-left: 5px solid var(--alert-color); transition: box-shadow 200ms ease; }
+.alert-card[data-mine="true"] { box-shadow: 0 0 0 2px var(--mantine-color-brand-5); }
+.alert-card[data-done="true"] { background: var(--mantine-color-default-hover); border-left-color: var(--mantine-color-gray-5); }
+.alert-card[data-fresh="true"] { animation: flash 2s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 5px var(--mantine-color-brand-4); } to { box-shadow: 0 0 0 0 transparent; } }
+.pulse { animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .alert-card[data-fresh="true"], .pulse { animation: none; } }
+.pipeline-step { flex: 1 1 0; min-width: 0; }
+/* WCAG AA: Mantine's default "dimmed" grey is below 4.5:1 contrast on white. */
+:root[data-mantine-color-scheme="light"] { --mantine-color-dimmed: var(--mantine-color-gray-7); }
+:root[data-mantine-color-scheme="dark"] { --mantine-color-dimmed: var(--mantine-color-dark-1); }
+.mantine-SegmentedControl-label:not([data-active]) { color: var(--mantine-color-dimmed); }
+:root[data-mantine-color-scheme="light"] { --mantine-color-teal-light-color: #05614a; }
+:root[data-mantine-color-scheme="dark"] { --mantine-color-anchor: var(--mantine-color-brand-3); }
+:root[data-mantine-color-scheme="dark"] .mantine-Anchor-root { color: var(--mantine-color-brand-3); }
+/* Status text that must stay ≥ 4.5:1 in both schemes (a fixed shade fails on one of them). */
+:root[data-mantine-color-scheme="light"] .text-danger { color: var(--mantine-color-red-8); }
+:root[data-mantine-color-scheme="dark"] .text-danger { color: var(--mantine-color-red-3); }
+:root[data-mantine-color-scheme="light"] .text-success { color: #1b6b2c; }
+:root[data-mantine-color-scheme="dark"] .text-success { color: var(--mantine-color-green-3); }
+:root[data-mantine-color-scheme="light"] .text-warning { color: var(--mantine-color-orange-9); }
+:root[data-mantine-color-scheme="dark"] .text-warning { color: var(--mantine-color-orange-3); }
+.result-stale { outline: 2px dashed var(--mantine-color-gray-5); outline-offset: 6px; border-radius: 12px; }

@@ -1,0 +1,200 @@
+# ---------------------------------------------------------------------------
+# HELD-OUT test corpus. FROZEN on 2026-12-02.
+# ---------------------------------------------------------------------------
+# These vignettes were written BEFORE any lexicon or rule changes made for
+# version 2.0, and nobody looked at the lexicon while writing them. They must
+# NOT be used to tune the lexicon, weights or rules: they exist only to
+# measure generalisation to phrasing the system has never seen.
+#
+# Development corpus (used for tuning): cross_lingual_cases.yaml and
+# tests/data/dev_probe_cases.yaml.
+#
+# Reference levels were assigned by the author using Manchester Triage
+# System / ESI reasoning. They are NOT clinician-adjudicated, so a real
+# validation would need independent clinician labelling and an
+# inter-rater agreement (Cohen's kappa) check.
+#
+# Do not edit existing entries. Corrections go in a new version of the file.
+# ---------------------------------------------------------------------------
+version: "heldout-2026-12-02"
+
+scenarios:
+  # ------------------------------------------------------------ P1
+  - id: ho_mi_self_report
+    level: 1
+    texts:
+      en: "I think I'm having a heart attack, my chest is very tight"
+      ru: "Кажется, у меня инфаркт, сильно сдавило грудь"
+      hy: "Կարծես ինֆարկտ է, կուրծքս շատ է սեղմում"
+
+  - id: ho_postpartum_haemorrhage
+    level: 1
+    texts:
+      en: "My wife just gave birth and is bleeding very heavily"
+      ru: "Жена только что родила, у неё сильное кровотечение"
+      hy: "Կինս նոր է ծննդաբերել և շատ ուժեղ արյունահոսում է"
+
+  - id: ho_child_choking
+    level: 1
+    texts:
+      en: "My child is choking and can't breathe"
+      ru: "Ребёнок подавился и не может дышать"
+      hy: "Երեխաս խեղդվում է և չի կարողանում շնչել"
+
+  - id: ho_status_epilepticus
+    level: 1
+    texts:
+      en: "He has been convulsing for 10 minutes and it won't stop"
+      ru: "Его трясёт в судорогах уже 10 минут, не прекращается"
+      hy: "Արդեն 10 րոպե ցնցումներ ունի, չի դադարում"
+
+  - id: ho_stroke_arm_speech
+    level: 1
+    texts:
+      en: "Suddenly I can't move my right arm and my speech is strange"
+      ru: "Внезапно не могу пошевелить правой рукой, и речь странная"
+      hy: "Հանկարծ չեմ կարողանում շարժել աջ ձեռքս, և խոսքս տարօրինակ է"
+
+  # ------------------------------------------------------------ P2
+  - id: ho_thunderclap_headache
+    level: 2
+    texts:
+      en: "Sudden worst headache of my life"
+      ru: "Внезапная сильнейшая головная боль в жизни"
+      hy: "Հանկարծակի կյանքիս ամենաուժեղ գլխացավը"
+
+  - id: ho_suicidal_plan
+    level: 2
+    texts:
+      en: "I don't want to live anymore and I've thought about how to do it"
+      ru: "Я больше не хочу жить, думаю как это сделать"
+      hy: "Այլևս չեմ ուզում ապրել, մտածում եմ ինչպես անել դա"
+
+  - id: ho_open_fracture
+    level: 2
+    texts:
+      en: "I fell and broke my leg, the bone is sticking out"
+      ru: "Упал и сломал ногу, торчит кость"
+      hy: "Ընկա և ոտքս կոտրվեց, ոսկորը դուրս է ցցված"
+
+  - id: ho_child_pill_ingestion
+    level: 2
+    texts:
+      en: "My 3 year old swallowed some pills from the cabinet"
+      ru: "Мой трёхлетний сын проглотил таблетки из аптечки"
+      hy: "3 տարեկան որդիս կուլ է տվել դեղահաբեր"
+
+  - id: ho_vomiting_blood
+    level: 2
+    texts:
+      en: "I'm vomiting blood"
+      ru: "Меня рвёт кровью"
+      hy: "Արյունով եմ փսխում"
+
+  - id: ho_severe_asthma
+    level: 2
+    texts:
+      en: "Severe asthma attack, my inhaler isn't helping, I can barely talk"
+      ru: "Сильный приступ астмы, ингалятор не помогает, едва могу говорить"
+      hy: "Ասթմայի ուժեղ նոպա, ինհալատորը չի օգնում, հազիվ եմ խոսում"
+
+  - id: ho_neonate_fever
+    level: 2
+    texts:
+      en: "My 6 week old baby has a temperature of 38.3"
+      ru: "У моего ребёнка 6 недель температура 38,3"
+      hy: "6 շաբաթական երեխայիս ջերմությունը 38.3 է"
+
+  # ------------------------------------------------------------ P3
+  - id: ho_appendicitis_like
+    level: 3
+    texts:
+      en: "Pain in my lower right abdomen since the morning, getting worse, I feel sick"
+      ru: "С утра болит живот справа внизу, становится хуже, подташнивает"
+      hy: "Առավոտվանից որովայնիս աջ ստորին մասն է ցավում, վատանում է, սիրտս խառնում է"
+
+  - id: ho_high_fever_adult
+    level: 3
+    texts:
+      en: "Fever of 39.5 for three days and shivering"
+      ru: "Температура 39,5 третий день и озноб"
+      hy: "Երեք օր է 39.5 ջերմություն ունեմ և դողում եմ"
+
+  - id: ho_scald_blisters
+    level: 3
+    texts:
+      en: "Burned my arm with boiling water, there are big blisters"
+      ru: "Обжёг руку кипятком, большие волдыри"
+      hy: "Եռման ջրով այրեցի ձեռքս, մեծ բշտիկներ կան"
+
+  - id: ho_renal_colic
+    level: 3
+    texts:
+      en: "Very severe pain in my side going down to the groin, blood in my urine"
+      ru: "Очень сильная боль в боку, отдаёт в пах, кровь в моче"
+      hy: "Շատ ուժեղ ցավ կողքիս, տալիս է աճուկին, մեզի մեջ արյուն կա"
+
+  - id: ho_child_dehydration
+    level: 3
+    texts:
+      en: "My child has had diarrhoea and vomiting since yesterday and isn't drinking"
+      ru: "У ребёнка со вчерашнего дня понос и рвота, не пьёт"
+      hy: "Երեխաս երեկվանից լուծ ու փսխում ունի, չի խմում"
+
+  # ------------------------------------------------------------ P4
+  - id: ho_low_back_pain
+    level: 4
+    texts:
+      en: "My lower back has been hurting for two weeks"
+      ru: "Уже две недели болит поясница"
+      hy: "Երկու շաբաթ է գոտկատեղս ցավում է"
+
+  - id: ho_ear_pain_fever
+    level: 4
+    texts:
+      en: "Ear pain and a mild fever since yesterday"
+      ru: "Со вчерашнего дня болит ухо и небольшая температура"
+      hy: "Երեկվանից ականջս ցավում է և թեթև ջերմություն ունեմ"
+
+  - id: ho_uti
+    level: 4
+    texts:
+      en: "It burns when I urinate and I have to go often"
+      ru: "Жжение при мочеиспускании и частые позывы"
+      hy: "Միզելիս այրում է և հաճախ եմ զուգարան գնում"
+
+  - id: ho_knee_pain
+    level: 4
+    texts:
+      en: "Knee pain for a week after jogging"
+      ru: "Неделю болит колено после пробежки"
+      hy: "Մեկ շաբաթ է վազելուց հետո ծունկս ցավում է"
+
+  # ------------------------------------------------------------ P5
+  - id: ho_common_cold
+    level: 5
+    texts:
+      en: "Blocked nose and sneezing for two days"
+      ru: "Заложен нос и чихаю второй день"
+      hy: "Երկու օր է քիթս փակ է և փռշտում եմ"
+
+  - id: ho_history_only
+    level: 5
+    texts:
+      en: "I had chest pain last year, everything is fine now, I need a prescription refill"
+      ru: "В прошлом году болела грудь, сейчас всё хорошо, нужен новый рецепт"
+      hy: "Անցյալ տարի կուրծքս ցավում էր, հիմա ամեն ինչ լավ է, դեղատոմս է պետք"
+
+  - id: ho_mild_rash
+    level: 5
+    texts:
+      en: "A small itchy rash on my arm"
+      ru: "Небольшая зудящая сыпь на руке"
+      hy: "Ձեռքիս փոքր քոր առաջացնող ցան կա"
+
+  - id: ho_negated_mild_cough
+    level: 5
+    texts:
+      en: "No fever, no chest pain, just a slight cough"
+      ru: "Температуры нет, грудь не болит, просто лёгкий кашель"
+      hy: "Ջերմություն չկա, կուրծքս չի ցավում, պարզապես թեթև հազ"

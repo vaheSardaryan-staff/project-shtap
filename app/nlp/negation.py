@@ -1,20 +1,4 @@
-"""Trilingual NegEx-style negation detection.
-
-Three scopes are checked for every candidate finding:
-
-1. **pre**  – a cue up to ``pre_window`` tokens *before* the finding
-   ("no fever", "нет температуры", "առանց ջերմության");
-2. **gap**  – a cue *between* the two components of a proximity match
-   ("голова не болит", "կուրծքս չի ցավում", "my head doesn't hurt");
-3. **post** – a cue right *after* the finding — essential for SOV Armenian
-   and for Russian existential negation ("ջերմություն չունեմ",
-   "температуры нет").
-
-Scopes never cross punctuation or terminators ("but", "но", "բայց", "and" …).
-Pseudo-negations ("doesn't go away", "не проходит", "չի անցնում",
-"не могу …") are recognised and ignored: they express persistence or
-inability, not absence.
-"""
+"""Trilingual NegEx-style negation detection."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,8 +22,6 @@ class NegationDetector:
     def __init__(self, config: NegationConfig):
         self.cfg = config
         self._pre_single = frozenset(seq[0] for seq in config.pre if len(seq) == 1)
-
-    # ------------------------------------------------------------------
     def check(self, stream: TokenStream, first: int, last: int,
               gap: Iterable[int] = ()) -> NegationResult:
         """Decide whether the finding covering tokens ``first..last`` is negated."""

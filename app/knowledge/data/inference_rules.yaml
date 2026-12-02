@@ -23,6 +23,7 @@
 #   age_min / age_max      – years (fractions allowed: 0.25 = 3 months)
 #   sex                    – female | male
 #   pregnant               – true
+#   postpartum             – true  (recently gave birth; new in r2)
 #   comorbidities_any      – keys from snomed_ct_subset.yaml → comorbidities
 #   temperature_min        – °C, from extracted vitals
 #   any_finding            – true  (at least one finding present)
@@ -34,7 +35,7 @@
 # NICE NG143 (fever in under-5s), WAO anaphylaxis criteria.
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.11-r1"
+version: "2026.12-r2"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -115,6 +116,13 @@ concept_weights:
   runny_nose: 6
   nasal_congestion: 6
   insomnia: 6
+  # --- added in r2 ---
+  choking: 80
+  suspected_stroke: 70
+  suspected_mi: 66
+  flank_pain: 34
+  hematuria: 30
+  sneezing: 4
 
 # Per-finding adjustments from contextual modifiers.
 modifier_adjustments:
@@ -124,6 +132,7 @@ modifier_adjustments:
   radiating: 6
   mild: -8
   chronic: -10
+  ongoing: 10
 
 rules:
   # ======================= ABSOLUTE RED FLAGS ============================
@@ -484,3 +493,88 @@ rules:
     when: {all: [suicidal_ideation, poisoning]}
     then: {floor: 1, add: 15, flags: [MENTAL_HEALTH_CRISIS, TOXICOLOGY_PATHWAY]}
     rationale: "Intentional overdose is a life-threatening emergency."
+
+  # ======================= ADDED IN r2 (driven by the dev probe corpus) ==
+  - id: RF_AIRWAY_OBSTRUCTION
+    title: "Choking with breathing compromise"
+    category: red_flag
+    when: {all: [choking], any: [dyspnea, cyanosis, respiratory_arrest, unconscious]}
+    then: {floor: 1, add: 15, flags: [RESUSCITATION]}
+    rationale: "Choking with inability to breathe indicates complete airway obstruction (MTS 'airway compromise' – red)."
+
+  - id: RF_CHOKING
+    title: "Choking / foreign body in airway"
+    category: red_flag
+    when: {any: [choking]}
+    then: {floor: 2}
+    rationale: "Partial airway obstruction can become complete at any moment."
+
+  - id: NEURO_STATUS_EPILEPTICUS
+    title: "Ongoing seizure (possible status epilepticus)"
+    category: red_flag
+    when: {all: [seizure], modifiers_all: {seizure: [ongoing]}}
+    then: {floor: 1, flags: [RESUSCITATION]}
+    rationale: "MTS 'currently fitting' is a red discriminator; a seizure lasting ≥ 5 min is status epilepticus (ILAE 2015)."
+
+  - id: CARDIO_PATIENT_REPORTED_MI
+    title: "Patient reports a suspected heart attack"
+    category: syndrome
+    when: {any: [suspected_mi]}
+    then: {floor: 2, flags: [ACS_PATHWAY]}
+    rationale: "Suspected ACS is ESI level 2 / MTS 'cardiac pain' (orange) until an ECG has been done."
+
+  - id: NEURO_PATIENT_REPORTED_STROKE
+    title: "Patient or relative reports a suspected stroke"
+    category: syndrome
+    when: {any: [suspected_stroke]}
+    then: {floor: 2, flags: [STROKE_PATHWAY]}
+    rationale: "Lay recognition of stroke is reasonably sensitive; time-to-thrombolysis is critical."
+
+  - id: NEURO_REPORTED_STROKE_WITH_SIGN
+    title: "Suspected stroke with a FAST sign"
+    category: syndrome
+    when: {all: [suspected_stroke], any: [hemiparesis, facial_droop, slurred_speech]}
+    then: {floor: 1, add: 10, flags: [STROKE_PATHWAY]}
+    rationale: "A reported stroke corroborated by a focal deficit is FAST-positive."
+
+  - id: OBS_POSTPARTUM_BLEEDING
+    title: "Bleeding after childbirth"
+    category: demographic
+    when: {any: [bleeding, vaginal_bleeding], postpartum: true}
+    then: {floor: 2, add: 10, flags: [OBSTETRIC_PATHWAY, HAEMORRHAGE_PATHWAY]}
+    rationale: "Postpartum haemorrhage is the leading direct cause of maternal death (WHO)."
+
+  - id: OBS_POSTPARTUM_HAEMORRHAGE_SEVERE
+    title: "Heavy bleeding after childbirth (primary PPH)"
+    category: red_flag
+    when: {modified_any: {severe: [bleeding, vaginal_bleeding]}, postpartum: true}
+    then: {floor: 1, flags: [OBSTETRIC_PATHWAY, HAEMORRHAGE_PATHWAY]}
+    rationale: "Heavy postpartum bleeding can cause haemorrhagic shock within minutes."
+
+  - id: RESP_SEVERE_ASTHMA
+    title: "Acute severe asthma"
+    category: syndrome
+    when: {all: [wheezing], modifiers_all: {wheezing: [severe]}}
+    then: {floor: 2, add: 8}
+    rationale: "BTS/SIGN: inability to complete sentences or poor response to a reliever inhaler indicates acute severe asthma."
+
+  - id: GU_RENAL_COLIC
+    title: "Possible renal colic"
+    category: syndrome
+    when: {all: [flank_pain], any: [hematuria, vomiting, nausea]}
+    then: {floor: 3, add: 8}
+    rationale: "Loin-to-groin pain with haematuria or vomiting suggests ureteric stone; needs analgesia and same-day assessment."
+
+  - id: GU_SEVERE_FLANK_PAIN
+    title: "Severe flank pain"
+    category: syndrome
+    when: {all: [flank_pain], modifiers_all: {flank_pain: [severe]}}
+    then: {floor: 3}
+    rationale: "Severe pain is an MTS yellow discriminator; flank pain may also be pyelonephritis or aortic pathology."
+
+  - id: GI_DEHYDRATION_WITH_LOSSES
+    title: "Dehydration with ongoing fluid losses"
+    category: syndrome
+    when: {all: [dehydration], any: [vomiting, diarrhea]}
+    then: {floor: 3, add: 6}
+    rationale: "Clinical dehydration with ongoing vomiting/diarrhoea needs same-day assessment (NICE CG84)."

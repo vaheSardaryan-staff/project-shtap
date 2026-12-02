@@ -1,9 +1,4 @@
-"""Forward-chaining rule inference over SNOMED CT findings.
-
-Deterministic, explainable scoring — every point in the final score is
-traceable to a finding, a modifier, the multi-symptom burden term or a named
-rule from ``inference_rules.yaml``.
-"""
+"""Forward-chaining rule inference over SNOMED CT findings."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,6 +13,7 @@ class PatientContext:
     age_years: Optional[float] = None
     sex: Optional[str] = None
     pregnant: bool = False
+    postpartum: bool = False
     comorbidities: frozenset = frozenset()
     temperature_c: Optional[float] = None
 
@@ -58,8 +54,6 @@ class InferenceResult:
 class InferenceEngine:
     def __init__(self, rules: RuleBase):
         self.rb = rules
-
-    # ------------------------------------------------------------------
     def evaluate(self, findings: Sequence[Finding], ctx: PatientContext) -> InferenceResult:
         components: List[ScoreComponent] = []
         finding_scores: Dict[str, float] = {}
@@ -77,7 +71,7 @@ class InferenceEngine:
                     total += adj
             finding_scores[f.key] = _clamp(total)
 
-        dominant = max(finding_scores, key=finding_scores.get) if finding_scores else None
+        dominant = max(finding_scores, key=lambda k: finding_scores[k]) if finding_scores else None
         base = finding_scores.get(dominant, 0.0) if dominant else 0.0
         others = sum(v for k, v in finding_scores.items() if k != dominant)
         burden = round(min(self.rb.burden_cap, self.rb.burden_factor * others), 1)
@@ -97,7 +91,7 @@ class InferenceEngine:
                 fired.append(FiredRule(rule))
                 points = rule.then.add
                 if points and rule.category in CONTEXT_CATEGORIES:
-                    # demographic / vital multipliers share one capped budget
+                    # demographic/vital adds share one capped budget
                     points = max(0.0, min(points, self.rb.context_add_cap - context_added))
                     context_added += points
                 if points:
@@ -116,14 +110,12 @@ class InferenceEngine:
         level = score_level
         if floor < level.level:
             level = self.rb.level(floor)
-            score = max(score, level.min_score)   # keep score/level consistent
+            score = max(score, level.min_score)
         return InferenceResult(
             score=round(score, 1), level=level, score_level=score_level,
             dominant_finding=dominant, components=components, fired_rules=fired,
             flags=flags, finding_scores=finding_scores,
         )
-
-    # ------------------------------------------------------------------
     @staticmethod
     def _matches(c: Condition, present: Dict[str, Finding], ctx: PatientContext) -> bool:
         keys: Set[str] = set(present)
@@ -153,12 +145,13 @@ class InferenceEngine:
             return False
         if c.pregnant is not None and bool(ctx.pregnant) != c.pregnant:
             return False
+        if c.postpartum is not None and bool(ctx.postpartum) != c.postpartum:
+            return False
         if c.comorbidities_any and not (set(c.comorbidities_any) & ctx.comorbidities):
             return False
         if c.temperature_min is not None and (
                 ctx.temperature_c is None or ctx.temperature_c < c.temperature_min):
             return False
-        # A rule must be anchored on at least one clinical criterion.
         return True
 
 

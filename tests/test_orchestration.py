@@ -1,18 +1,21 @@
-"""Priority router, notification queue, escalation and booking interception."""
+"""Priority router, alert queue, escalation, persistence and booking interception."""
 from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
 
 import pytest
+import pytest_asyncio
 
-from app.orchestration.booking import BookingService, BookingStatus
-from app.orchestration.notifications import (
-    Alert, AlertPriority, AlertService, AlertStatus, InboxChannel, _now,
-)
+from app.domain.alerts import Alert, AlertPriority, AlertStatus, utcnow
+from app.domain.booking import BookingStatus, RouteAction
+from app.domain.ports import ConcurrencyError
+from app.domain.staff import StaffMember
+from app.orchestration.booking import BookingInput, BookingService
+from app.orchestration.events import DomainEvent, EventBus
+from app.orchestration.notifications import AlertService, InboxChannel
 from app.orchestration.router import PriorityRouter
-from app.orchestration.staff import StaffMember, StaffRoster
-from app.schemas import BookingRequest, RouteAction
+from app.orchestration.staff import DEFAULT_ROSTER, select_responder
 
 TIMEOUTS = {"CRITICAL": 60, "HIGH": 300, "NORMAL": 1800}
 
@@ -23,20 +26,17 @@ def make_alert(priority, lang=None, title="t"):
 
 
 @pytest.fixture()
-def roster():
-    return StaffRoster()
-
-
-@pytest.fixture()
 def inbox():
     return InboxChannel()
 
 
-@pytest.fixture()
-def alerts(roster, inbox):
-    return AlertService(roster, [inbox], TIMEOUTS, escalation_interval=3600)
-
-
+@pytest_asyncio.fixture()
+async def alerts(repos, inbox):
+    svc = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS,
+                       escalation_interval=3600)
+    await svc.start(run_workers=False)   # drained manually for determinism
+    yield svc
+    await svc.stop()
 class TestRouter:
     @pytest.mark.parametrize("text,action,intercept,priority", [
         ("He is not breathing", RouteAction.EMERGENCY_INTERCEPT, True, AlertPriority.CRITICAL),
@@ -58,149 +58,300 @@ class TestRouter:
         assert decision.alert_priority == AlertPriority.NORMAL
 
     def test_pathway_flag_upgrades_alert(self, assess):
-        a = assess("I keep thinking about suicide")
-        decision = PriorityRouter().decide(a)
+        decision = PriorityRouter().decide(assess("I keep thinking about suicide"))
         assert decision.alert_priority <= AlertPriority.HIGH
+class TestResponderSelection:
+    def roster(self, **duty):
+        return [StaffMember(**{**vars(m), "on_duty": duty.get(m.staff_id.replace("-", ""), m.on_duty)})
+                for m in DEFAULT_ROSTER]
 
+    def test_language_preference(self):
+        assert select_responder(self.roster(), 0, "ru").staff_id in {"N-01", "N-02"}
+        assert select_responder(self.roster(N01=False), 0, "hy").staff_id == "N-02"  # only rank 1 left
 
-class TestStaffRoster:
-    def test_language_preference(self, roster):
-        assert roster.responder_for(0, "ru").staff_id in {"N-01", "N-02"}
-        roster.set_on_duty("N-01", False)
-        assert roster.responder_for(0, "hy").staff_id == "N-02"  # only rank-1 left
+    def test_escalation_walks_ranks(self):
+        roster = self.roster()
+        assert [select_responder(roster, step).escalation_rank for step in (0, 1, 2, 9)] == [1, 2, 3, 3]
 
-    def test_escalation_walks_ranks(self, roster):
-        assert roster.responder_for(0).escalation_rank == 1
-        assert roster.responder_for(1).escalation_rank == 2
-        assert roster.responder_for(2).escalation_rank == 3
-        assert roster.responder_for(9).escalation_rank == 3  # saturates at top
+    def test_min_rank(self):
+        assert select_responder(self.roster(), 0, min_rank=2).escalation_rank == 2
 
     def test_nobody_on_duty(self):
-        empty = StaffRoster([StaffMember("X", "x", "physician", ["en"], False, 1)])
-        assert empty.responder_for(0) is None
-
-
+        assert select_responder([StaffMember("X", "x", "physician", ["en"], False, 1)], 0) is None
 class TestAlertQueue:
     @pytest.mark.asyncio
-    async def test_priority_ordering(self, alerts, inbox):
-        await alerts.start()
-        await alerts.stop()  # keep the queue, drain manually for determinism
-        low = alerts.publish(make_alert(AlertPriority.NORMAL, title="low"))
-        high = alerts.publish(make_alert(AlertPriority.HIGH, title="high"))
-        crit = alerts.publish(make_alert(AlertPriority.CRITICAL, title="crit"))
+    async def test_priority_ordering(self, alerts):
+        low = await alerts.publish(make_alert(AlertPriority.NORMAL, title="low"))
+        high = await alerts.publish(make_alert(AlertPriority.HIGH, title="high"))
+        crit = await alerts.publish(make_alert(AlertPriority.CRITICAL, title="crit"))
         order = []
         while not alerts._queue.empty():
-            _, _, alert_id = alerts._queue.get_nowait()
-            order.append(alert_id)
+            order.append(alerts._queue.get_nowait()[2])
         assert order == [crit.alert_id, high.alert_id, low.alert_id]
 
     @pytest.mark.asyncio
-    async def test_dispatch_critical_goes_to_physician(self, alerts, roster):
-        await alerts.start()
-        await alerts.stop()
-        crit = alerts.publish(make_alert(AlertPriority.CRITICAL, lang="hy"))
+    async def test_dispatch_critical_goes_to_physician(self, alerts, repos):
+        crit = await alerts.publish(make_alert(AlertPriority.CRITICAL, lang="hy"))
         await alerts.process_pending()
-        assert crit.status == AlertStatus.DISPATCHED
-        assert roster.get(crit.assigned_to).escalation_rank >= 2
-        assert crit.ack_deadline is not None
+        stored = await alerts.get(crit.alert_id)
+        assert stored.status is AlertStatus.DISPATCHED
+        assert (await repos.staff.get(stored.assigned_to)).escalation_rank >= 2
+        assert stored.ack_deadline is not None
 
     @pytest.mark.asyncio
-    async def test_background_worker_dispatches(self, alerts, inbox):
-        await alerts.start()
+    async def test_background_worker_dispatches(self, repos, inbox):
+        svc = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS, 3600)
+        await svc.start()
         try:
-            alert = alerts.publish(make_alert(AlertPriority.HIGH, lang="ru"))
-            for _ in range(50):
-                if alert.status == AlertStatus.DISPATCHED:
+            alert = await svc.publish(make_alert(AlertPriority.HIGH, lang="ru"))
+            for _ in range(100):
+                stored = await svc.get(alert.alert_id)
+                if stored.status is AlertStatus.DISPATCHED:
                     break
                 await asyncio.sleep(0.01)
-            assert alert.status == AlertStatus.DISPATCHED
-            assert alert.alert_id in inbox.messages[alert.assigned_to]
+            assert stored.status is AlertStatus.DISPATCHED
+            assert alert.alert_id in inbox.messages[stored.assigned_to]
         finally:
-            await alerts.stop()
+            await svc.stop()
 
     @pytest.mark.asyncio
     async def test_acknowledge_stops_escalation(self, alerts):
-        await alerts.start()
-        await alerts.stop()
-        alert = alerts.publish(make_alert(AlertPriority.HIGH))
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
         await alerts.process_pending()
-        alerts.acknowledge(alert.alert_id, "D-01", "on it")
-        escalated = await alerts.run_escalation_check(now=_now() + timedelta(hours=1))
-        assert escalated == 0
-        assert alert.status == AlertStatus.ACKNOWLEDGED and alert.acknowledged_by == "D-01"
+        await alerts.acknowledge(alert.alert_id, "D-01", "on it")
+        assert await alerts.run_escalation_check(now=utcnow() + timedelta(hours=1)) == 0
+        stored = await alerts.get(alert.alert_id)
+        assert stored.status is AlertStatus.ACKNOWLEDGED and stored.acknowledged_by == "D-01"
 
     @pytest.mark.asyncio
-    async def test_unacknowledged_alert_escalates(self, alerts, roster):
-        await alerts.start()
-        await alerts.stop()
-        alert = alerts.publish(make_alert(AlertPriority.HIGH))
+    async def test_acknowledge_is_idempotent(self, alerts, repos):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.acknowledge(alert.alert_id, "D-01")
+        again = await alerts.acknowledge(alert.alert_id, "N-01")
+        assert again.acknowledged_by == "D-01"
+        acks = [e for e in await repos.audit.list() if e.action == "alert.acknowledged"]
+        assert len(acks) == 1
+
+    @pytest.mark.asyncio
+    async def test_unacknowledged_alert_escalates(self, alerts, repos):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
         await alerts.process_pending()
-        first = alerts.get(alert.alert_id).assigned_to
-        # Before the deadline nothing happens …
-        assert await alerts.run_escalation_check() == 0
-        # … after it, the alert moves up the chain.
-        assert await alerts.run_escalation_check(now=_now() + timedelta(seconds=301)) == 1
-        assert alert.status == AlertStatus.ESCALATED
-        assert alert.escalation_step == 1
-        assert roster.get(alert.assigned_to).escalation_rank > roster.get(first).escalation_rank
-        assert any(e.event == "escalated" for e in alert.history)
+        first = (await alerts.get(alert.alert_id)).assigned_to
+        assert await alerts.run_escalation_check() == 0           # before the deadline
+        assert await alerts.run_escalation_check(now=utcnow() + timedelta(seconds=301)) == 1
+        stored = await alerts.get(alert.alert_id)
+        assert stored.status is AlertStatus.ESCALATED and stored.escalation_step == 1
+        assert (await repos.staff.get(stored.assigned_to)).escalation_rank > \
+            (await repos.staff.get(first)).escalation_rank
+        assert any(e.event == "escalated" for e in stored.history)
 
     @pytest.mark.asyncio
     async def test_unknown_staff_cannot_acknowledge(self, alerts):
-        alert = alerts.publish(make_alert(AlertPriority.NORMAL))
+        alert = await alerts.publish(make_alert(AlertPriority.NORMAL))
         with pytest.raises(PermissionError):
-            alerts.acknowledge(alert.alert_id, "intruder")
+            await alerts.acknowledge(alert.alert_id, "intruder")
 
     @pytest.mark.asyncio
-    async def test_unassigned_when_no_staff(self, inbox):
-        roster = StaffRoster([StaffMember("X", "x", "physician", ["en"], False, 2)])
-        svc = AlertService(roster, [inbox], TIMEOUTS)
-        await svc.start()
-        await svc.stop()
-        alert = svc.publish(make_alert(AlertPriority.CRITICAL))
-        await svc.process_pending()
-        assert alert.status == AlertStatus.UNASSIGNED
+    async def test_unknown_alert(self, alerts):
+        with pytest.raises(KeyError):
+            await alerts.acknowledge("ALR-NOPE", "D-01")
 
 
+class TestNoStaffOnDuty:
+    """v1 bug: an alert raised while nobody was on duty was never delivered."""
+
+    @pytest_asyncio.fixture()
+    async def empty_shift(self, repos, alerts):
+        for m in DEFAULT_ROSTER:
+            await repos.staff.set_on_duty(m.staff_id, False)
+        return alerts
+
+    @pytest.mark.asyncio
+    async def test_unassigned_then_delivered_when_someone_comes_on_duty(self, empty_shift, repos):
+        alerts = empty_shift
+        alert = await alerts.publish(make_alert(AlertPriority.CRITICAL))
+        await alerts.process_pending()
+        assert (await alerts.get(alert.alert_id)).status is AlertStatus.UNASSIGNED
+
+        await alerts.run_escalation_check()             # still nobody: no change, no spam
+        stored = await alerts.get(alert.alert_id)
+        assert stored.status is AlertStatus.UNASSIGNED
+        assert sum(e.event == "unassigned" for e in stored.history) == 1
+
+        await repos.staff.set_on_duty("D-99", True)
+        assert await alerts.retry_unassigned() == 1
+        stored = await alerts.get(alert.alert_id)
+        assert stored.status is AlertStatus.DISPATCHED and stored.assigned_to == "D-99"
+
+
+class TestDurabilityAndConcurrency:
+    @pytest.mark.asyncio
+    async def test_queued_alerts_survive_restart(self, repos, inbox):
+        first = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS)
+        await first.start(run_workers=False)
+        alert = await first.publish(make_alert(AlertPriority.HIGH))
+        await first.stop()                               # "crash" before dispatch
+
+        second = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS)
+        await second.start(run_workers=False)            # recovery re-queues from the DB
+        assert await second.process_pending() == 1
+        assert (await second.get(alert.alert_id)).status is AlertStatus.DISPATCHED
+
+    @pytest.mark.asyncio
+    async def test_stale_write_is_rejected(self, alerts, repos):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        copy_a = await repos.alerts.get(alert.alert_id)
+        copy_b = await repos.alerts.get(alert.alert_id)
+        copy_a.status = AlertStatus.ACKNOWLEDGED
+        await repos.alerts.save(copy_a)
+        copy_b.status = AlertStatus.DISPATCHED
+        with pytest.raises(ConcurrencyError):
+            await repos.alerts.save(copy_b)
+        assert (await repos.alerts.get(alert.alert_id)).status is AlertStatus.ACKNOWLEDGED
+
+    @pytest.mark.asyncio
+    async def test_dispatch_never_overwrites_a_concurrent_acknowledgement(self, alerts):
+        """Ack lands between the dispatcher's read and write: the ack must win."""
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        real_get = alerts.repo.get
+        raced = False
+
+        async def racing_get(alert_id):
+            nonlocal raced
+            loaded = await real_get(alert_id)
+            if not raced:
+                raced = True
+                await alerts.acknowledge(alert_id, "D-01")
+            return loaded
+
+        alerts.repo.get = racing_get
+        try:
+            await alerts.process_pending()
+        finally:
+            alerts.repo.get = real_get
+        stored = await alerts.get(alert.alert_id)
+        assert stored.status is AlertStatus.ACKNOWLEDGED and stored.acknowledged_by == "D-01"
+
+    @pytest.mark.asyncio
+    async def test_history_is_persisted_in_order(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.process_pending()
+        await alerts.acknowledge(alert.alert_id, "D-01")
+        events = [e.event for e in (await alerts.get(alert.alert_id)).history]
+        assert events == ["queued", "dispatched", "acknowledged"]
+
+
+class TestEventBus:
+    @pytest.mark.asyncio
+    async def test_publish_reaches_subscribers_and_slow_clients_get_resync(self):
+        bus = EventBus(queue_size=2)
+        q = bus.subscribe()
+        for i in range(3):
+            bus.publish(DomainEvent("alert", i))
+        received = [q.get_nowait().type for _ in range(q.qsize())]
+        assert received[-1] == "resync"
+        bus.unsubscribe(q)
+        assert bus.subscriber_count == 0
+
+    @pytest.mark.asyncio
+    async def test_alert_changes_are_published(self, alerts, repos):
+        q = repos.bus.subscribe()
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.process_pending()
+        statuses = [q.get_nowait().payload.status for _ in range(q.qsize())]
+        assert statuses == [AlertStatus.QUEUED, AlertStatus.DISPATCHED]
+        assert alert.alert_id
 class TestBookingInterception:
-    @pytest.fixture()
-    def bookings(self, service, alerts):
-        return BookingService(service, PriorityRouter(), alerts)
+    @pytest_asyncio.fixture()
+    async def bookings(self, service, alerts, repos):
+        return BookingService(service, PriorityRouter(), alerts, repos.bookings, repos.audit)
 
-    def test_emergency_intercepts_booking(self, bookings, alerts):
-        b = bookings.request(BookingRequest(patient_id="P1", text="Муж без сознания"))
-        assert b.status == BookingStatus.INTERCEPTED_EMERGENCY
+    @pytest.mark.asyncio
+    async def test_emergency_intercepts_booking(self, bookings, alerts):
+        b = await bookings.request(BookingInput(patient_id="P1", text="Муж без сознания"))
+        assert b.status is BookingStatus.INTERCEPTED_EMERGENCY
         assert b.appointment is None
-        alert = alerts.get(b.alert_id)
-        assert alert.priority == AlertPriority.CRITICAL
-        assert "419045004" in alert.summary  # SNOMED code travels with the alert
+        alert = await alerts.get(b.alert_id)
+        assert alert.priority is AlertPriority.CRITICAL
+        assert "419045004" in alert.summary   # SNOMED code travels with the alert
+        assert alert.details["findings"][0] == {"sctid": "419045004", "term": "Loss of consciousness", "modifiers": []}
+        assert alert.details["patient_text"] == "Муж без сознания"
         assert "скорую" in b.message
 
-    def test_emergent_requests_callback(self, bookings, alerts):
-        b = bookings.request(BookingRequest(patient_id="P2", text="Տղաս ցնցումներ է ունեցել"))
-        assert b.status == BookingStatus.INTERCEPTED_CALLBACK
-        assert alerts.get(b.alert_id).priority == AlertPriority.HIGH
+    @pytest.mark.asyncio
+    async def test_emergent_requests_callback(self, bookings, alerts):
+        b = await bookings.request(BookingInput(patient_id="P2", text="Տղաս ցնցումներ է ունեցել"))
+        assert b.status is BookingStatus.INTERCEPTED_CALLBACK
+        assert (await alerts.get(b.alert_id)).priority is AlertPriority.HIGH
 
-    def test_urgent_is_fast_tracked_with_staff_notice(self, bookings, alerts):
-        b = bookings.request(BookingRequest(patient_id="P3", text="Temperature 39.8, chills and body aches"))
-        assert b.status == BookingStatus.FAST_TRACKED
+    @pytest.mark.asyncio
+    async def test_urgent_is_fast_tracked_with_staff_notice(self, bookings, alerts):
+        b = await bookings.request(BookingInput(patient_id="P3", text="Temperature 39.8, chills and body aches"))
+        assert b.status is BookingStatus.FAST_TRACKED
         assert b.appointment.slot_type == "urgent_same_day"
-        assert alerts.get(b.alert_id).priority == AlertPriority.NORMAL
+        assert (await alerts.get(b.alert_id)).priority is AlertPriority.NORMAL
 
-    def test_routine_booking_confirmed_without_alert(self, bookings):
-        b = bookings.request(BookingRequest(patient_id="P4", text="насморк и немного болит горло"))
-        assert b.status == BookingStatus.CONFIRMED
-        assert b.alert_id is None
-        assert b.appointment is not None
+    @pytest.mark.asyncio
+    async def test_routine_booking_confirmed_without_alert(self, bookings):
+        b = await bookings.request(BookingInput(patient_id="P4", text="насморк и немного болит горло"))
+        assert b.status is BookingStatus.CONFIRMED
+        assert b.alert_id is None and b.appointment is not None
 
-    def test_nurse_review_alert_is_clearly_titled(self, bookings, alerts):
-        b = bookings.request(BookingRequest(patient_id="P6", text="Hello, I need an appointment"))
-        assert b.status == BookingStatus.PENDING_NURSE_REVIEW
-        title = alerts.get(b.alert_id).title
-        assert title.startswith("Nurse review needed")
-        assert "no recognised symptoms" in title
+    @pytest.mark.asyncio
+    async def test_past_preferred_time_is_ignored(self, bookings):
+        past = utcnow() - timedelta(days=2)
+        b = await bookings.request(BookingInput(patient_id="P7", text="runny nose", preferred_time=past))
+        assert b.appointment.slot_start > utcnow()
 
-    def test_lookup(self, bookings):
-        b = bookings.request(BookingRequest(patient_id="P5", text="cough"))
-        assert bookings.get(b.booking_id) is b
-        assert bookings.get("nope") is None
+    @pytest.mark.asyncio
+    async def test_nurse_review_alert_is_clearly_titled(self, bookings, alerts):
+        b = await bookings.request(BookingInput(patient_id="P6", text="Hello, I need an appointment"))
+        assert b.status is BookingStatus.PENDING_NURSE_REVIEW
+        title = (await alerts.get(b.alert_id)).title
+        assert title.startswith("Nurse review needed") and "no recognised symptoms" in title
+
+    @pytest.mark.asyncio
+    async def test_booking_round_trips_through_the_database(self, bookings):
+        b = await bookings.request(BookingInput(patient_id="P5", text="cough", contact_phone="+374 00 000000"))
+        stored = await bookings.get(b.booking_id)
+        assert stored is not b                             # really reloaded
+        assert stored.assessment == b.assessment           # full assessment preserved
+        assert stored.decision == b.decision and stored.status is b.status
+        assert await bookings.get("nope") is None
+        assert [x.booking_id for x in await bookings.list_recent()] == [b.booking_id]
+
+
+class TestBookingAlertAtomicity:
+    """An intercepted booking and its alert must be stored together or not at all."""
+
+    @pytest_asyncio.fixture()
+    async def bookings(self, service, alerts, repos):
+        return BookingService(service, PriorityRouter(), alerts, repos.bookings, repos.audit)
+
+    @pytest.mark.asyncio
+    async def test_failure_while_storing_alert_leaves_no_orphan_booking(self, bookings, repos, monkeypatch):
+        import app.persistence.repositories as sql
+
+        def boom(alert):
+            raise RuntimeError("simulated crash while writing the alert")
+
+        monkeypatch.setattr(sql, "_alert_fields", boom)
+        with pytest.raises(RuntimeError):
+            await bookings.request(BookingInput(patient_id="ATOM-1", text="Бабушка упала и не дышит"))
+        assert await repos.bookings.list_recent() == []          # nothing half-written
+        assert await repos.alerts.list() == []
+        assert not [e for e in await repos.audit.list() if e.action in ("booking.created", "alert.created")]
+
+    @pytest.mark.asyncio
+    async def test_crash_after_commit_but_before_dispatch_is_recovered(self, service, repos, inbox):
+        first = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS)
+        await first.start(run_workers=False)
+        svc = BookingService(service, PriorityRouter(), first, repos.bookings, repos.audit)
+        first.schedule = lambda alert: None                       # process "dies" before queueing
+        b = await svc.request(BookingInput(patient_id="ATOM-2", text="Бабушка упала и не дышит"))
+        await first.stop()
+
+        second = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS)
+        await second.start(run_workers=False)                     # restart: recovery from the DB
+        assert await second.process_pending() == 1
+        assert (await second.get(b.alert_id)).status is AlertStatus.DISPATCHED

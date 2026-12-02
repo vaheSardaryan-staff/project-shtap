@@ -1,16 +1,22 @@
 """Corpus-driven cross-lingual evaluation (tests/data/cross_lingual_cases.yaml)."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
 import yaml
 
-CORPUS = yaml.safe_load((Path(__file__).parent / "data" / "cross_lingual_cases.yaml").read_text(encoding="utf-8"))
+DATA = Path(__file__).parent / "data"
+CORPUS = yaml.safe_load((DATA / "cross_lingual_cases.yaml").read_text(encoding="utf-8"))
+DEV_PROBES = yaml.safe_load((DATA / "dev_probe_cases.yaml").read_text(encoding="utf-8"))
+# The held-out corpus is deliberately not a test (see scripts/evaluate.py).
+SCENARIOS = CORPUS["scenarios"] + DEV_PROBES["scenarios"]
 CASES = [
     pytest.param(sc, lang, id=f"{sc['id']}-{lang}")
-    for sc in CORPUS["scenarios"] for lang in ("hy", "ru", "en")
+    for sc in SCENARIOS for lang in ("hy", "ru", "en")
 ]
+HELDOUT_SHA256 = "77edb6046f61dacfa396e48ee02d51b223db4680755688ed89aa5fd7199b0e9c"
 
 
 @pytest.mark.parametrize("scenario,lang", CASES)
@@ -35,7 +41,7 @@ def test_scenario(assess, scenario, lang):
     assert result.language.detected == lang
 
 
-@pytest.mark.parametrize("scenario", CORPUS["scenarios"], ids=lambda s: s["id"])
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s["id"])
 def test_cross_lingual_invariance(assess, scenario):
     """The same vignette must receive the same priority in every language."""
     levels = {
@@ -45,7 +51,7 @@ def test_cross_lingual_invariance(assess, scenario):
     assert len(set(levels.values())) == 1, levels
 
 
-@pytest.mark.parametrize("scenario", CORPUS["scenarios"], ids=lambda s: s["id"])
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s["id"])
 def test_cross_lingual_concept_agreement(assess, scenario):
     """Expected SNOMED CT codes are identical across languages."""
     expected = set(scenario.get("concepts", []))
@@ -68,3 +74,16 @@ def test_corpus_size():
     levels = {sc.get("level", sc.get("level_at_most")) for sc in CORPUS["scenarios"]}
     assert levels == {1, 2, 3, 4, 5}
     assert len(CASES) >= 90
+
+
+def test_heldout_corpus_is_frozen():
+    """Editing the held-out set after seeing results would invalidate the evaluation."""
+    digest = hashlib.sha256((DATA / "heldout_cases.yaml").read_bytes()).hexdigest()
+    assert digest == HELDOUT_SHA256, "heldout_cases.yaml changed: add a new versioned file instead"
+
+
+def test_dev_and_heldout_texts_do_not_overlap():
+    heldout = yaml.safe_load((DATA / "heldout_cases.yaml").read_text(encoding="utf-8"))
+    held = {t.lower() for sc in heldout["scenarios"] for t in sc["texts"].values()}
+    dev = {t.lower() for sc in SCENARIOS for t in sc["texts"].values()}
+    assert not held & dev
