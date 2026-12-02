@@ -228,8 +228,9 @@ persistence/    implements the ports with SQLAlchemy
 | `components/PipelineSteps.tsx` | Visual strip: Language → SNOMED CT → Rules → Priority → Routing |
 | `components/ReasoningPanel.tsx` | Codes table, rules with rationales, score bar and breakdown |
 | `components/FindingList.tsx` | Finding badges (present / negated / historical) with SNOMED tooltips |
-| `components/AlertCard.tsx` | One alert: priority, patient words, coded findings, countdown ring, acknowledge, history timeline |
-| `components/RosterPanel.tsx` | On-duty roster with shift switches |
+| `components/AlertCard.tsx` | One alert, kept short: queue number, patient name and phone, what to do in a few words, their own words, findings, one status line, countdown ring (SVG), *I'm handling this* (+ optional note). Codes, patient ID, pathways and history sit under *Details* |
+| `components/RosterPanel.tsx` | "Who gets alerts": the on-call chain as numbered steps, shift status, your own shift switch |
+| `components/TrackRequest.tsx` | "Check my request": header button and dialog showing a request's stages by its reference |
 | `components/Priority.tsx` | `LevelBadge` (P1–P5) and accessible `PriorityBadge` |
 | `pages/*.tsx` | `SymptomCheckerPage`, `LoginPage`, `StaffDashboardPage`, `KnowledgePage`, `AuditPage` |
 | `test/*`, `**/*.test.ts(x)` | Vitest setup, fixtures, unit tests |
@@ -619,7 +620,7 @@ stateDiagram-v2
 * **Choosing the responder** (`staff.select_responder`): consider on-duty staff at or above the minimum rank (**2 for CRITICAL**, so emergencies go to physicians first; if none is on duty, `_dispatch` falls back to any on-duty clinician). Use one rank per escalation step (nurses 1 → physicians 2 → senior 3, staying at the top). Within a rank, prefer someone who **speaks the patient's language**; ties go by staff ID.
 * **Deadlines (demo defaults, configurable, not clinically validated):** CRITICAL 60 s, HIGH 300 s, NORMAL 1800 s.
 * **Watchdog task** (every 5 s):
-  * escalates every alert whose deadline has passed (step + 1, next rank, new deadline);
+  * escalates every alert whose deadline has passed (step + 1, next rank, new deadline). At the top of the chain, where the next step would be the same person, it **re-pages them instead** (`reminded`, at most `MAX_REMINDERS` = 3 times) and then leaves the alert overdue at the top of the dashboard queue. Before this fix (found in v2 testing) an unanswered alert "escalated" to the senior on-call every timeout, forever: step 141 and 284 history entries after two hours;
   * **retries UNASSIGNED** alerts, so an alert raised while nobody was on duty is delivered as soon as someone starts a shift (a v1 bug).
 * **Shift start:** `PATCH /staff/{id}` with `on_duty=true` also triggers an immediate retry.
 * **Crash recovery:** on start-up, every `QUEUED` and `UNASSIGNED` alert is re-queued from the database. Because the booking and its alert are committed together (§9.2), every intercepted booking has a recoverable alert. Overdue `DISPATCHED` alerts are escalated by the watchdog. This was tested by restarting the Docker container.
@@ -717,6 +718,7 @@ New history events are inserted in the same transaction. The audit log is append
 | POST | `/api/v1/triage` | public, rate-limited | Classify one description |
 | POST | `/api/v1/triage/batch` | staff | Classify up to 100 (QA) |
 | POST | `/api/v1/bookings` | public, rate-limited | Book → triage → route → book / intercept / hold |
+| POST | `/api/v1/bookings/track` | public, rate-limited | Patient status by reference (`{"reference": "BKG-…"}`): stages (received → appointment / sent to the clinic team → moved up → picked up) and the clinician's role. No name, phone, symptoms or staff names, so a leaked reference shows only how far a request got. POST keeps the reference out of URLs and logs |
 | GET | `/api/v1/bookings`, `/bookings/{id}` | staff | List (summary, no text) / full booking |
 | GET | `/api/v1/alerts?status=`, `/alerts/{id}` | staff | Alert feed (open first, most urgent first) / one alert |
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user**; body `{note}` only |
@@ -812,7 +814,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 |---|---|---|
 | `/` | **Symptom checker**: one full-width form (text, examples, optional patient details) and one button, *Check urgency*. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
 | `/login` | Staff sign-in, plus demo accounts | staff |
-| `/staff` | **Dashboard**: live connection badge, KPI cards, filters (Waiting / Mine / All), alert cards, roster | staff |
+| `/staff` | **Alert queue**: live badge; summary tiles; views (Waiting / In progress / Mine / All). Waiting alerts sit in **priority lanes** (Critical → High → Normal), each saying what to do and how fast, and are **numbered** in the order to handle them (priority, then oldest first). Cards show only what is needed to act (who, phone, what to do, their words, one status line such as "Moved up to Dr. L. Sargsyan · reminded 2×"); codes and history are under *Details*. Side panel **Who gets alerts**: the on-call chain as steps 1 → 2 → 3 with who is on shift, a switch for your own shift, and the time limits | staff |
 | `/knowledge` | Concepts table (search, term language, acuity bars) and rules list | everyone |
 | `/audit` | Audit log with filter | admin |
 

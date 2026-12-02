@@ -8,8 +8,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
-from app.domain.alerts import Alert
-from app.domain.booking import Appointment, Booking, BookingStatus, RouteAction, RoutingDecision
+from app.domain.alerts import Alert, AlertStatus
+from app.domain.booking import (
+    Appointment,
+    Booking,
+    BookingProgress,
+    BookingStatus,
+    ProgressStep,
+    RouteAction,
+    RoutingDecision,
+)
 from app.domain.ports import AuditLog, BookingRepository
 from app.domain.staff import AuditEvent
 from app.domain.triage import Assessment, PatientInfo, TriageInput
@@ -141,6 +149,36 @@ class BookingService:
 
     async def list_recent(self, limit: int = 50) -> List[Booking]:
         return await self.repo.list_recent(limit)
+
+    async def progress(self, booking_id: str) -> Optional[BookingProgress]:
+        """The patient-facing stages of a request, read from its alert's history."""
+        booking = await self.repo.get(booking_id)
+        if booking is None:
+            return None
+        steps = [ProgressStep("received", True, booking.created_at)]
+        if booking.appointment is not None:
+            steps.append(ProgressStep("appointment", True, booking.created_at))
+        handled_by: Optional[str] = None
+        alert = await self.alerts.get(booking.alert_id) if booking.alert_id else None
+        if alert is not None:
+            first: Dict[str, datetime] = {}
+            for event in alert.history:
+                first.setdefault(event.event, event.at)
+            acknowledged = alert.status is AlertStatus.ACKNOWLEDGED
+            # A clinician can pick up an alert before it reaches anyone (e.g. nobody was on duty).
+            steps.append(ProgressStep("notified", "dispatched" in first or acknowledged,
+                                      first.get("dispatched", first.get("acknowledged"))))
+            if "escalated" in first:
+                steps.append(ProgressStep("escalated", True, first["escalated"]))
+            steps.append(ProgressStep("handling", acknowledged, first.get("acknowledged")))
+            if acknowledged and alert.acknowledged_by:
+                member = await self.alerts.staff.get(alert.acknowledged_by)
+                handled_by = member.role if member else None
+        return BookingProgress(
+            booking_id=booking.booking_id, status=booking.status, action=booking.decision.action,
+            triage_level=booking.assessment.priority.level, created_at=booking.created_at,
+            steps=steps, appointment=booking.appointment, handled_by=handled_by,
+        )
     @staticmethod
     def _advice(a: Assessment, status: BookingStatus, lang: str) -> str:
         """A held P4/P5 request gets only the review notice: routine or self-care advice would contradict the hold."""

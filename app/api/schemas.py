@@ -1,13 +1,14 @@
 """Public HTTP contract (Pydantic v2 DTOs) and their mapping to and from the domain."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.alerts import Alert
-from app.domain.booking import Booking, RouteAction
+from app.domain.booking import Booking, BookingProgress, RouteAction
 from app.domain.staff import AuditEvent, StaffMember
 from app.domain.triage import COMORBIDITY_KEYS, PatientInfo, TriageInput
 from app.orchestration.booking import BookingInput
@@ -235,6 +236,48 @@ class BookingResponse(BaseModel):
             alert_id=b.alert_id, message=b.message,
             triage=TriageResponse.model_validate(b.assessment),
         )
+
+
+class BookingLookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"reference": "BKG-1A2B3C4D5E6F"}]})
+
+    reference: str = Field(..., min_length=1, max_length=40)
+
+    @field_validator("reference")
+    @classmethod
+    def _reference(cls, value: str) -> str:
+        """Forgiving about case, spaces and dashes: "bkg 1a2b 3c4d 5e6f" is the same reference."""
+        compact = re.sub(r"[\s\-_]", "", value).upper().removeprefix("BKG")
+        if not re.fullmatch(r"[0-9A-F]{12}", compact):
+            raise ValueError("not a request reference (they look like BKG-1A2B3C4D5E6F)")
+        return f"BKG-{compact}"
+
+
+class ProgressStepOut(_Out):
+    key: Literal["received", "appointment", "notified", "escalated", "handling"]
+    done: bool
+    at: Optional[datetime]
+
+
+class BookingProgressOut(BaseModel):
+    """Public status of a request: its stage only. No name, phone, symptoms or staff names."""
+    reference: str
+    status: str
+    action: RouteAction
+    triage_level: int
+    created_at: datetime
+    stage: str = Field(..., description="The first step still to happen, or 'complete'")
+    steps: List[ProgressStepOut]
+    appointment: Optional[AppointmentOut]
+    handled_by: Optional[str] = Field(None, description="Role of the clinician handling it, e.g. triage_nurse")
+
+    @classmethod
+    def from_domain(cls, p: BookingProgress) -> "BookingProgressOut":
+        return cls(reference=p.booking_id, status=p.status.value, action=p.action, triage_level=p.triage_level,
+                   created_at=p.created_at, stage=p.stage,
+                   steps=[ProgressStepOut.model_validate(s) for s in p.steps],
+                   appointment=AppointmentOut.model_validate(p.appointment) if p.appointment else None,
+                   handled_by=p.handled_by)
 
 
 class BookingSummaryOut(BaseModel):

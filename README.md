@@ -111,6 +111,7 @@ docs/             architecture, ADRs, evaluation report, defence guide
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user** (stops escalation) |
 | GET | `/api/v1/events` | staff | Live updates, `text/event-stream` |
 | GET · PATCH | `/api/v1/staff[/{id}]` | staff (self or admin) | Roster and duty status |
+| POST | `/api/v1/bookings/track` | public, rate-limited | A request's stage by its reference (no personal details) |
 | GET | `/api/v1/bookings[/{id}]` · `/triage/batch` | staff | Booking records · batch QA |
 | GET | `/api/v1/audit` | admin | Append-only audit trail |
 | GET | `/api/v1/ontology/concepts[/{ref}]` · `/rules` | public | Knowledge base (transparency) |
