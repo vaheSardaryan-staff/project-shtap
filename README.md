@@ -47,6 +47,8 @@ Demo accounts (seeded in dev only, refused in prod): `nurse.hakobyan`, `nurse.iv
 
 **Try the loop:** open the dashboard in one tab and the symptom checker in another. Click **Request appointment** with the *Possible stroke* example. The booking is stopped, and the CRITICAL alert appears on the dashboard immediately. Acknowledge it, then look at **Audit log** as `admin`.
 
+Deploy: `make deploy` builds and runs it on a Docker + nginx + certbot server over SSH (default: alias `ovh`, https://shtap.doq.am; see `deploy/ovh/deploy.sh`).
+
 Other commands: `make e2e` (browser test of the demo flow, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (everything CI runs) · `make evaluate` · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
 
 ---

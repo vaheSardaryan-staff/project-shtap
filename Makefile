@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 NPM ?= npm --prefix frontend
 
-.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate e2e load-test check check-all docker compose clean
+.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate e2e load-test check check-all docker compose deploy clean
 
 install:            ## Python venv + frontend packages
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -57,6 +57,9 @@ docker:
 
 compose:            ## API + PostgreSQL
 	docker compose up --build
+
+deploy:             ## Build and run on the server (default: ssh alias "ovh", https://shtap.doq.am)
+	deploy/ovh/deploy.sh
 
 clean:
 	rm -rf frontend/dist .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage triage.db triage.db-*
