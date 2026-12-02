@@ -1,7 +1,8 @@
-import { IconArrowUp, IconCheck, IconClock, IconNote, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowUp, IconCheck, IconClock, IconNote, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
 import { MPButton, MPCard, MPCollapsible, MPTextField, MPTimeline, MPTimelineItem, MPTooltip } from "material-plus-ui";
 import { useEffect, useState } from "react";
 import type { Alert, BookingStatus, StaffMember } from "../api/types";
+import { CONFLICT_TEXT } from "../i18n/patient";
 import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 import { PriorityBadge } from "./Priority";
 import { Tag } from "./ui";
@@ -181,6 +182,12 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
       )}
       {d.patient_text ? <p className="ac-quote">“{d.patient_text}”</p> : !d.findings && <p className="small muted">{alert.summary}</p>}
       {d.romanized && d.read_as && <p className="xs muted ac-readas">Read as: <span lang={d.language}>{d.read_as}</span></p>}
+      {(d.conflicts?.length ?? 0) > 0 && (
+        <p className="small ac-conflict" data-testid="alert-conflicts">
+          <IconAlertTriangle size={15} aria-hidden /> Details don't fit together:{" "}
+          {d.conflicts!.map((c) => CONFLICT_TEXT[c]?.en.replace("{age}", String(d.age_years ?? "")) ?? c).join(" ")} Check them with the patient.
+        </p>
+      )}
       {(d.findings?.length ?? 0) > 0 && (
         <p className="ac-findings">{d.findings!.map((f) => <span key={f.sctid} className="ac-finding">{f.term}</span>)}</p>
       )}

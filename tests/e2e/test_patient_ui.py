@@ -126,8 +126,9 @@ def test_patient_details_change_the_result(page):
     assert level(page) == 3
     check(page, "chest pain", age=60, chips=["Diabetes"])
     assert level(page) == 2
-    open_reasoning(page)
-    expect(page.get_by_text("age 60", exact=False)).to_be_visible()
+    details = page.get_by_test_id("patient-details")
+    expect(details).to_contain_text("Age 60 · Diabetes")
+    expect(details).to_contain_text("Affected the result: age, diabetes")
 
 
 def test_postpartum_chip_triggers_obstetric_rule(page):
@@ -432,3 +433,44 @@ def test_emergency_status_repeats_the_call_now_instruction_in_the_patients_langu
     dialog = page.get_by_role("dialog", name="Статус заявки")
     expect(dialog.get_by_test_id("track-emergency")).to_contain_text("звоните 911 / 103")
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+
+
+# --- Patient details: shown in the result, with whether they changed it ------------------------------
+
+def test_patient_details_say_whether_they_changed_the_result(page):
+    check(page, "I have abdominal pain", chips=["Pregnant"])
+    details = page.get_by_test_id("patient-details")
+    expect(details).to_contain_text("Pregnant")
+    expect(details).to_contain_text("Affected the result: pregnancy")
+    check(page, "Runny nose for two days", chips=["High blood pressure"])
+    expect(page.get_by_test_id("patient-details")).to_contain_text("they don't change the result")
+
+
+def test_pregnancy_options_exclude_each_other_and_are_hidden_for_men(page):
+    page.goto("/")
+    page.get_by_text("Patient details (optional)").click()
+    page.get_by_role("button", name="Pregnant").click()
+    page.get_by_role("button", name="Gave birth < 6 weeks ago").click()
+    expect(page.get_by_role("button", name="Pregnant")).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_role("button", name="Gave birth < 6 weeks ago")).to_have_attribute("aria-pressed", "true")
+    page.get_by_label("Sex").click()
+    page.get_by_role("option", name="Male", exact=True).click()
+    expect(page.get_by_role("button", name="Pregnant")).to_have_count(0)
+    expect(page.get_by_role("button", name="Gave birth < 6 weeks ago")).to_have_count(0)
+
+
+def test_contradictory_details_are_flagged_in_the_form_and_the_result(page):
+    page.goto("/")
+    page.get_by_text("Patient details (optional)").click()
+    page.get_by_label("Age (years)").fill("5")
+    page.get_by_role("button", name="Pregnant").click()
+    expect(page.get_by_test_id("age-conflict")).to_contain_text("at age 5 is unusual")
+    # Male in the form, a recent birth in the text: flagged, but the urgent reading is kept.
+    page.goto("/")
+    page.get_by_label("Symptoms").fill("I gave birth two weeks ago and I am bleeding heavily")
+    page.get_by_text("Patient details (optional)").click()
+    page.get_by_label("Sex").click()
+    page.get_by_role("option", name="Male", exact=True).click()
+    page.get_by_role("button", name="Check urgency").click()
+    expect(page.get_by_test_id("patient-conflicts")).to_contain_text("Sex is male, but a recent birth is given.")
+    assert level(page) == 1

@@ -151,6 +151,13 @@ class TestTriageEndpoint:
         assert client.post(f"{API}/triage/batch", json=payload).status_code == 401
         r = client.post(f"{API}/triage/batch", json=payload, headers=login())
         assert [x["priority"]["level"] for x in r.json()] == [1, 5, 4]
+def test_fired_rules_report_the_patient_details_they_used(client):
+    body = client.post(f"{API}/triage", json={"text": "I have a fever",
+                                              "patient": {"comorbidities": ["immunocompromised"]}}).json()
+    rule = next(r for r in body["fired_rules"] if r["id"] == "INF_FEVER_IMMUNOCOMPROMISED")
+    assert rule["patient_factors"] == ["immunocompromised"] and body["priority"]["level"] == 2
+
+
 class TestBookingFlow:
     def test_emergency_booking_intercepted_alerted_and_acknowledged(self, client, login):
         r = client.post(f"{API}/bookings", json={

@@ -82,6 +82,8 @@ class RuleTrace:
     floor: Optional[int]
     flags: List[str]
     rationale: str
+    # Patient details the rule depended on: "age", "sex", "pregnant", "postpartum", "temperature" or a comorbidity key.
+    patient_factors: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -100,6 +102,9 @@ class Demographics:
     postpartum: bool
     comorbidities: List[str]
     sources: Dict[str, str]
+    # Details that cannot all be true (form and text combined): male_pregnant, male_postpartum,
+    # pregnant_and_postpartum, age_pregnancy. The urgent reading is kept and a nurse checks the request.
+    conflicts: List[str] = field(default_factory=list)
 
 
 @dataclass

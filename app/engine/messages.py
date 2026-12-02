@@ -53,6 +53,12 @@ REVIEW_NOTE: Dict[str, str] = {
     "ru": "Часть описания не удалось уверенно распознать, поэтому этот результат должна подтвердить медсестра.",
     "hy": "Նկարագրության մի մասը հնարավոր չեղավ վստահորեն մեկնաբանել, ուստի այս արդյունքը պետք է հաստատի բուժքույրը։",
 }
+# Held only because the patient details contradict each other (e.g. male and a recent birth).
+CONFLICT_NOTE: Dict[str, str] = {
+    "en": "Some of the patient details contradict each other, so this result should be confirmed by a nurse.",
+    "ru": "Некоторые данные пациента противоречат друг другу, поэтому этот результат должна подтвердить медсестра.",
+    "hy": "Պացիենտի որոշ տվյալներ հակասում են միմյանց, ուստի այս արդյունքը պետք է հաստատի բուժքույրը։",
+}
 
 # No current symptom recognised: the score is only its floor, so no level-based advice is given at all
 # ("Non-urgent, self-care is appropriate" would be a verdict about text that was not understood).

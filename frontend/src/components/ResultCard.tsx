@@ -1,12 +1,13 @@
 import {
   IconAlertTriangle, IconBolt, IconCalendarCheck, IconCheck, IconCopy, IconHandStop, IconHelpCircle, IconInfoCircle,
-  IconListDetails, IconListSearch, IconPhoneCall, IconUserSearch,
+  IconListDetails, IconListSearch, IconPhoneCall, IconUserCheck, IconUserSearch,
 } from "@tabler/icons-react";
 import { MPAccordion, MPAccordionItem, MPButton, MPIconButton } from "material-plus-ui";
 import { useState } from "react";
 import type { BookingResponse, Lang, Level, TriageResponse } from "../api/types";
 import {
-  CHECK_URGENT_FACTS, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t, UNDETERMINED, URGENT_CHECK,
+  CHECK_URGENT_FACTS, CONDITION_LABEL, CONFLICT_TEXT, DETAIL_TEXT, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t,
+  UNDETERMINED, URGENT_CHECK,
 } from "../i18n/patient";
 import { TRACK } from "../i18n/track";
 import { FindingList } from "./FindingList";
@@ -98,13 +99,17 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
   const reasons = result.review_reasons.map((r) => REVIEW_REASON[r]?.[lang] ?? r).join("; ");
   const level = LEVEL_TEXT[p.level];
   const d = result.demographics;
-  const context = [
-    d.age_years != null && `age ${d.age_years}${(d.sources.age_years ?? "").startsWith("text") ? " (from text)" : ""}`,
-    d.pregnant && "pregnant",
-    d.postpartum && "recently gave birth",
-    d.comorbidities.length > 0 && d.comorbidities.join(", ").replaceAll("_", " "),
-    result.vitals.temperature_c != null && `${result.vitals.temperature_c} °C`,
-  ].filter(Boolean);
+  // Patient details, as the patient gave them (form or text), and which of them a rule actually used.
+  const given = [
+    d.age_years != null && `${RESULT_TEXT.ageValue[lang]} ${d.age_years}`,
+    d.sex && t(d.sex === "male" ? "male" : "female", lang),
+    d.pregnant && t("pregnant", lang),
+    d.postpartum && t("postpartum", lang),
+    ...d.comorbidities.map((c) => CONDITION_LABEL[c]?.[lang] ?? c),
+    result.vitals.temperature_c != null && `${RESULT_TEXT.temperatureValue[lang]} ${result.vitals.temperature_c} °C`,
+  ].filter(Boolean) as string[];
+  const used = [...new Set(result.fired_rules.flatMap((r) => r.patient_factors ?? []))];
+  const conflicts = (d.conflicts ?? []).map((c) => (CONFLICT_TEXT[c]?.[lang] ?? c).replace("{age}", String(d.age_years ?? "")));
   const slot = booking?.appointment
     ? new Date(booking.appointment.slot_start).toLocaleString(LOCALE[lang], {
       weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -152,6 +157,28 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
         )}
       </div>
 
+      {given.length > 0 && !undetermined && (
+        <div className="details-used" data-testid="patient-details" data-tone={conflicts.length ? "warn" : undefined}>
+          {conflicts.length ? <IconAlertTriangle size={18} aria-hidden style={{ flex: "none", marginTop: 2 }} />
+            : <IconUserCheck size={18} aria-hidden style={{ flex: "none", marginTop: 2 }} />}
+          <div className="stack" style={{ ["--gap" as string]: "2px" }}>
+            <p className="small"><span className="muted">{RESULT_TEXT.detailsTitle[lang]}: </span>{given.join(" · ")}</p>
+            {conflicts.length > 0 && (
+              <div data-testid="patient-conflicts" style={{ margin: "4px 0" }}>
+                <p className="small bold">{RESULT_TEXT.conflictTitle[lang]}</p>
+                <ul className="small" style={{ margin: "2px 0 0", paddingLeft: 18 }}>{conflicts.map((c) => <li key={c}>{c}</li>)}</ul>
+                <p className="small">{RESULT_TEXT.conflictNote[lang]}</p>
+              </div>
+            )}
+            {used.length > 0 ? (
+              <p className="small"><b>{RESULT_TEXT.detailsUsed[lang]}</b> {used.map((f) => DETAIL_TEXT[f]?.[lang] ?? f).join(", ")}</p>
+            ) : (
+              <p className="small muted">{RESULT_TEXT.detailsUnused[lang]}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {undetermined ? (
         result.source_text && <HighlightedText text={result.source_text} highlights={result.highlights ?? []} lang={lang} />
       ) : (
@@ -188,7 +215,6 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
             )}
             <PipelineSteps result={result} booking={booking} />
             <div className="row" style={{ ["--gap" as string]: "16px" }}>
-              <span className="xs muted">Patient: {context.length ? context.join(" · ") : "no details given"}</span>
               <span className="xs muted">Processed in {result.processing_ms} ms</span>
             </div>
             <ReasoningPanel result={result} />

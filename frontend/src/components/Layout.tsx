@@ -7,6 +7,8 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useScheme } from "../theme/scheme";
+import { browserLang } from "../i18n/patient";
+import { EmergencyBar } from "./Landing";
 import { TrackButton, TrackProvider } from "./TrackRequest";
 
 function ServerStatus() {
@@ -67,6 +69,8 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <TrackProvider>
       <a href="#main" className="skip-link">Skip to main content</a>
+      {/* Public pages open with what to do in an emergency; staff work on the dashboard without it. */}
+      {!user && <EmergencyBar lang={browserLang()} />}
       <MPHeader className="app-header" position="sticky" variant="outlined" maxWidth="1360px"
         brand={
           <div className="row nowrap" style={{ ["--gap" as string]: "12px" }}>

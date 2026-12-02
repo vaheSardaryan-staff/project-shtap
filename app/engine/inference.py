@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Set
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from app.knowledge.rules import CONTEXT_CATEGORIES, Condition, Rule, RuleBase, TriageLevel
 from app.nlp.extractor import Finding
@@ -29,6 +29,9 @@ class ScoreComponent:
 @dataclass(frozen=True)
 class FiredRule:
     rule: Rule
+    # The patient details this rule needed (age, sex, pregnant, postpartum, temperature, comorbidity keys),
+    # so the result can say which of them changed the outcome.
+    patient_factors: Tuple[str, ...] = ()
 
     @property
     def id(self) -> str:
@@ -88,7 +91,7 @@ class InferenceEngine:
         flags: List[str] = []
         for rule in self.rb.rules:
             if self._matches(rule.when, present, ctx):
-                fired.append(FiredRule(rule))
+                fired.append(FiredRule(rule, self._patient_factors(rule.when, ctx)))
                 points = rule.then.add
                 if points and rule.category in CONTEXT_CATEGORIES:
                     # demographic/vital adds share one capped budget
@@ -116,6 +119,22 @@ class InferenceEngine:
             dominant_finding=dominant, components=components, fired_rules=fired,
             flags=flags, finding_scores=finding_scores,
         )
+    @staticmethod
+    def _patient_factors(c: Condition, ctx: PatientContext) -> Tuple[str, ...]:
+        factors: List[str] = []
+        if c.age_min is not None or c.age_max is not None:
+            factors.append("age")
+        if c.sex is not None:
+            factors.append("sex")
+        if c.pregnant:
+            factors.append("pregnant")
+        if c.postpartum:
+            factors.append("postpartum")
+        if c.temperature_min is not None:
+            factors.append("temperature")
+        factors += sorted(set(c.comorbidities_any) & ctx.comorbidities)
+        return tuple(factors)
+
     @staticmethod
     def _matches(c: Condition, present: Dict[str, Finding], ctx: PatientContext) -> bool:
         keys: Set[str] = set(present)

@@ -59,6 +59,8 @@ export interface FiredRule {
   floor: number | null;
   flags: string[];
   rationale: string;
+  /** Patient details the rule needed: "age", "sex", "pregnant", "postpartum", "temperature" or a condition key. */
+  patient_factors?: string[];
 }
 
 export interface ScoreComponent {
@@ -96,6 +98,8 @@ export interface TriageResponse {
     postpartum: boolean;
     comorbidities: string[];
     sources: Record<string, string>;
+    /** Details that cannot all be true (form and text combined); the request is then held for a nurse. */
+    conflicts?: string[];
   };
   vitals: { temperature_c: number | null };
   recommendation: string;
@@ -154,6 +158,7 @@ export interface AlertEvent {
 
 export interface AlertDetails {
   findings?: { sctid: string; term: string; modifiers: string[] }[];
+  conflicts?: string[];
   age_years?: number | null;
   pregnant?: boolean;
   postpartum?: boolean;

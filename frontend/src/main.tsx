@@ -1,5 +1,6 @@
 import "@fontsource-variable/inter";
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/noto-serif";
+import "@fontsource-variable/noto-serif-armenian";
 import "@fontsource-variable/noto-sans-armenian";
 import "./app.css";
 import "./brand.css";

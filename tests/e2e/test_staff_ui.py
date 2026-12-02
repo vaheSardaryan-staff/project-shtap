@@ -306,3 +306,13 @@ def test_in_progress_is_per_owner(page, server):
     login(page, "dr.grigoryan")
     page.get_by_text(re.compile(r"^In progress \(")).click()
     expect(card_for(page, marker)).to_have_count(0)
+
+
+def test_contradictory_details_reach_the_nurse_with_the_request(page, server):
+    text, marker = unique("I gave birth three weeks ago, now a runny nose")
+    api(server, "/api/v1/bookings", {"patient_id": f"E2E-{time.time_ns() % 10**9}", "text": text, "patient": {"sex": "male"}})
+    login(page, "nurse.hakobyan")
+    card = card_for(page, marker)
+    expect(card.get_by_test_id("alert-action")).to_have_text("Review the request")        # held, not booked
+    expect(card.get_by_test_id("alert-conflicts")).to_contain_text("Sex is male, but a recent birth is given.")
+    card.get_by_role("button", name="I’m handling this").click()

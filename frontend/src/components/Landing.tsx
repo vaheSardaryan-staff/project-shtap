@@ -1,7 +1,4 @@
-import {
-  IconAlertTriangle, IconBellRinging, IconHighlight, IconLogin, IconMessageCircle, IconPhoneCall, IconShieldCheck,
-  IconStairsUp, IconTags,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconBellRinging, IconLogin, IconShieldCheck, IconStairsUp, IconTags } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Lang, Level } from "../api/types";
@@ -15,11 +12,11 @@ type L = { lang: Lang };
  * One sample message as Shtap reads it. The marks and levels are real engine output for these texts
  * (checked against TriageService), so the section shows the product rather than a mock-up.
  */
-function DemoCard({ label, tone, level, children }: { label: string; tone: string; level: Level; children: ReactNode }) {
+function DemoCard({ label, level, children }: { label: string; level: Level; children: ReactNode }) {
   return (
-    <li className="demo-card" data-tone={tone}>
+    <li className="demo-card">
       <div className="demo-top">
-        <span className="demo-lang"><span className="demo-dot" />{label}</span>
+        <span className="demo-lang">{label}</span>
         <span className="demo-level" data-level={level}>P{level}</span>
       </div>
       <p className="demo-text">{children}</p>
@@ -35,13 +32,13 @@ export function DemoSection({ lang }: L) {
         <p>{LANDING.demoSub[lang]}</p>
       </div>
       <ul className="demo-row">
-        <DemoCard label={LANDING.demoHy[lang]} tone="red" level={1}>
+        <DemoCard label={LANDING.demoHy[lang]} level={1}>
           <mark className="hl" data-status="present">Կուրծքս ուժեղ ցավում</mark> է, տալիս է ձախ ձեռքիս
         </DemoCard>
-        <DemoCard label={LANDING.demoLatin[lang]} tone="blue" level={4}>
+        <DemoCard label={LANDING.demoLatin[lang]} level={4}>
           <mark className="hl" data-status="present">glukhs shat cavum</mark> a, <mark className="hl" data-status="negated">jermutyun</mark> chunem
         </DemoCard>
-        <DemoCard label={LANDING.demoRu[lang]} tone="navy" level={5}>
+        <DemoCard label={LANDING.demoRu[lang]} level={5}>
           <mark className="hl" data-status="present">Кашель</mark> третий день, <mark className="hl" data-status="negated">температуры</mark> нет
         </DemoCard>
       </ul>
@@ -50,29 +47,25 @@ export function DemoSection({ lang }: L) {
 }
 
 const STEPS = [
-  { icon: IconMessageCircle, title: LANDING.step1, text: LANDING.step1Text, tone: "blue" },
-  { icon: IconHighlight, title: LANDING.step2, text: LANDING.step2Text, tone: "navy" },
-  { icon: IconPhoneCall, title: LANDING.step3, text: LANDING.step3Text, tone: "red" },
+  { title: LANDING.step1, text: LANDING.step1Text },
+  { title: LANDING.step2, text: LANDING.step2Text },
+  { title: LANDING.step3, text: LANDING.step3Text },
 ];
 
-export function HowItWorks({ lang }: L) {
+/** How it works, in three numbered lines under the hero headline. */
+export function HeroSteps({ lang }: L) {
   return (
-    <section id="how" className="landing-section" aria-labelledby="how-title">
-      <div className="section-head">
-        <h2 id="how-title">{LANDING.howTitle[lang]}</h2>
-        <p>{LANDING.howSub[lang]}</p>
-      </div>
-      <ol className="steps">
-        {STEPS.map((s, i) => (
-          <li key={s.tone} className="step" data-tone={s.tone}>
-            <span className="step-num" aria-hidden>{i + 1}</span>
-            <span className="step-icon"><s.icon size={26} aria-hidden /></span>
+    <ol className="hero-steps" aria-label={LANDING.howTitle[lang]}>
+      {STEPS.map((s, i) => (
+        <li key={s.title.en} className="hero-step">
+          <span className="hero-step-num" aria-hidden>{i + 1}</span>
+          <div>
             <h3>{s.title[lang]}</h3>
             <p>{s.text[lang]}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -86,7 +79,7 @@ export function UrgencyScale({ lang }: L) {
       <ul className="scale">
         {([1, 2, 3, 4, 5] as const).map((lvl) => (
           <li key={lvl} className="scale-item" data-level={lvl}>
-            <LevelBadge level={lvl} size={44} />
+            <LevelBadge level={lvl} size={40} />
             <h3>{LEVEL_TEXT[lvl].title[lang]}</h3>
             <p>{LEVEL_OUTCOME[lvl][lang]}</p>
           </li>
@@ -128,13 +121,24 @@ export function ForClinics({ lang }: L) {
   );
 }
 
-export function EmergencyNote({ lang }: L) {
+/** The disclaimer, as a plain closing line. The emergency numbers are in the red bar at the top. */
+export function LandingNote({ lang }: L) {
+  return <p className="landing-note">{LANDING.disclaimer[lang]}</p>;
+}
+
+/** Solid red bar on public pages: what to do in an emergency, before anything else. */
+export function EmergencyBar({ lang }: L) {
+  const parts = LANDING.emergencyBar[lang].split(/(\{\d+\})/);
   return (
-    <aside className="emergency-note" aria-label="Emergency">
-      <span className="emergency-icon"><IconAlertTriangle size={22} aria-hidden /></span>
-      <div>
-        <p className="semibold">{LANDING.emergency[lang]}</p>
-        <p className="small">{LANDING.disclaimer[lang]}</p>
+    <aside className="emergency-bar" aria-label="Emergency">
+      <div className="emergency-bar-inner">
+        <IconAlertTriangle size={16} aria-hidden style={{ flex: "none" }} />
+        <span>
+          {parts.map((part, i) => {
+            const number = /^\{(\d+)\}$/.exec(part)?.[1];
+            return number ? <a key={i} href={`tel:${number}`}>{number}</a> : <span key={i}>{part}</span>;
+          })}
+        </span>
       </div>
     </aside>
   );

@@ -85,6 +85,12 @@ export const LANDING = {
   },
   staffCta: { en: "Staff sign in", ru: "Вход для персонала", hy: "Մուտք անձնակազմի համար" },
 
+  /** The red bar on every public page. The numbers become tap-to-call links. */
+  emergencyBar: {
+    en: "Emergency? Don't wait for this check: call {103} or {911} now.",
+    ru: "Экстренная ситуация? Не ждите проверки: звоните {103} или {911}.",
+    hy: "Շտապ դե՞պք է։ Մի սպասեք ստուգմանը․ զանգահարեք {103} կամ {911}։",
+  },
   emergency: {
     en: "In an emergency, don't wait for a check: call 911 / 103 now.",
     ru: "В экстренной ситуации не ждите проверки: звоните 911 / 103.",

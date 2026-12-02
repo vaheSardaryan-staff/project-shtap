@@ -155,6 +155,9 @@ class FiredRuleOut(_Out):
     floor: Optional[int]
     flags: List[str]
     rationale: str
+    patient_factors: List[str] = Field(default_factory=list,
+                                       description="Patient details the rule needed: age, sex, pregnant, postpartum, "
+                                                   "temperature or a comorbidity key")
 
 
 class ScoreComponentOut(_Out):
@@ -171,6 +174,9 @@ class DemographicsOut(_Out):
     postpartum: bool
     comorbidities: List[str]
     sources: Dict[str, str]
+    conflicts: List[str] = Field(default_factory=list,
+                                 description="Details that cannot all be true: male_pregnant, male_postpartum, "
+                                             "pregnant_and_postpartum, age_pregnancy (the request is held for review)")
 
 
 class TriageResponse(_Out):
