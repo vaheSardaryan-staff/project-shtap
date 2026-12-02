@@ -202,6 +202,7 @@ class BookingService:
             "age_years": a.demographics.age_years,
             "pregnant": a.demographics.pregnant,
             "postpartum": a.demographics.postpartum,
+            **({"conflicts": list(a.demographics.conflicts)} if a.demographics.conflicts else {}),
             "contact_phone": req.contact_phone,
             "contact_name": req.contact_name,
             "patient_text": req.text,

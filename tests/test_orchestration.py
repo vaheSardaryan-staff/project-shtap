@@ -11,6 +11,7 @@ from app.domain.alerts import Alert, AlertPriority, AlertStatus, utcnow
 from app.domain.booking import BookingStatus, RouteAction
 from app.domain.ports import ConcurrencyError
 from app.domain.staff import StaffMember
+from app.domain.triage import PatientInfo
 from app.orchestration.booking import BookingInput, BookingService
 from app.orchestration.events import DomainEvent, EventBus
 from app.orchestration.notifications import MAX_REMINDERS, AlertService, InboxChannel
@@ -317,6 +318,12 @@ class TestBookingInterception:
         b = await bookings.request(BookingInput(patient_id="P4", text="насморк и немного болит горло"))
         assert b.status is BookingStatus.CONFIRMED
         assert b.alert_id is None and b.appointment is not None
+
+    @pytest.mark.asyncio
+    async def test_conflicting_details_hold_a_routine_booking_for_review(self, bookings):
+        b = await bookings.request(BookingInput(patient_id="P8", text="runny nose",
+                                                patient=PatientInfo(sex="male", postpartum=True)))
+        assert b.status is BookingStatus.PENDING_NURSE_REVIEW and b.appointment is None
 
     @pytest.mark.asyncio
     async def test_past_preferred_time_is_ignored(self, bookings):

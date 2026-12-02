@@ -7,21 +7,14 @@ import {
 import { useState } from "react";
 import { api } from "../api/client";
 import type { BookingResponse, Lang, PatientInfo, TriageRequest, TriageResponse } from "../api/types";
-import { DemoSection, EmergencyNote, ForClinics, HowItWorks, UrgencyScale } from "../components/Landing";
+import { DemoSection, ForClinics, HeroSteps, LandingNote, UrgencyScale } from "../components/Landing";
 import { notRecognised, ResultCard } from "../components/ResultCard";
 import { rememberReference, useTrack } from "../components/TrackRequest";
 import { Tag, usePhone } from "../components/ui";
 import { LANDING } from "../i18n/landing";
-import { browserLang, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
+import { browserLang, CONDITION_LABEL, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
 
-const COMORBIDITIES = [
-  { key: "diabetes", label: "Diabetes" },
-  { key: "heart_disease", label: "Heart disease" },
-  { key: "hypertension", label: "High blood pressure" },
-  { key: "asthma", label: "Asthma" },
-  { key: "copd", label: "COPD" },
-  { key: "immunocompromised", label: "Weakened immunity" },
-];
+const COMORBIDITIES = ["diabetes", "heart_disease", "hypertension", "asthma", "copd", "immunocompromised"];
 
 function newPatientId(): string {
   return `WEB-${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36).toUpperCase()}`;
@@ -129,6 +122,15 @@ export function SymptomCheckerPage() {
   const detailCount = [age !== null, sex, pregnant, postpartum].filter(Boolean).length + conditions.length;
   const toggleCondition = (key: string) =>
     setConditions((cur) => (cur.includes(key) ? cur.filter((c) => c !== key) : [...cur, key]));
+  // Same range as the server's PREGNANCY_AGE: outside it a pregnancy or birth is flagged for a nurse to check.
+  const ageConflict = age !== null && (pregnant || postpartum) && (age < 10 || age > 60);
+  // Pregnant now and gave birth in the last six weeks exclude each other; neither applies to a male patient.
+  const choosePregnant = () => { setPregnant(!pregnant); if (!pregnant) setPostpartum(false); };
+  const choosePostpartum = () => { setPostpartum(!postpartum); if (!postpartum) setPregnant(false); };
+  const chooseSex = (value: string | null) => {
+    setSex(value);
+    if (value === "male") { setPregnant(false); setPostpartum(false); }
+  };
 
   return (
     <div className="landing">
@@ -139,6 +141,7 @@ export function SymptomCheckerPage() {
           <h1 id="checker-title" className="hero-title">
             {LANDING.heroA[lang]} <span className="hero-accent">{LANDING.heroB[lang]}</span>
           </h1>
+          <HeroSteps lang={lang} />
         </div>
       <MPCard className="checker-card" render={<section aria-label="Symptom checker" />}>
 
@@ -169,19 +172,28 @@ export function SymptomCheckerPage() {
                   <MPNumberField id="age" label={t("age", lang)} description={t("ageHelp", lang)} min={0} max={120}
                     format={{ maximumFractionDigits: 2 }} value={age} onValueChange={setAge} fullWidth />
                   <MPSelect label={t("sex", lang)} placeholder={t("notSpecified", lang)} value={sex} fullWidth
-                    onValueChange={(v) => setSex(v === null || v === "" ? null : String(v))}
+                    onValueChange={(v) => chooseSex(v === null || v === "" ? null : String(v))}
                     items={[{ value: "", label: t("notSpecified", lang) }, { value: "female", label: t("female", lang) }, { value: "male", label: t("male", lang) }]} />
                 </div>
                 <div>
                   <p className="small semibold" style={{ marginBottom: 6 }}>{t("conditions", lang)}</p>
                   <div className="row" style={{ ["--gap" as string]: "6px" }}>
-                    <MPChip size="sm" selected={pregnant} onClick={() => setPregnant(!pregnant)} aria-pressed={pregnant}>{t("pregnant", lang)}</MPChip>
-                    <MPChip size="sm" selected={postpartum} onClick={() => setPostpartum(!postpartum)} aria-pressed={postpartum}>{t("postpartum", lang)}</MPChip>
-                    {COMORBIDITIES.map((c) => (
-                      <MPChip key={c.key} size="sm" selected={conditions.includes(c.key)} aria-pressed={conditions.includes(c.key)}
-                        onClick={() => toggleCondition(c.key)}>{c.label}</MPChip>
+                    {sex !== "male" && (
+                      <>
+                        <MPChip size="sm" selected={pregnant} onClick={choosePregnant} aria-pressed={pregnant}>{t("pregnant", lang)}</MPChip>
+                        <MPChip size="sm" selected={postpartum} onClick={choosePostpartum} aria-pressed={postpartum}>{t("postpartum", lang)}</MPChip>
+                      </>
+                    )}
+                    {COMORBIDITIES.map((key) => (
+                      <MPChip key={key} size="sm" selected={conditions.includes(key)} aria-pressed={conditions.includes(key)}
+                        onClick={() => toggleCondition(key)}>{CONDITION_LABEL[key]?.[lang] ?? key}</MPChip>
                     ))}
                   </div>
+                  {ageConflict && (
+                    <p className="small text-warning semibold" role="status" style={{ marginTop: 8 }} data-testid="age-conflict">
+                      {FORM_TEXT.ageConflict[lang].replace("{age}", String(age))}
+                    </p>
+                  )}
                 </div>
               </div>
             </MPAccordionItem>
@@ -207,10 +219,9 @@ export function SymptomCheckerPage() {
       </div>
 
       <DemoSection lang={lang} />
-      <HowItWorks lang={lang} />
       <UrgencyScale lang={lang} />
       <ForClinics lang={lang} />
-      <EmergencyNote lang={lang} />
+      <LandingNote lang={lang} />
 
       {result && (
         <MPDialog open={resultOpen} onOpenChange={setResultOpen} locale={resultLang}

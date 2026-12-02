@@ -7,7 +7,7 @@ import time
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from app.core.config import Settings
 from app.domain.triage import (
@@ -23,7 +23,15 @@ from app.domain.triage import (
     TriageInput,
 )
 from app.engine.inference import InferenceEngine, InferenceResult, PatientContext
-from app.engine.messages import DISCLAIMER, LEVEL_LABELS, NOT_UNDERSTOOD, RECOMMENDATIONS, REVIEW_NOTE, localized
+from app.engine.messages import (
+    CONFLICT_NOTE,
+    DISCLAIMER,
+    LEVEL_LABELS,
+    NOT_UNDERSTOOD,
+    RECOMMENDATIONS,
+    REVIEW_NOTE,
+    localized,
+)
 from app.knowledge import KnowledgeBase
 from app.nlp.extractor import ExtractionResult, Finding, SymptomExtractor
 from app.nlp.language import LanguageResult, detect_language
@@ -32,6 +40,9 @@ from app.nlp.romanized import LatinReader
 from app.nlp.semantic import SemanticMatcher
 
 log = logging.getLogger("triage")
+
+# A pregnancy or a recent birth outside this age range (years) is treated as a conflict to check, not a fact.
+PREGNANCY_AGE = (10.0, 60.0)
 
 
 class TriageService:
@@ -76,7 +87,7 @@ class TriageService:
         ctx, demographics = self._patient_context(request.patient, extraction)
         result = self.engine.evaluate(extraction.findings, ctx)
         confidence = self._confidence(extraction, result)
-        review, reasons = self._review_policy(extraction, result, confidence, lang.primary)
+        review, reasons = self._review_policy(extraction, result, confidence, lang.primary, demographics.conflicts)
 
         num = self.settings.emergency_number
         if "no_recognised_symptoms" in reasons:
@@ -84,7 +95,8 @@ class TriageService:
         else:
             recommendation = localized(RECOMMENDATIONS[result.level.level], response_lang).format(num=num)
             if review:
-                recommendation += " " + localized(REVIEW_NOTE, response_lang)
+                note = CONFLICT_NOTE if reasons == ["conflicting_patient_details"] else REVIEW_NOTE
+                recommendation += " " + localized(note, response_lang)
 
         assessment_id = str(uuid.uuid4())
         with self._stats_lock:
@@ -114,7 +126,8 @@ class TriageService:
             historical_findings=[self._finding(f, response_lang) for f in extraction.historical],
             fired_rules=[RuleTrace(
                 id=r.rule.id, title=r.rule.title, category=r.rule.category, add=r.rule.then.add,
-                floor=r.rule.then.floor, flags=list(r.rule.then.flags), rationale=r.rule.rationale)
+                floor=r.rule.then.floor, flags=list(r.rule.then.flags), rationale=r.rule.rationale,
+                patient_factors=list(r.patient_factors))
                 for r in result.fired_rules],
             flags=list(result.flags),
             score_breakdown=[ScoreLine(c.component, c.reference, c.points, c.detail)
@@ -131,6 +144,24 @@ class TriageService:
             source_text=source,
             highlights=self._highlights(extraction, offsets, response_lang),
         )
+    @staticmethod
+    def _conflicts(sex: Optional[str], pregnant: bool, postpartum: bool, age: Optional[float]) -> List[str]:
+        """Patient details that contradict each other once the form and the text are combined.
+
+        Nothing is dropped to resolve them: a pregnancy or a recent birth can only raise urgency, so the result
+        keeps it, and the request is held for a nurse to check (review reason conflicting_patient_details).
+        """
+        conflicts: List[str] = []
+        if sex == "male" and pregnant:
+            conflicts.append("male_pregnant")
+        if sex == "male" and postpartum:
+            conflicts.append("male_postpartum")
+        if pregnant and postpartum:
+            conflicts.append("pregnant_and_postpartum")
+        if (pregnant or postpartum) and age is not None and not PREGNANCY_AGE[0] <= age <= PREGNANCY_AGE[1]:
+            conflicts.append("age_pregnancy")
+        return conflicts
+
     @staticmethod
     def _patient_context(patient: PatientInfo,
                          extraction: ExtractionResult) -> Tuple[PatientContext, Demographics]:
@@ -160,7 +191,8 @@ class TriageService:
                              comorbidities=comorbidities,
                              temperature_c=extraction.vitals.temperature_c)
         demo = Demographics(age_years=age, sex=sex, pregnant=pregnant, postpartum=postpartum,
-                            comorbidities=sorted(comorbidities), sources=sources)
+                            comorbidities=sorted(comorbidities), sources=sources,
+                            conflicts=TriageService._conflicts(sex, pregnant, postpartum, age))
         return ctx, demo
 
     @staticmethod
@@ -204,7 +236,7 @@ class TriageService:
         return round(sum(f.confidence * weights[f.key] for f in extraction.findings) / total, 3)
 
     def _review_policy(self, extraction: ExtractionResult, result: InferenceResult,
-                       confidence: float, lang: str) -> Tuple[bool, List[str]]:
+                       confidence: float, lang: str, conflicts: Sequence[str] = ()) -> Tuple[bool, List[str]]:
         reasons: List[str] = []
         if not extraction.findings:
             reasons.append("no_recognised_symptoms")
@@ -215,4 +247,6 @@ class TriageService:
         dominant = next((f for f in extraction.findings if f.key == result.dominant_finding), None)
         if dominant is not None and dominant.source == "semantic" and result.level.level <= 3:
             reasons.append("high_acuity_driven_by_fuzzy_match")
+        if conflicts:
+            reasons.append("conflicting_patient_details")
         return bool(reasons), reasons

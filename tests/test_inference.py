@@ -105,6 +105,17 @@ class TestDemographicRules:
         assert "CARDIO_CHEST_PAIN_COMORBID" in {r.id for r in result.fired_rules}
         assert result.level.level == 2
 
+    def test_fired_rules_name_the_patient_details_they_used(self, kb, engine):
+        """So the result can say which details changed it (a user thought the conditions were ignored)."""
+        ctx = PatientContext(age_years=58, pregnant=True, comorbidities=frozenset({"diabetes", "asthma"}))
+        fired = {r.id: r.patient_factors for r in engine.evaluate([finding(kb, "chest_pain")], ctx).fired_rules}
+        assert fired["CARDIO_CHEST_PAIN_COMORBID"] == ("diabetes",)          # only the matching comorbidity
+        assert fired["CARDIO_CHEST_PAIN_ADULT"] == ("age",)
+        pregnant = engine.evaluate([finding(kb, "abdominal_pain")], PatientContext(pregnant=True)).fired_rules
+        assert [r.patient_factors for r in pregnant if r.id == "OBS_BLEEDING_OR_PAIN"] == [("pregnant",)]
+        plain = engine.evaluate([finding(kb, "chest_pain"), finding(kb, "dyspnea")], PatientContext()).fired_rules
+        assert all(r.patient_factors == () for r in plain)                   # symptom-only rules use no details
+
     def test_context_rules_share_capped_budget(self, kb, engine):
         """Age band + elderly-fever + high-fever must not stack into P1 on their own."""
         f = [finding(kb, "headache"), finding(kb, "fever"), finding(kb, "dyspnea")]
@@ -168,3 +179,29 @@ class TestEndToEnd:
         result = assess("cough")
         assert {"ontology", "lexicon", "rules", "semantic_backend"} <= set(result.versions)
         assert "decision-support" in result.disclaimer
+
+
+class TestConflictingDetails:
+    """Details that cannot all be true are flagged and checked by a nurse; the urgent reading is kept."""
+
+    @pytest.mark.parametrize("text,fields,conflict", [
+        ("I gave birth two weeks ago and I am bleeding heavily", {"sex": "male"}, "male_postpartum"),   # form vs text
+        ("Я беременна, болит живот", {"sex": "male"}, "male_pregnant"),
+        ("I have abdominal pain", {"pregnant": True, "postpartum": True}, "pregnant_and_postpartum"),
+        ("I have abdominal pain", {"pregnant": True, "age_years": 5}, "age_pregnancy"),
+        ("I have abdominal pain", {"postpartum": True, "age_years": 75}, "age_pregnancy"),
+    ])
+    def test_flagged_and_held_for_review(self, assess, text, fields, conflict):
+        result = assess(text, **fields)
+        assert conflict in result.demographics.conflicts
+        assert result.requires_human_review and "conflicting_patient_details" in result.review_reasons
+
+    def test_the_urgent_reading_is_kept(self, assess):
+        result = assess("I gave birth two weeks ago and I am bleeding heavily", sex="male")
+        assert result.demographics.postpartum and result.priority.level == 1
+        assert "contradict each other" in result.recommendation                  # not "could not be interpreted"
+
+    def test_consistent_details_are_not_flagged(self, assess):
+        result = assess("I have abdominal pain", pregnant=True, sex="female", age_years=30)
+        assert result.demographics.conflicts == [] and not result.requires_human_review
+

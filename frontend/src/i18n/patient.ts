@@ -133,8 +133,72 @@ export const LEVEL_TEXT: Record<1 | 2 | 3 | 4 | 5, { title: L3; target: L3 }> = 
   5: { title: { en: "Non-urgent", ru: "Не срочно", hy: "Ոչ շտապ" }, target: { en: "routinely", ru: "в плановом порядке", hy: "պլանային կարգով" } },
 };
 
+/** Known conditions, as the form's chips name them. */
+export const CONDITION_LABEL: Record<string, L3> = {
+  diabetes: { en: "Diabetes", ru: "Диабет", hy: "Շաքարային դիաբետ" },
+  heart_disease: { en: "Heart disease", ru: "Болезнь сердца", hy: "Սրտի հիվանդություն" },
+  hypertension: { en: "High blood pressure", ru: "Высокое давление", hy: "Բարձր ճնշում" },
+  asthma: { en: "Asthma", ru: "Астма", hy: "Ասթմա" },
+  copd: { en: "COPD", ru: "ХОБЛ", hy: "ԹՔՕՀ" },
+  immunocompromised: { en: "Weakened immunity", ru: "Ослабленный иммунитет", hy: "Թուլացած իմունիտետ" },
+};
+
+/** A patient detail inside a sentence ("Affected the result: pregnancy, diabetes"). */
+export const DETAIL_TEXT: Record<string, L3> = {
+  age: { en: "age", ru: "возраст", hy: "տարիքը" },
+  sex: { en: "sex", ru: "пол", hy: "սեռը" },
+  pregnant: { en: "pregnancy", ru: "беременность", hy: "հղիությունը" },
+  postpartum: { en: "recent childbirth", ru: "недавние роды", hy: "վերջերս ծննդաբերելը" },
+  temperature: { en: "temperature", ru: "температура", hy: "ջերմաստիճանը" },
+  diabetes: { en: "diabetes", ru: "диабет", hy: "շաքարային դիաբետը" },
+  heart_disease: { en: "heart disease", ru: "болезнь сердца", hy: "սրտի հիվանդությունը" },
+  hypertension: { en: "high blood pressure", ru: "высокое давление", hy: "բարձր ճնշումը" },
+  asthma: { en: "asthma", ru: "астма", hy: "ասթման" },
+  copd: { en: "COPD", ru: "ХОБЛ", hy: "ԹՔՕՀ-ն" },
+  immunocompromised: { en: "weakened immunity", ru: "ослабленный иммунитет", hy: "թուլացած իմունիտետը" },
+};
+
+/** Patient details that cannot all be true. {age} is filled in. */
+export const CONFLICT_TEXT: Record<string, L3> = {
+  male_pregnant: {
+    en: "Sex is male, but a pregnancy is given.",
+    ru: "Указан мужской пол, но указана беременность.",
+    hy: "Նշված է արական սեռ, բայց նշված է հղիություն։",
+  },
+  male_postpartum: {
+    en: "Sex is male, but a recent birth is given.",
+    ru: "Указан мужской пол, но указаны недавние роды.",
+    hy: "Նշված է արական սեռ, բայց նշված է վերջերս ծննդաբերություն։",
+  },
+  pregnant_and_postpartum: {
+    en: "Both a current pregnancy and a birth in the last 6 weeks are given.",
+    ru: "Указаны и беременность, и роды в последние 6 недель.",
+    hy: "Նշված են և՛ հղիություն, և՛ ծննդաբերություն վերջին 6 շաբաթում։",
+  },
+  age_pregnancy: {
+    en: "A pregnancy or a recent birth is given at age {age}.",
+    ru: "Беременность или недавние роды указаны в возрасте {age}.",
+    hy: "Հղիություն կամ վերջերս ծննդաբերություն է նշված {age} տարեկանում։",
+  },
+};
+
 export const RESULT_TEXT = {
   urgency: { en: "Urgency", ru: "Срочность", hy: "Շտապություն" },
+  detailsTitle: { en: "Patient details", ru: "Данные пациента", hy: "Պացիենտի տվյալներ" },
+  detailsUsed: { en: "Affected the result:", ru: "Повлияли на результат:", hy: "Ազդել են արդյունքի վրա․" },
+  detailsUnused: {
+    en: "For these symptoms they don't change the result.",
+    ru: "Для этих симптомов они не меняют результат.",
+    hy: "Այս ախտանիշների դեպքում դրանք չեն փոխում արդյունքը։",
+  },
+  ageValue: { en: "Age", ru: "Возраст", hy: "Տարիք" },
+  conflictTitle: { en: "Some details don't fit together", ru: "Некоторые данные противоречат друг другу", hy: "Որոշ տվյալներ իրար չեն համապատասխանում" },
+  conflictNote: {
+    en: "The result keeps the more urgent reading, and a nurse will check the details if you request an appointment.",
+    ru: "Результат учитывает более срочный вариант, а при записи на приём данные проверит медсестра.",
+    hy: "Արդյունքը հաշվի է առնում ավելի շտապ տարբերակը, իսկ հերթագրվելիս տվյալները կստուգի բուժքույրը։",
+  },
+  temperatureValue: { en: "Temperature", ru: "Температура", hy: "Ջերմաստիճան" },
   target: { en: "Clinical target: seen", ru: "Клиническая цель: осмотр", hy: "Կլինիկական նպատակ․ զննում" },
   provisional: {
     en: "Provisional: not yet assessed by a nurse",
@@ -190,6 +254,10 @@ export const REVIEW_REASON: Record<string, L3> = {
     hy: "շտապ արդյունքը հիմնված է մոտավոր համընկնման վրա",
   },
   language_not_identified: { en: "the language could not be identified", ru: "язык не удалось определить", hy: "լեզուն չհաջողվեց որոշել" },
+  conflicting_patient_details: {
+    en: "the patient details contradict each other", ru: "данные пациента противоречат друг другу",
+    hy: "պացիենտի տվյալները հակասում են միմյանց",
+  },
 };
 
 /** Check-only results at P1/P2 lead with the instruction itself; no prompt to book. */
@@ -200,6 +268,11 @@ export const URGENT_CHECK: Record<1 | 2, { title: L3 }> = {
 
 /** The "Request appointment" step inside the result dialog. */
 export const FORM_TEXT = {
+  ageConflict: {
+    en: "A pregnancy or a recent birth at age {age} is unusual: please check the age.",
+    ru: "Беременность или роды в возрасте {age} маловероятны: проверьте возраст.",
+    hy: "{age} տարեկանում հղիությունը կամ ծննդաբերությունը քիչ հավանական է․ ստուգեք տարիքը։",
+  },
   contactTitle: { en: "Request appointment", ru: "Запись на приём", hy: "Հերթագրում" },
   contactIntro: {
     en: "Leave your details so the clinic can contact you. Urgent cases are passed to on-duty staff straight away instead of being booked.",
