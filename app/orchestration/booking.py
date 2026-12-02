@@ -8,8 +8,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
-from app.domain.alerts import Alert
-from app.domain.booking import Appointment, Booking, BookingStatus, RouteAction, RoutingDecision
+from app.domain.alerts import Alert, AlertStatus
+from app.domain.booking import (
+    Appointment,
+    Booking,
+    BookingProgress,
+    BookingStatus,
+    ProgressStep,
+    RouteAction,
+    RoutingDecision,
+)
 from app.domain.ports import AuditLog, BookingRepository
 from app.domain.staff import AuditEvent
 from app.domain.triage import Assessment, PatientInfo, TriageInput
@@ -27,6 +35,7 @@ class BookingInput:
     patient: PatientInfo = field(default_factory=PatientInfo)
     contact_phone: Optional[str] = None
     preferred_time: Optional[datetime] = None
+    contact_name: Optional[str] = None
 
 
 _STATUS_BY_ACTION = {
@@ -98,7 +107,7 @@ class BookingService:
         booking = Booking(
             booking_id=f"BKG-{uuid.uuid4().hex[:12].upper()}", patient_id=req.patient_id,
             status=status, created_at=now, decision=decision, assessment=assessment,
-            contact_phone=req.contact_phone,
+            contact_phone=req.contact_phone, contact_name=req.contact_name,
         )
         if not decision.intercept_booking:
             lead, slot_type, role = _SLOT_POLICY[decision.action]
@@ -140,6 +149,36 @@ class BookingService:
 
     async def list_recent(self, limit: int = 50) -> List[Booking]:
         return await self.repo.list_recent(limit)
+
+    async def progress(self, booking_id: str) -> Optional[BookingProgress]:
+        """The patient-facing stages of a request, read from its alert's history."""
+        booking = await self.repo.get(booking_id)
+        if booking is None:
+            return None
+        steps = [ProgressStep("received", True, booking.created_at)]
+        if booking.appointment is not None:
+            steps.append(ProgressStep("appointment", True, booking.created_at))
+        handled_by: Optional[str] = None
+        alert = await self.alerts.get(booking.alert_id) if booking.alert_id else None
+        if alert is not None:
+            first: Dict[str, datetime] = {}
+            for event in alert.history:
+                first.setdefault(event.event, event.at)
+            acknowledged = alert.status is AlertStatus.ACKNOWLEDGED
+            # A clinician can pick up an alert before it reaches anyone (e.g. nobody was on duty).
+            steps.append(ProgressStep("notified", "dispatched" in first or acknowledged,
+                                      first.get("dispatched", first.get("acknowledged"))))
+            if "escalated" in first:
+                steps.append(ProgressStep("escalated", True, first["escalated"]))
+            steps.append(ProgressStep("handling", acknowledged, first.get("acknowledged")))
+            if acknowledged and alert.acknowledged_by:
+                member = await self.alerts.staff.get(alert.acknowledged_by)
+                handled_by = member.role if member else None
+        return BookingProgress(
+            booking_id=booking.booking_id, status=booking.status, action=booking.decision.action,
+            triage_level=booking.assessment.priority.level, created_at=booking.created_at,
+            steps=steps, appointment=booking.appointment, handled_by=handled_by,
+        )
     @staticmethod
     def _advice(a: Assessment, status: BookingStatus, lang: str) -> str:
         """A held P4/P5 request gets only the review notice: routine or self-care advice would contradict the hold."""
@@ -164,8 +203,11 @@ class BookingService:
             "pregnant": a.demographics.pregnant,
             "postpartum": a.demographics.postpartum,
             "contact_phone": req.contact_phone,
+            "contact_name": req.contact_name,
             "patient_text": req.text,
             "language": a.language.detected,
+            # Typed in Latin letters: show staff how the text was read, so a misreading is easy to spot.
+            **({"romanized": True, "read_as": a.normalized_text} if a.language.romanized else {}),
             "score": a.priority.score,
             "rules": [r.id for r in a.fired_rules],
         }
@@ -174,7 +216,8 @@ class BookingService:
     def _alert_summary(a: Assessment, req: BookingInput) -> str:
         findings = "; ".join(f"{_english_term(f.fsn)} [SCTID {f.sctid}]" for f in a.findings) or "no coded findings"
         age = f"{a.demographics.age_years:g} y" if a.demographics.age_years is not None else "age n/a"
-        contact = f" · phone {req.contact_phone}" if req.contact_phone else ""
+        contact = (f" · {req.contact_name}" if req.contact_name else "") + (
+            f" · phone {req.contact_phone}" if req.contact_phone else "")
         rules = ", ".join(r.id for r in a.fired_rules) or "score only"
         return (f"Patient {req.patient_id} ({age}, lang {a.language.detected}){contact}. "
                 f"Findings: {findings}. Score {a.priority.score:g}; rules: {rules}.")

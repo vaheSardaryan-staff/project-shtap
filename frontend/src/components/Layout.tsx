@@ -1,15 +1,13 @@
 import {
-  ActionIcon, AppShell, Avatar, Badge, Box, Burger, Button, Group, Menu, NavLink as MNavLink, Stack, Text, Tooltip,
-  UnstyledButton, useComputedColorScheme, useMantineColorScheme,
-} from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
-import {
-  IconBook2, IconChevronDown, IconHeartbeat, IconLayoutDashboard, IconLogout, IconMoon, IconShieldCheck, IconSun,
+  IconBook2, IconChevronDown, IconHeartbeat, IconLayoutDashboard, IconLogout, IconMenu2, IconMoon, IconShieldCheck, IconSun,
 } from "@tabler/icons-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { MPDrawer, MPHeader, MPIconButton, MPMenu, MPMenuItem } from "material-plus-ui";
+import { startTransition, useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { useScheme } from "../theme/scheme";
+import { TrackButton, TrackProvider } from "./TrackRequest";
 
 function ServerStatus() {
   const [state, setState] = useState<"checking" | "ok" | "down">("checking");
@@ -23,118 +21,117 @@ function ServerStatus() {
     const id = setInterval(check, 30_000);
     return () => { alive = false; clearInterval(id); };
   }, []);
-  const color = { checking: "gray", ok: "teal", down: "red" }[state];
+  const tone = { checking: "wait", ok: "ok", down: "down" }[state];
   const label = { checking: "Connecting…", ok: "Online", down: "Server unreachable" }[state];
-  return (
-    <Badge variant="dot" color={color} size="lg" role="status" visibleFrom="sm">{label}</Badge>
-  );
+  return <span className="status-pill hide-xs" data-tone={tone} role="status"><span className="dot" aria-hidden />{label}</span>;
 }
 
 function ThemeToggle() {
-  const { setColorScheme } = useMantineColorScheme();
-  const scheme = useComputedColorScheme("light");
+  const [scheme, toggle] = useScheme();
   return (
-    <Tooltip label={scheme === "dark" ? "Light mode" : "Dark mode"}>
-      <ActionIcon variant="default" size="lg" aria-label="Toggle colour scheme"
-        onClick={() => setColorScheme(scheme === "dark" ? "light" : "dark")}>
-        {scheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
-      </ActionIcon>
-    </Tooltip>
+    <button type="button" className="footer-link" onClick={toggle}>
+      {scheme === "dark" ? <IconSun size={14} aria-hidden /> : <IconMoon size={14} aria-hidden />}
+      {scheme === "dark" ? "Light mode" : "Dark mode"}
+    </button>
   );
 }
 
-const LINKS = [
-  { to: "/", label: "Symptom checker", icon: IconHeartbeat },
+/** Visitors only need the symptom checker, so navigation exists for signed-in staff only. */
+const STAFF_LINKS = [
   { to: "/staff", label: "Staff dashboard", icon: IconLayoutDashboard },
+  { to: "/", label: "Symptom checker", icon: IconHeartbeat },
   { to: "/knowledge", label: "Knowledge base", icon: IconBook2 },
 ];
+
+function NavLinks({ links }: { links: typeof STAFF_LINKS }) {
+  return (
+    <>
+      {links.map((l) => (
+        <NavLink key={l.to} to={l.to} end={l.to === "/"} className="nav-link">
+          <l.icon size={18} aria-hidden />{l.label}
+        </NavLink>
+      ))}
+    </>
+  );
+}
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [opened, { toggle, close }] = useDisclosure(false);
-  const links = [...LINKS, ...(user?.role === "admin" ? [{ to: "/audit", label: "Audit log", icon: IconShieldCheck }] : [])];
-  const active = (to: string) => (to === "/" ? location.pathname === "/" : location.pathname.startsWith(to));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const links = [...STAFF_LINKS, ...(user?.role === "admin" ? [{ to: "/audit", label: "Audit log", icon: IconShieldCheck }] : [])];
 
-  useEffect(close, [location.pathname, close]);
+  useEffect(() => setMenuOpen(false), [location.pathname]);
 
   return (
-    <AppShell header={{ height: 64 }} navbar={{ width: 260, breakpoint: "md", collapsed: { desktop: true, mobile: !opened } }}
-      padding="md" className="app-bg">
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap" maw={1360} mx="auto">
-          <Group gap="lg" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="md" size="sm" aria-label="Open menu" />
-            <UnstyledButton component={NavLink} to="/" aria-label="Shtap home">
-              <Group gap={10} wrap="nowrap">
-                <Box className="brand-mark" w={34} h={34} style={{ borderRadius: 9, display: "grid", placeItems: "center" }}>
-                  <IconHeartbeat size={20} color="white" stroke={2.2} />
-                </Box>
-                <div>
-                  <Text fw={800} size="lg" lh={1.1}>Shtap</Text>
-                  <Text size="xs" c="dimmed" lh={1.1}>շտապ · clinical triage</Text>
-                </div>
-              </Group>
-            </UnstyledButton>
-            <Group gap={4} visibleFrom="md" component="nav" aria-label="Main">
-              {links.map((l) => (
-                <Button key={l.to} component={NavLink} to={l.to} variant={active(l.to) ? "light" : "subtle"}
-                  color={active(l.to) ? "brand" : "gray"} leftSection={<l.icon size={17} />} size="sm">
-                  {l.label}
-                </Button>
-              ))}
-            </Group>
-          </Group>
-          <Group gap="sm" wrap="nowrap">
-            <ServerStatus />
-            <ThemeToggle />
-            {user ? (
-              <Menu position="bottom-end" width={240}>
-                <Menu.Target>
-                  <UnstyledButton aria-label="Account menu">
-                    <Group gap={8} wrap="nowrap">
-                      <Avatar color="brand" radius="xl" size={34}>{initials(user.display_name)}</Avatar>
-                      <Box visibleFrom="sm">
-                        <Text size="sm" fw={600} lh={1.2} maw={180} truncate>{user.display_name}</Text>
-                        <Text size="xs" c="dimmed" lh={1.2} tt="capitalize">{user.role}</Text>
-                      </Box>
-                      <IconChevronDown size={14} />
-                    </Group>
-                  </UnstyledButton>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Label>Signed in as {user.username}</Menu.Label>
-                  <Menu.Item leftSection={<IconLogout size={16} />} color="red" onClick={() => { logout(); navigate("/"); }}>
-                    Sign out
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            ) : (
-              <Button component={NavLink} to="/login" variant="default" size="sm">Staff sign in</Button>
+    <TrackProvider>
+      <a href="#main" className="skip-link">Skip to main content</a>
+      <MPHeader className="app-header" position="sticky" variant="outlined" maxWidth="1360px"
+        brand={
+          <div className="row nowrap" style={{ ["--gap" as string]: "12px" }}>
+            {user && (
+              <span className="mobile-only">
+                <MPIconButton variant="text" label="Open menu" icon={<IconMenu2 size={22} />} onClick={() => setMenuOpen(true)} />
+              </span>
             )}
-          </Group>
-        </Group>
-      </AppShell.Header>
+            <Link to="/" className="brand" aria-label="Shtap home">
+              <img src="/logo.svg" alt="" width={36} height={36} style={{ display: "block", flex: "none" }} />
+              <span className="brand-name">Shtap</span>
+            </Link>
+            {user && (
+              <nav aria-label="Main" className="row nowrap desktop-only" style={{ ["--gap" as string]: "4px", marginLeft: 12 }}>
+                <NavLinks links={links} />
+              </nav>
+            )}
+          </div>
+        }
+        actions={
+          <div className="row nowrap" style={{ ["--gap" as string]: "8px" }}>
+            {/* For patients: staff follow requests on the dashboard, and their header has no room on a phone. */}
+            {!user && <TrackButton />}
+            {user && <ServerStatus />}
+            {user ? (
+              <MPMenu align="end" trigger={
+                <button type="button" className="account-btn" aria-label="Account menu">
+                  <span className="avatar-initials" data-on="true" aria-hidden>{initials(user.display_name)}</span>
+                  <span className="hide-xs" style={{ textAlign: "left" }}>
+                    <span className="small semibold s-truncate" style={{ display: "block", maxWidth: 180 }}>{user.display_name}</span>
+                    <span className="xs muted" style={{ display: "block", textTransform: "capitalize" }}>{user.role}</span>
+                  </span>
+                  <IconChevronDown size={14} aria-hidden />
+                </button>
+              }>
+                {/* One transition, so logging out and leaving /staff commit together. Separately, the logout
+                    renders first and the auth guard sends the user to /login instead of the public page. */}
+                <MPMenuItem description={`Signed in as ${user.username}`} startIcon={<IconLogout size={16} />} color="error"
+                  onClick={() => startTransition(() => { logout(); navigate("/"); })}>
+                  Sign out
+                </MPMenuItem>
+              </MPMenu>
+            ) : (
+              location.pathname !== "/login" && <Link to="/login" className="pill-link">Staff sign in</Link>
+            )}
+          </div>
+        } />
 
-      <AppShell.Navbar p="md">
-        {opened && (
-          <Stack gap={4} component="nav" aria-label="Mobile">
-            {links.map((l) => (
-              <MNavLink key={l.to} component={NavLink} to={l.to} label={l.label} active={active(l.to)}
-                leftSection={<l.icon size={18} />} className="nav-link" />
-            ))}
-          </Stack>
-        )}
-      </AppShell.Navbar>
+      {user && (
+        <MPDrawer side="left" open={menuOpen} onOpenChange={setMenuOpen} title="Shtap" extent={280}>
+          <nav aria-label="Mobile" className="mobile-nav">
+            <NavLinks links={links} />
+          </nav>
+        </MPDrawer>
+      )}
 
-      <AppShell.Main>
-        <Box maw={1360} mx="auto" id="main">{children}</Box>
-        <Text ta="center" size="xs" c="dimmed" mt="xl" pb="md">
-          Clinical decision-support prototype, not a certified medical device. In an emergency call 911 / 103.
-        </Text>
-      </AppShell.Main>
-    </AppShell>
+      <main id="main" className="page">{children}</main>
+      <footer className="footer-note">
+        <div className="row" style={{ justifyContent: "center", ["--gap" as string]: "16px", marginBottom: 8 }}>
+          <Link to="/knowledge" className="footer-link">Knowledge base</Link>
+          <ThemeToggle />
+        </div>
+        Clinical decision-support prototype, not a certified medical device. In an emergency call 911 / 103.
+      </footer>
+    </TrackProvider>
   );
 }
 

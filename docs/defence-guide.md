@@ -27,7 +27,7 @@ Show `docs/evaluation.md` §1–§3:
 Say the limitation before they ask: the labels and corpora are yours, so this is agreement, not clinical accuracy.
 
 **3. Failure handling: the engineering beyond classification (2 min).**
-Leave the stroke alert from step 1 unacknowledged. After 20 s the card changes to **"Escalated (step 1) to Dr. L. Sargsyan"** live, with no refresh. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested).
+Leave the stroke alert from step 1 unacknowledged. After 20 s the card changes to **"Moved up to Dr. L. Sargsyan: nobody answered in time"** live, with no refresh. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested).
 
 ## Methodology
 

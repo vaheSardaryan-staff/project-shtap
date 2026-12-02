@@ -39,10 +39,33 @@ RECOMMENDATIONS: Dict[int, Dict[str, str]] = {
     },
 }
 
+# A booked request held for review (BookingService): here a nurse really will look at it.
 HUMAN_REVIEW: Dict[str, str] = {
-    "en": "We could not confidently interpret every symptom; a triage nurse will review your request.",
-    "ru": "Мы не смогли уверенно распознать все симптомы — ваш запрос проверит медсестра.",
-    "hy": "Մենք չկարողացանք վստահորեն մեկնաբանել բոլոր ախտանիշները․ ձեր հայտը կվերանայի բուժքույրը։",
+    "en": "We could not interpret your description with confidence; a triage nurse will review your request.",
+    "ru": "Мы не смогли уверенно интерпретировать ваше описание — ваш запрос проверит медсестра.",
+    "hy": "Մենք չկարողացանք վստահորեն մեկնաբանել ձեր նկարագրությունը․ ձեր հայտը կվերանայի բուժքույրը։",
+}
+
+# Appended to the advice of an assessment that needs human review. Neutral on purpose: a triage check on
+# its own sends nothing to staff, so it must not promise that a nurse will review anything.
+REVIEW_NOTE: Dict[str, str] = {
+    "en": "Part of the description could not be interpreted with confidence, so this result should be confirmed by a nurse.",
+    "ru": "Часть описания не удалось уверенно распознать, поэтому этот результат должна подтвердить медсестра.",
+    "hy": "Նկարագրության մի մասը հնարավոր չեղավ վստահորեն մեկնաբանել, ուստի այս արդյունքը պետք է հաստատի բուժքույրը։",
+}
+
+# No current symptom recognised: the score is only its floor, so no level-based advice is given at all
+# ("Non-urgent, self-care is appropriate" would be a verdict about text that was not understood).
+NOT_UNDERSTOOD: Dict[str, str] = {
+    "en": "No current symptoms were recognised in this description, so its urgency could not be assessed. "
+          "Describe what you feel in a sentence or two: for example where it hurts, since when, and whether you "
+          "have a fever or trouble breathing. If you feel very unwell, call {num}.",
+    "ru": "В этом описании не удалось распознать текущие симптомы, поэтому срочность не оценена. "
+          "Опишите своё состояние одним-двумя предложениями: например, где болит, с какого времени, есть ли "
+          "температура или трудности с дыханием. Если вам очень плохо, звоните {num}.",
+    "hy": "Այս նկարագրության մեջ ընթացիկ ախտանիշներ չճանաչվեցին, ուստի շտապությունը չի գնահատվել։ "
+          "Նկարագրեք ձեր վիճակը մեկ-երկու նախադասությամբ՝ օրինակ՝ որտեղ է ցավում, երբվանից, կա՞ ջերմություն "
+          "կամ շնչառության դժվարություն։ Եթե ձեզ շատ վատ եք զգում, զանգահարեք {num}։",
 }
 
 DISCLAIMER = (

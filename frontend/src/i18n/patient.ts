@@ -1,11 +1,10 @@
 import type { Lang } from "../api/types";
 
 const STRINGS = {
-  title: { en: "How urgent is it?", ru: "Насколько это срочно?", hy: "Որքա՞ն շտապ է" },
-  subtitle: {
-    en: "Describe the symptoms in your own words: Armenian, Russian or English.",
-    ru: "Опишите симптомы своими словами: на армянском, русском или английском.",
-    hy: "Նկարագրեք ախտանիշները ձեր բառերով՝ հայերեն, ռուսերեն կամ անգլերեն։",
+  title: {
+    en: "Describe the symptoms in your own words",
+    ru: "Опишите симптомы своими словами",
+    hy: "Նկարագրեք ախտանիշները ձեր բառերով",
   },
   symptoms: { en: "Symptoms", ru: "Симптомы", hy: "Ախտանիշներ" },
   placeholder: {
@@ -25,15 +24,21 @@ const STRINGS = {
   pregnant: { en: "Pregnant", ru: "Беременность", hy: "Հղիություն" },
   postpartum: { en: "Gave birth < 6 weeks ago", ru: "Роды < 6 недель назад", hy: "Ծննդաբերել է < 6 շաբաթ առաջ" },
   check: { en: "Check urgency", ru: "Проверить срочность", hy: "Ստուգել շտապությունը" },
-  checkHint: { en: "Nothing is booked", ru: "Без записи на приём", hy: "Հերթագրում չի կատարվում" },
-  book: { en: "Request appointment", ru: "Записаться на приём", hy: "Հերթագրվել" },
-  bookHint: {
-    en: "Urgent cases are routed to staff instead",
-    ru: "Срочные случаи передаются врачу",
-    hy: "Շտապ դեպքերը փոխանցվում են բժշկին",
+  checkHint: {
+    en: "Nothing is booked. You can request an appointment from the result.",
+    ru: "Запись не создаётся. Записаться на приём можно из результата.",
+    hy: "Հերթագրում չի կատարվում։ Արդյունքից կարող եք հերթագրվել։",
   },
+  book: { en: "Request appointment", ru: "Записаться на приём", hy: "Հերթագրվել" },
   result: { en: "Result", ru: "Результат", hy: "Արդյունք" },
+  close: { en: "Close", ru: "Закрыть", hy: "Փակել" },
+  showResult: { en: "Show last result", ru: "Показать последний результат", hy: "Ցույց տալ վերջին արդյունքը" },
   understood: { en: "What the system understood", ru: "Что распознала система", hy: "Ինչ հասկացավ համակարգը" },
+  yourMessage: { en: "Your message", ru: "Ваше сообщение", hy: "Ձեր հաղորդագրությունը" },
+  hlPresent: { en: "recognised", ru: "распознано", hy: "ճանաչված" },
+  hlNegated: { en: "not present", ru: "отсутствует", hy: "բացակա" },
+  hlHistorical: { en: "in the past", ru: "в прошлом", hy: "անցյալում" },
+  hlApprox: { en: "approximate match", ru: "приблизительно", hy: "մոտավոր" },
   notPresent: { en: "Mentioned as not present", ru: "Отмечено как отсутствующее", hy: "Նշված է որպես բացակա" },
   pastHistory: { en: "Past history (not current)", ru: "В анамнезе (не сейчас)", hy: "Նախկինում (ոչ հիմա)" },
   nothingRecognised: {
@@ -50,11 +55,23 @@ export function t(key: StringKey, lang: Lang): string {
   return STRINGS[key][lang];
 }
 
-export const LANG_NAMES: Record<Lang, string> = { hy: "Հայերեն", ru: "Русский", en: "English" };
+/** Interface language for the form: the browser's preferred language if it is one of ours. Results use the text's language. */
+export function browserLang(): Lang {
+  const prefs = typeof navigator === "undefined" ? [] : navigator.languages ?? [navigator.language];
+  for (const tag of prefs) {
+    const base = tag.toLowerCase().split("-")[0];
+    if (base === "hy" || base === "ru" || base === "en") return base;
+  }
+  return "en";
+}
 
 export const EXAMPLES: { label: Record<Lang, string>; text: string }[] = [
   { label: { en: "Chest pain", ru: "Боль в груди", hy: "Կրծքի ցավ" }, text: "Կուրծքս ուժեղ ցավում է, տալիս է ձախ ձեռքիս, սառը քրտինք է գալիս" },
   { label: { en: "Possible stroke", ru: "Инсульт?", hy: "Ինսուլտ՞" }, text: "У отца внезапно перекосило лицо и нарушена речь" },
+  {
+    label: { en: "Armenian in Latin letters", ru: "Армянский латиницей", hy: "Հայերեն լատինատառ" },
+    text: "Kurcqs uzhex cavum a, talis a dzax dzerqis, sary qrtinq a galis",
+  },
   { label: { en: "Common cold", ru: "Простуда", hy: "Մրսածություն" }, text: "Runny nose and a mild sore throat for two days, no fever" },
   { label: { en: "Baby with fever", ru: "Младенец с температурой", hy: "Ջերմող նորածին" }, text: "Իմ 2 ամսական երեխան ունի 38.5 ջերմություն" },
   { label: { en: "Past vs. now", ru: "Было / есть", hy: "Նախկին / հիմա" }, text: "I had chest pain last year, now only a mild cough" },
@@ -142,6 +159,26 @@ export const RESULT_TEXT = {
   },
 } satisfies Record<string, L3>;
 
+/**
+ * Finding modifiers (lexicon.yaml → modifiers). Russian uses adverbs and verbs, which need no agreement
+ * with the symptom's gender ("Боль в груди · отдаёт · сильно").
+ */
+export const MODIFIER_TEXT: Record<string, L3> = {
+  severe: { en: "severe", ru: "сильно", hy: "ուժեղ" },
+  mild: { en: "mild", ru: "слабо", hy: "թեթև" },
+  sudden: { en: "sudden", ru: "внезапно", hy: "հանկարծակի" },
+  worsening: { en: "worsening", ru: "усиливается", hy: "վատանում է" },
+  chronic: { en: "long-standing", ru: "давно", hy: "վաղուց" },
+  ongoing: { en: "ongoing", ru: "продолжается", hy: "շարունակվում է" },
+  radiating: { en: "radiating", ru: "отдаёт", hy: "տարածվում է" },
+};
+
+export const FINDING_TEXT = {
+  approx: { en: "approx.", ru: "приблизительно", hy: "մոտավոր" },
+  negatedBy: { en: "Negated by", ru: "Отрицание:", hy: "Ժխտում՝" },
+  pastHistory: { en: "Past history:", ru: "В прошлом:", hy: "Անցյալում՝" },
+} satisfies Record<string, L3>;
+
 export const REVIEW_REASON: Record<string, L3> = {
   no_recognised_symptoms: { en: "no symptoms were recognised", ru: "симптомы не распознаны", hy: "ախտանիշներ չեն ճանաչվել" },
   low_extraction_confidence: {
@@ -153,4 +190,58 @@ export const REVIEW_REASON: Record<string, L3> = {
     hy: "շտապ արդյունքը հիմնված է մոտավոր համընկնման վրա",
   },
   language_not_identified: { en: "the language could not be identified", ru: "язык не удалось определить", hy: "լեզուն չհաջողվեց որոշել" },
+};
+
+/** Check-only results at P1/P2 lead with the instruction itself; no prompt to book. */
+export const URGENT_CHECK: Record<1 | 2, { title: L3 }> = {
+  1: { title: { en: "Call an ambulance now", ru: "Немедленно вызовите скорую помощь", hy: "Անմիջապես զանգահարեք շտապ օգնություն" } },
+  2: { title: { en: "Get urgent medical help now", ru: "Срочно обратитесь за медицинской помощью", hy: "Անմիջապես դիմեք բժշկական օգնության" } },
+};
+
+/** The "Request appointment" step inside the result dialog. */
+export const FORM_TEXT = {
+  contactTitle: { en: "Request appointment", ru: "Запись на приём", hy: "Հերթագրում" },
+  contactIntro: {
+    en: "Leave your details so the clinic can contact you. Urgent cases are passed to on-duty staff straight away instead of being booked.",
+    ru: "Оставьте свои данные, чтобы клиника могла с вами связаться. Срочные случаи сразу передаются дежурному персоналу вместо записи.",
+    hy: "Թողեք ձեր տվյալները, որպեսզի կլինիկան կապվի ձեզ հետ։ Շտապ դեպքերը հերթագրման փոխարեն անմիջապես փոխանցվում են հերթապահ անձնակազմին։",
+  },
+  name: { en: "Your name", ru: "Ваше имя", hy: "Ձեր անունը" },
+  nameRequired: { en: "Enter your name.", ru: "Укажите имя.", hy: "Նշեք ձեր անունը։" },
+  phone: { en: "Phone number", ru: "Номер телефона", hy: "Հեռախոսահամար" },
+  phoneHelp: {
+    en: "Staff use it to call you about this request.",
+    ru: "Персонал позвонит по этому номеру насчёт вашей заявки.",
+    hy: "Անձնակազմը կզանգահարի այս համարով՝ ձեր հայտի վերաբերյալ։",
+  },
+  phoneRequired: { en: "Enter a phone number.", ru: "Укажите номер телефона.", hy: "Նշեք հեռախոսահամարը։" },
+  send: { en: "Send request", ru: "Отправить заявку", hy: "Ուղարկել հայտը" },
+  back: { en: "Back", ru: "Назад", hy: "Հետ" },
+  phoneInvalid: {
+    en: "Use digits, spaces and + - ( ) only (5–32 characters).",
+    ru: "Только цифры, пробелы и + - ( ) (5–32 символа).",
+    hy: "Միայն թվեր, բացատներ և + - ( ) (5–32 նիշ)։",
+  },
+} satisfies Record<string, L3>;
+
+export const CHECK_URGENT_FACTS: L3 = {
+  en: "Nothing was booked and staff were not notified.",
+  ru: "Запись не создана, персонал не уведомлён.",
+  hy: "Հերթագրում չի կատարվել, անձնակազմը տեղեկացված չէ։",
+};
+
+export const UNDETERMINED: { title: L3; text: L3; retry: L3 } = {
+  title: { en: "Urgency could not be determined", ru: "Срочность не удалось определить", hy: "Շտապությունը հնարավոր չեղավ որոշել" },
+  text: { en: "A nurse will assess your request.", ru: "Медсестра оценит ваш запрос.", hy: "Բուժքույրը կգնահատի ձեր հայտը։" },
+  retry: {
+    en: "Add a sentence about what you feel and check again.",
+    ru: "Добавьте предложение о том, что вы чувствуете, и проверьте ещё раз.",
+    hy: "Ավելացրեք մեկ նախադասություն ձեր զգացողության մասին և ստուգեք կրկին։",
+  },
+};
+
+/** A check in which no current symptom was recognised (gibberish, or a message with nothing clinical in it). */
+export const NOT_UNDERSTOOD: { title: L3; edit: L3 } = {
+  title: { en: "We couldn't recognise any symptoms", ru: "Не удалось распознать симптомы", hy: "Ախտանիշներ չհաջողվեց ճանաչել" },
+  edit: { en: "Edit description", ru: "Изменить описание", hy: "Խմբագրել նկարագրությունը" },
 };

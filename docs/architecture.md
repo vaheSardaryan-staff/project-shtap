@@ -36,7 +36,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   T[text] --> N[normalise<br/>NFC · case · Armenian marks · ё→е]
-  N --> L[language ID<br/>script statistics]
+  N --> L[language ID<br/>script statistics;<br/>Latin text: English or<br/>romanized hy / ru?]
   N --> K[tokens + clauses]
   K --> X[lexicon matchers<br/>phrase + proximity over stems]
   X --> NEG[negation<br/>pre / gap / post]
@@ -198,7 +198,7 @@ All timestamps are stored in UTC by a custom column type (`UTCDateTime`), becaus
 * **State**: React state and context. The only global state is the session. The dashboard keeps a `Map<alert_id, Alert>`, loaded from a REST snapshot and then merged with SSE events. After every reconnect or `resync` hint it reloads the snapshot, so no update missed while offline is lost.
 * **SSE over fetch()**: `EventSource` cannot send an `Authorization` header, and a token in the URL would leak into logs. `api/sse.ts` is a small spec-compliant stream parser with exponential back-off.
 * **Typed contract**: `api/types.ts` mirrors the Pydantic DTOs. TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`.
-* **Design system**: Mantine 9 (it has a matching Figma kit, so designs and code use the same components and tokens), Tabler icons, and the self-hosted Inter font, so no CDN is needed and the CSP stays strict.
+* **Design system**: [Material Plus](https://github.com/jooy2/material-plus-ui), a Material Design 3 component library built on Base UI. The whole colour scheme (light and dark) is generated from one source colour, the logo blue `#0433FF`. Material 3 has four colour roles, so the five triage levels use our own checked palette in `app.css`. Tabler icons and the self-hosted Inter font mean no CDN is needed and the CSP stays strict.
 * **Accessibility**: semantic landmarks, labelled controls, `aria-live` for results and connection state, visible focus, `prefers-reduced-motion`, dark mode.
 
 ## 8. Deployment

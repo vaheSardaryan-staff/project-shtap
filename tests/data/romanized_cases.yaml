@@ -1,0 +1,140 @@
+# ---------------------------------------------------------------------------
+# DEVELOPMENT corpus for romanized input (v2.1): Armenian and Russian typed in
+# Latin letters, the way people write in chats ("glukhs cavum e", "bolit golova").
+# ---------------------------------------------------------------------------
+# Each entry mirrors a scenario in cross_lingual_cases.yaml or
+# dev_probe_cases.yaml (field "mirrors"). The romanized text must be read in the
+# right language and give the same findings and priority as the native-script
+# original, so no reference level is repeated here.
+#
+# Spellings deliberately mix conventions: c / ts for ց, x / kh for խ, x for ղ,
+# y for ը, dropped Russian soft signs, "u" for "and". These sentences were
+# written while building app/nlp/romanized.py, so they measure fit, not
+# generalisation; there is no held-out romanized corpus yet.
+# ---------------------------------------------------------------------------
+version: "romanized-dev-2026-12-02"
+
+cases:
+  - mirrors: acs_high_risk
+    hy: "Seghmogh cav krckavandakum, talis e dzax dzerqis, qrtnum em u dzhvar em shnchum"
+    ru: "Davyashchaya bol v grudi, otdaet v levuyu ruku, ves v potu i zadykhayus"
+
+  - mirrors: stroke_fast_positive
+    hy: "Hayrikis demqy hankarcaki crvel e u xosqy anhaskanali e darcel"
+    ru: "U otca vnezapno narushena rech i perekosilo lico"
+
+  - mirrors: respiratory_arrest
+    hy: "Tatiks ynkav u chi shnchum"
+    ru: "Babushka upala i ne dyshit"
+
+  - mirrors: unconscious
+    hy: "Amusins angitakic vichakum e u chi arcagankum"
+    ru: "Muzh bez soznaniya i ne reagiruet"
+
+  - mirrors: anaphylaxis
+    hy: "Ynkuyz utelucs heto shurtersh u lezus urrel en, chem karoghanum shnchel"
+    ru: "Posle orekhov opukhli guby i yazyk, ne mogu dyshat"
+
+  - mirrors: meningococcal
+    hy: "Bardzr jermutyun, paranoci karkamutyun u can votqerin"
+    ru: "Vysokaya temperatura, rigidnost shei i syp na nogakh"
+
+  - mirrors: overdose_suicidal
+    hy: "Na shat deghahaber e kul tvel, uzum er inqnaspan linel"
+    ru: "Ona naglotalas tabletok, khotela pokonchit s soboy"
+
+  - mirrors: gi_bleed_shock
+    hy: "Aryunov pskheci, glukhs pttvum e"
+    ru: "Menya vyrvalo krovyu, kruzhitsya golova"
+
+  - mirrors: chest_pain_adult
+    hy: "Aravotvanic krckavandaki cav unem"
+    ru: "Bol v grudi s utra"
+
+  - mirrors: single_fast_sign
+    hy: "Hankarcaki chem karoghanum bardzracnel dzerqs"
+    ru: "Vnezapno ne mogu podnyat levuyu ruku"
+
+  - mirrors: thunderclap_headache
+    hy: "Hankarcaki sastik glxacav, kyanqis amenauzhegy"
+    ru: "Vnezapnaya silneyshaya golovnaya bol, khudshaya v zhizni"
+
+  - mirrors: seizure
+    hy: "Txas cncumner e unecel tase rope araj"
+    ru: "U syna byli sudorogi desyat minut nazad"
+
+  - mirrors: suicidal_ideation
+    hy: "Chem uzum aprel, anyndhat mtacum em inqnaspanutyan masin"
+    ru: "Ya ne khochu zhit, postoyanno dumayu o suicide"
+
+  - mirrors: infant_fever
+    hy: "Im 2 amsakan erexan uni 38.3 jermutyun"
+    ru: "U moego 2-mesyachnogo malysha temperatura 38,3"
+
+  - mirrors: elderly_pneumonia
+    hy: "78 tarekan em, jermutyun unem u shnchahexdutyun"
+    ru: "Mne 78 let, temperatura i odyshka"
+
+  - mirrors: elderly_head_injury
+    hy: "80 tarekan tatiks ynkel e u gluxy xpel"
+    ru: "Moya 80-letnyaya babushka upala i udarilas golovoy"
+
+  - mirrors: high_fever_flu
+    hy: "Jermutyuns 39.8 e, doxum em, marmins jardvac e"
+    ru: "Temperatura 39,8, oznob, lomota v tele"
+
+  - mirrors: surgical_abdomen
+    hy: "Uzhex vorovayni cav, jermutyun u pskhum"
+    ru: "Silnaya bol v zhivote, temperatura i rvota"
+
+  - mirrors: simple_headache
+    hy: "Erekvanic gluxs cavum e"
+    ru: "So vcherashnego dnya bolit golova"
+
+  - mirrors: adult_gastroenteritis
+    hy: "Erek erekoyic pskhum em u porlucutyun unem"
+    ru: "So vcherashnego vechera rvota i ponos"
+
+  - mirrors: urinary_infection
+    hy: "Mizelis cav em zgum"
+    ru: "Bolno mochitsya, zhzhenie pri mocheispuskanii"
+
+  - mirrors: common_cold
+    hy: "Erku or e qtahosutyun unem u kokords mi qich cavum e, jermutyun chka"
+    ru: "Nasmork i nemnogo pershit v gorle vtoroy den, temperatury net"
+
+  - mirrors: negated_red_flags
+    hy: "Krckavandaki cav chka, shnchahexdutyun chka, miayn tetev haz"
+    ru: "Boli v grudi net, odyshki net, tolko nebolshoy kashel"
+
+  - mirrors: chronic_back_pain
+    hy: "Mejqs cavum e mi qani amis"
+    ru: "Bol v poyasnice uzhe neskolko mesyatsev"
+
+  - mirrors: insomnia
+    hy: "Gishernery chem karoghanum qnel"
+    ru: "Ne mogu usnut po nocham"
+
+  - mirrors: dev_mi_self_report
+    hy: "Vaxenum em infarkt e, kurcqs cavum e"
+    ru: "Boyus, eto infarkt, bolit v grudi"
+
+  - mirrors: dev_stroke_self_report
+    hy: "Karcum em mayriks insult e stanum"
+    ru: "Pokhozhe, u mamy insult"
+
+  - mirrors: dev_choking_cannot_breathe
+    hy: "Na xexdvum e utelikic u chi karoghanum shnchel"
+    ru: "On podavilsya edoy i ne mozhet dyshat"
+
+  - mirrors: dev_hematuria
+    hy: "Mezis mej aryun ka"
+    ru: "V moche krov"
+
+  - mirrors: dev_hay_fever
+    hy: "Shat em prrshtum, xoti tendn e noric"
+    ru: "Postoyanno chikhayu, opyat sennaya likhoradka"
+
+  - mirrors: dev_since_last_week_is_current
+    hy: "Ancyal shabatvanic kurcqs cavum e, vatanum e"
+    ru: "Bol v grudi s proshloy nedeli, usilivaetsya"

@@ -43,7 +43,7 @@ class SqlBookingRepository:
                 slot_start=b.appointment.slot_start if b.appointment else None,
                 slot_type=b.appointment.slot_type if b.appointment else None,
                 clinician_role=b.appointment.clinician_role if b.appointment else None,
-                alert_id=b.alert_id, message=b.message, contact_phone=b.contact_phone,
+                alert_id=b.alert_id, message=b.message, contact_phone=b.contact_phone, contact_name=b.contact_name,
                 triage_level=b.assessment.priority.level,
                 assessment=_ASSESSMENT.dump_python(b.assessment, mode="json"),
             ))
@@ -79,7 +79,7 @@ def _booking(r: BookingRow) -> Booking:
             reason=r.reason),
         assessment=_ASSESSMENT.validate_python(r.assessment),
         appointment=appointment, alert_id=r.alert_id, message=r.message,
-        contact_phone=r.contact_phone,
+        contact_phone=r.contact_phone, contact_name=r.contact_name,
     )
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 
 from app.domain.alerts import AlertPriority
 from app.domain.triage import Assessment
@@ -54,3 +54,33 @@ class Booking:
     alert_id: Optional[str] = None
     message: str = ""
     contact_phone: Optional[str] = None
+    contact_name: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ProgressStep:
+    """One stage of a request as the patient sees it."""
+    key: str                      # received | appointment | notified | escalated | handling
+    done: bool
+    at: Optional[datetime] = None
+
+
+@dataclass(frozen=True)
+class BookingProgress:
+    """What anyone holding the reference may see: the stage of the request, never its content.
+
+    No name, phone, symptom text or staff names, so a leaked reference reveals only how far the request got.
+    """
+    booking_id: str
+    status: BookingStatus
+    action: RouteAction
+    triage_level: int
+    created_at: datetime
+    steps: List[ProgressStep]
+    appointment: Optional[Appointment] = None
+    handled_by: Optional[str] = None      # the clinician's role (triage_nurse, physician…), not who
+
+    @property
+    def stage(self) -> str:
+        """The first step still to happen, or "complete"."""
+        return next((s.key for s in self.steps if not s.done), "complete")

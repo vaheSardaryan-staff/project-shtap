@@ -16,6 +16,9 @@ from app.orchestration.staff import select_responder
 log = logging.getLogger("alerts")
 
 MAX_RETRIES = 5
+# At the top of the on-call chain there is nobody further to escalate to: the last responder is
+# re-paged this many times, then the alert stays overdue at the top of the dashboard queue.
+MAX_REMINDERS = 3
 # Changes the alert in place; returns the event name, or None for no write.
 Mutation = Callable[[Alert], Awaitable[Optional[str]]]
 
@@ -215,14 +218,28 @@ class AlertService:
                 if alert.status not in (AlertStatus.DISPATCHED, AlertStatus.ESCALATED) \
                         or alert.ack_deadline is None or alert.ack_deadline > escalate_before:
                     return None
-                alert.escalation_step += 1
             elif alert.status in (AlertStatus.DISPATCHED, AlertStatus.ESCALATED):
                 return None
 
             # CRITICAL alerts skip nurses.
             min_rank = 2 if alert.priority is AlertPriority.CRITICAL else 1
-            recipient = select_responder(members, alert.escalation_step, alert.language, min_rank) \
-                or select_responder(members, alert.escalation_step, alert.language)
+
+            def responder(step: int) -> Optional[StaffMember]:
+                return select_responder(members, step, alert.language, min_rank) \
+                    or select_responder(members, step, alert.language)
+
+            step = alert.escalation_step + 1 if escalating else alert.escalation_step
+            recipient = responder(step)
+            if escalating and recipient is not None and recipient.staff_id == alert.assigned_to:
+                # Top of the chain: nobody further up. Remind, don't "escalate" to the same person forever.
+                reminders = sum(e.event == "reminded" for e in alert.history)
+                if reminders >= MAX_REMINDERS:
+                    return None
+                alert.ack_deadline = utcnow() + timedelta(seconds=self.ack_timeouts.get(alert.priority.name, 300))
+                alert.log("reminded", f"no acknowledgement from {recipient.staff_id}; "
+                                      f"reminder {reminders + 1} of {MAX_REMINDERS}")
+                return "alert.reminded"
+            alert.escalation_step = step
             if recipient is None:
                 if alert.status is AlertStatus.UNASSIGNED:
                     return None

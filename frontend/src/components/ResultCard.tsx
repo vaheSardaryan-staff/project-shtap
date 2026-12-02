@@ -1,23 +1,29 @@
-import { Accordion, Box, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import {
-  IconBolt, IconCalendarCheck, IconHandStop, IconInfoCircle, IconListDetails, IconPhoneCall, IconUserSearch,
+  IconAlertTriangle, IconBolt, IconCalendarCheck, IconCheck, IconCopy, IconHandStop, IconHelpCircle, IconInfoCircle,
+  IconListDetails, IconListSearch, IconPhoneCall, IconUserSearch,
 } from "@tabler/icons-react";
-import type { BookingResponse, Lang, TriageResponse } from "../api/types";
-import { LEVEL_TEXT, OUTCOME, RESULT_TEXT, REVIEW_REASON, t } from "../i18n/patient";
-import { LEVEL_COLOR } from "../theme/theme";
+import { MPAccordion, MPAccordionItem, MPButton, MPIconButton } from "material-plus-ui";
+import { useState } from "react";
+import type { BookingResponse, Lang, Level, TriageResponse } from "../api/types";
+import {
+  CHECK_URGENT_FACTS, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t, UNDETERMINED, URGENT_CHECK,
+} from "../i18n/patient";
+import { TRACK } from "../i18n/track";
 import { FindingList } from "./FindingList";
+import { HighlightedText } from "./HighlightedText";
 import { PipelineSteps } from "./PipelineSteps";
 import { LevelBadge } from "./Priority";
 import { ReasoningPanel } from "./ReasoningPanel";
 
 type OutcomeKey = keyof typeof OUTCOME;
 
-const OUTCOME_STYLE: Record<Exclude<OutcomeKey, "CHECK">, { icon: typeof IconBolt; color: string }> = {
-  INTERCEPTED_EMERGENCY: { icon: IconHandStop, color: "red" },
-  INTERCEPTED_CALLBACK: { icon: IconPhoneCall, color: "orange" },
-  PENDING_NURSE_REVIEW: { icon: IconUserSearch, color: "yellow" },
-  FAST_TRACKED: { icon: IconBolt, color: "yellow" },
-  CONFIRMED: { icon: IconCalendarCheck, color: "green" },
+/** Each outcome borrows a level colour: the emergency is P1 red, a recorded request green, a hold yellow. */
+const OUTCOME_STYLE: Record<Exclude<OutcomeKey, "CHECK">, { icon: typeof IconBolt; level: Level }> = {
+  INTERCEPTED_EMERGENCY: { icon: IconHandStop, level: 1 },
+  INTERCEPTED_CALLBACK: { icon: IconPhoneCall, level: 2 },
+  PENDING_NURSE_REVIEW: { icon: IconUserSearch, level: 3 },
+  FAST_TRACKED: { icon: IconBolt, level: 3 },
+  CONFIRMED: { icon: IconCalendarCheck, level: 4 },
 };
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
@@ -26,16 +32,67 @@ interface Props {
   result: TriageResponse;
   booking?: BookingResponse | null;
   lang: Lang;
+  /** "Check status" on a recorded request: opens the tracker on its reference. */
+  onTrack?: (reference: string) => void;
 }
 
-export function ResultCard({ result, booking, lang }: Props) {
+/** The reference is the patient's only handle on the request afterwards, so it is big, copyable and explained. */
+function ReferenceBox({ reference, lang, onTrack }: { reference: string; lang: Lang; onTrack?: (reference: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked: the number stays selectable */
+    }
+  };
+  return (
+    <div className="ref-box" data-testid="reference">
+      <div className="ref-row">
+        <div style={{ minWidth: 0 }}>
+          <p className="xs muted">{RESULT_TEXT.reference[lang]}</p>
+          <code className="ref-code">{reference}</code>
+        </div>
+        <MPIconButton variant="text" label={copied ? TRACK.copied[lang] : TRACK.copy[lang]}
+          icon={copied ? <IconCheck size={18} /> : <IconCopy size={18} />} onClick={() => void copy()} />
+      </div>
+      <p className="xs">{TRACK.keep[lang]}</p>
+      {onTrack && (
+        <div>
+          <MPButton variant="tonal" size="sm" startIcon={<IconListSearch size={16} />} onClick={() => onTrack(reference)}>
+            {TRACK.follow[lang]}
+          </MPButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** No current symptom recognised: the level is only the score's floor and must not be shown as a verdict. */
+export function notRecognised(result: TriageResponse): boolean {
+  return result.review_reasons.includes("no_recognised_symptoms");
+}
+
+export function ResultCard({ result, booking, lang, onTrack }: Props) {
   const p = result.priority;
   const key: OutcomeKey = booking ? booking.status : "CHECK";
   const outcome = OUTCOME[key];
-  const style = key === "CHECK" ? { icon: IconInfoCircle, color: LEVEL_COLOR[p.level] } : OUTCOME_STYLE[key];
+  // Outcome → next action → explanation. An urgent check-only result leads with the instruction and has no booking prompt.
+  // A check that recognised nothing asks for a better description instead of giving a verdict.
+  const notUnderstood = key === "CHECK" && notRecognised(result);
+  const urgentCheck = key === "CHECK" && !notUnderstood && (p.level === 1 || p.level === 2);
+  const title = notUnderstood ? NOT_UNDERSTOOD.title[lang]
+    : urgentCheck ? URGENT_CHECK[p.level as 1 | 2].title[lang] : outcome.title[lang];
+  const facts = urgentCheck || notUnderstood ? CHECK_URGENT_FACTS[lang] : outcome.facts[lang];
+  const style = notUnderstood ? { icon: IconHelpCircle, level: null }
+    : key === "CHECK" ? { icon: urgentCheck ? IconAlertTriangle : IconInfoCircle, level: p.level } : OUTCOME_STYLE[key];
   const onHold = key === "PENDING_NURSE_REVIEW";
   // No timed wording on a paused booking: nothing tracks when, or whether, staff make contact.
   const showTarget = !onHold && key !== "INTERCEPTED_CALLBACK";
+  // With nothing recognised, the level is only the score's floor: don't show the patient a "Non-urgent" verdict.
+  const undetermined = (onHold || notUnderstood) && notRecognised(result);
   // A held P4/P5 request shows only the review notice: routine or self-care advice would contradict the hold.
   const advice = onHold && p.level >= 4 ? null : result.recommendation;
   const reasons = result.review_reasons.map((r) => REVIEW_REASON[r]?.[lang] ?? r).join("; ");
@@ -54,73 +111,90 @@ export function ResultCard({ result, booking, lang }: Props) {
     : null;
 
   return (
-    <Stack gap="md" data-testid="result">
-      <Paper p="md" className="verdict" data-outcome={key} bg={`var(--mantine-color-${style.color}-light)`}
-        style={{ ["--verdict-color" as string]: `var(--mantine-color-${style.color}-6)` }}>
-        <Group gap="sm" wrap="nowrap" align="flex-start">
-          <style.icon size={26} style={{ flex: "none", marginTop: 2 }} aria-hidden />
-          <Stack gap={6} style={{ minWidth: 0 }}>
-            <Title order={3} fz={20} lh={1.25}>{outcome.title[lang]}</Title>
-            <Text size="sm" fw={500}>{outcome.facts[lang]}</Text>
-            {advice && <Text size="md" fw={600} data-testid="advice">{advice}</Text>}
-            {(onHold || (key === "CHECK" && result.requires_human_review)) && reasons && (
-              <Text size="sm"><b>{RESULT_TEXT.humanCheck[lang]}</b> {reasons}.</Text>
+    <div className="stack" style={{ ["--gap" as string]: "16px" }} data-testid="result">
+      <div className="verdict" data-level={style.level ?? undefined} data-tone={style.level === null ? "neutral" : undefined}
+        data-outcome={notUnderstood ? "NOT_UNDERSTOOD" : key}>
+        <div className="row nowrap top" style={{ ["--gap" as string]: "12px" }}>
+          <style.icon size={26} className="verdict-icon" aria-hidden />
+          <div className="stack" style={{ ["--gap" as string]: "6px", minWidth: 0 }}>
+            <h3 style={{ fontSize: 20 }}>{title}</h3>
+            {!urgentCheck && <p className="small semibold">{facts}</p>}
+            {advice && <p className="semibold" data-testid="advice">{advice}</p>}
+            {urgentCheck && <p className="small semibold">{facts}</p>}
+            {(onHold || (key === "CHECK" && result.requires_human_review)) && !undetermined && reasons && (
+              <p className="small"><b>{RESULT_TEXT.humanCheck[lang]}</b> {reasons}.</p>
             )}
-            {booking && (
-              <Group gap="lg" mt={4}>
-                {slot && <Text size="sm">{RESULT_TEXT.suggestedTime[lang]}: <b>{slot}</b></Text>}
-                <Text size="sm">{RESULT_TEXT.reference[lang]}: <Code>{booking.booking_id}</Code></Text>
-              </Group>
-            )}
-          </Stack>
-        </Group>
-      </Paper>
-
-      <Paper withBorder p="sm" radius="md">
-        <Group gap="sm" wrap="nowrap">
-          <LevelBadge level={p.level} size={36} />
-          <div style={{ minWidth: 0 }}>
-            <Text size="sm"><Text span c="dimmed">{RESULT_TEXT.urgency[lang]}: </Text><b>{level.title[lang]}</b></Text>
-            {onHold && <Text size="sm" c="dimmed">{RESULT_TEXT.provisional[lang]}</Text>}
-            {showTarget && <Text size="sm" c="dimmed">{RESULT_TEXT.target[lang]} {level.target[lang]}</Text>}
+            {slot && <p className="small" style={{ marginTop: 4 }}>{RESULT_TEXT.suggestedTime[lang]}: <b>{slot}</b></p>}
           </div>
-        </Group>
-      </Paper>
+        </div>
+      </div>
 
-      <Box>
-        <Text fw={600} size="sm" mb={6}>{t("understood", lang)}</Text>
-        {result.findings.length > 0 ? <FindingList findings={result.findings} />
-          : <Text size="sm" c="dimmed">{t("nothingRecognised", lang)}</Text>}
-      </Box>
+      {booking && <ReferenceBox reference={booking.booking_id} lang={lang} onTrack={onTrack} />}
+
+      <div className="panel">
+        {undetermined ? (
+          <div className="row nowrap" style={{ ["--gap" as string]: "12px" }} data-testid="urgency-undetermined">
+            <IconHelpCircle size={32} style={{ flex: "none" }} aria-hidden />
+            <div>
+              <p className="small bold">{UNDETERMINED.title[lang]}</p>
+              <p className="small muted">{notUnderstood ? UNDETERMINED.retry[lang] : UNDETERMINED.text[lang]}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="row nowrap" style={{ ["--gap" as string]: "12px" }}>
+            <LevelBadge level={p.level} size={36} />
+            <div style={{ minWidth: 0 }}>
+              <p className="small"><span className="muted">{RESULT_TEXT.urgency[lang]}: </span><b>{level.title[lang]}</b></p>
+              {onHold && <p className="small muted">{RESULT_TEXT.provisional[lang]}</p>}
+              {showTarget && <p className="small muted">{RESULT_TEXT.target[lang]} {level.target[lang]}</p>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {undetermined ? (
+        result.source_text && <HighlightedText text={result.source_text} highlights={result.highlights ?? []} lang={lang} />
+      ) : (
+        <div className="stack" style={{ ["--gap" as string]: "8px" }}>
+          <p className="small semibold">{t("understood", lang)}</p>
+          {result.source_text && <HighlightedText text={result.source_text} highlights={result.highlights ?? []} lang={lang} />}
+          {result.findings.length > 0 ? <FindingList findings={result.findings} lang={lang} />
+            : <p className="small muted">{t("nothingRecognised", lang)}</p>}
+        </div>
+      )}
       {result.negated_findings.length > 0 && (
-        <Box>
-          <Text fw={600} size="sm" mb={6}>{t("notPresent", lang)}</Text>
-          <FindingList findings={result.negated_findings} variant="negated" />
-        </Box>
+        <div>
+          <p className="small semibold" style={{ marginBottom: 6 }}>{t("notPresent", lang)}</p>
+          <FindingList findings={result.negated_findings} variant="negated" lang={lang} />
+        </div>
       )}
       {result.historical_findings.length > 0 && (
-        <Box>
-          <Text fw={600} size="sm" mb={6}>{t("pastHistory", lang)}</Text>
-          <FindingList findings={result.historical_findings} variant="historical" />
-        </Box>
+        <div>
+          <p className="small semibold" style={{ marginBottom: 6 }}>{t("pastHistory", lang)}</p>
+          <FindingList findings={result.historical_findings} variant="historical" lang={lang} />
+        </div>
       )}
 
-      <Accordion variant="contained" radius="md">
-        <Accordion.Item value="how">
-          <Accordion.Control icon={<IconListDetails size={18} />}>{RESULT_TEXT.howDecided[lang]}</Accordion.Control>
-          <Accordion.Panel>
-            <Stack gap="md">
-              <Text size="sm">{RESULT_TEXT.score[lang]}: <b>{p.score}</b> / 100 · P{p.level} {p.label}</Text>
-              <PipelineSteps result={result} booking={booking} />
-              <Group gap="lg">
-                <Text size="xs" c="dimmed">Patient: {context.length ? context.join(" · ") : "no details given"}</Text>
-                <Text size="xs" c="dimmed">Processed in {result.processing_ms} ms</Text>
-              </Group>
-              <ReasoningPanel result={result} />
-            </Stack>
-          </Accordion.Panel>
-        </Accordion.Item>
-      </Accordion>
-    </Stack>
+      <MPAccordion variant="outlined" headingLevel={3}>
+        <MPAccordionItem value="how" startIcon={<IconListDetails size={18} />} title={RESULT_TEXT.howDecided[lang]}>
+          <div className="stack" style={{ ["--gap" as string]: "16px" }}>
+            {notUnderstood ? (
+              <p className="small">{RESULT_TEXT.score[lang]}: <b>not assessed</b> (no symptoms recognised)</p>
+            ) : (
+              <p className="small">
+                {onHold ? "Provisional score" : RESULT_TEXT.score[lang]}: <b>{p.score}</b> / 100 · P{p.level} {p.label}
+                {onHold && " (not confirmed: held for nurse review)"}
+              </p>
+            )}
+            <PipelineSteps result={result} booking={booking} />
+            <div className="row" style={{ ["--gap" as string]: "16px" }}>
+              <span className="xs muted">Patient: {context.length ? context.join(" · ") : "no details given"}</span>
+              <span className="xs muted">Processed in {result.processing_ms} ms</span>
+            </div>
+            <ReasoningPanel result={result} />
+          </div>
+        </MPAccordionItem>
+      </MPAccordion>
+    </div>
   );
 }

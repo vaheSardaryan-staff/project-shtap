@@ -1,90 +1,76 @@
-import { Accordion, Badge, Code, Group, Progress, ScrollArea, Table, Text, Tooltip } from "@mantine/core";
 import { IconBinaryTree, IconCodeCircle2, IconListCheck } from "@tabler/icons-react";
+import { MPAccordion, MPAccordionItem, MPTable } from "material-plus-ui";
 import type { TriageResponse } from "../api/types";
-import { LEVEL_COLOR } from "../theme/theme";
+import { Tag, type Tone } from "./ui";
 
-const COMPONENT_COLOR = { finding: "brand", modifier: "grape", burden: "gray", rule: "orange" } as const;
+const COMPONENT_TONE: Record<string, Tone> = { finding: "blue", modifier: "purple", burden: "neutral", rule: "orange" };
+const FLOOR_TONE: Record<number, Tone> = { 1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue" };
 
 export function ReasoningPanel({ result }: { result: TriageResponse }) {
   const positive = result.score_breakdown.filter((c) => c.points > 0);
   const total = positive.reduce((s, c) => s + c.points, 0) || 1;
   return (
-    <Accordion variant="separated" radius="md" multiple>
-      <Accordion.Item value="codes">
-        <Accordion.Control icon={<IconCodeCircle2 size={18} />}>SNOMED CT codes ({result.findings.length})</Accordion.Control>
-        <Accordion.Panel>
-          <ScrollArea>
-            <Table verticalSpacing={6} fz="sm">
-              <Table.Thead><Table.Tr><Table.Th>SCTID</Table.Th><Table.Th>Concept</Table.Th><Table.Th>Patient’s words</Table.Th><Table.Th>Source</Table.Th></Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {result.findings.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">none</Text></Table.Td></Table.Tr>}
-                {result.findings.map((f) => (
-                  <Table.Tr key={f.key}>
-                    <Table.Td><Code>{f.sctid}</Code></Table.Td>
-                    <Table.Td>{f.fsn}</Table.Td>
-                    <Table.Td>“{f.evidence}”</Table.Td>
-                    <Table.Td><Badge variant="light" color={f.source === "semantic" ? "yellow" : "gray"}>{f.source} · {f.confidence}</Badge></Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </ScrollArea>
-        </Accordion.Panel>
-      </Accordion.Item>
+    <MPAccordion multiple variant="outlined" headingLevel={4}>
+      <MPAccordionItem value="codes" startIcon={<IconCodeCircle2 size={18} />} title={`SNOMED CT codes (${result.findings.length})`}>
+        <div className="scroll-x">
+          <MPTable size="sm" items={result.findings} getRowKey={(f) => f.key} empty="none"
+            headers={[
+              { key: "sctid", label: "SCTID", render: (f) => <code>{f.sctid}</code> },
+              { key: "fsn", label: "Concept" },
+              { key: "evidence", label: "Patient’s words", render: (f) => `“${f.evidence}”` },
+              { key: "source", label: "Source", render: (f) => <Tag tone={f.source === "semantic" ? "yellow" : "neutral"}>{f.source} · {f.confidence}</Tag> },
+            ]} />
+        </div>
+      </MPAccordionItem>
 
-      <Accordion.Item value="rules">
-        <Accordion.Control icon={<IconListCheck size={18} />}>Rules that fired ({result.fired_rules.length})</Accordion.Control>
-        <Accordion.Panel>
-          {result.fired_rules.length === 0 ? <Text c="dimmed" size="sm">None: the level comes from the score alone.</Text> : (
-            result.fired_rules.map((r) => (
-              <div key={r.id} style={{ marginBottom: 12 }}>
-                <Group gap={6} mb={2}>
-                  <Text fw={600} size="sm">{r.title}</Text>
-                  {r.floor && <Badge size="sm" color={LEVEL_COLOR[r.floor as 1]} variant="light">at least P{r.floor}</Badge>}
-                  {r.add > 0 && <Badge size="sm" variant="light" color="orange">+{r.add}</Badge>}
-                </Group>
-                <Text size="sm" c="dimmed">{r.rationale}</Text>
-                <Code fz="xs">{r.id}</Code>
+      <MPAccordionItem value="rules" startIcon={<IconListCheck size={18} />} title={`Rules that fired (${result.fired_rules.length})`}>
+        {result.fired_rules.length === 0 ? <p className="small muted">None: the level comes from the score alone.</p> : (
+          <div className="stack">
+            {result.fired_rules.map((r) => (
+              <div key={r.id}>
+                <div className="row" style={{ marginBottom: 2 }}>
+                  <span className="small semibold">{r.title}</span>
+                  {r.floor && <Tag tone={FLOOR_TONE[r.floor]}>at least P{r.floor}</Tag>}
+                  {r.add > 0 && <Tag tone="orange">+{r.add}</Tag>}
+                </div>
+                <p className="small muted">{r.rationale}</p>
+                <code>{r.id}</code>
               </div>
-            ))
-          )}
-        </Accordion.Panel>
-      </Accordion.Item>
-
-      <Accordion.Item value="score">
-        <Accordion.Control icon={<IconBinaryTree size={18} />}>Score breakdown: {result.priority.score} / 100</Accordion.Control>
-        <Accordion.Panel>
-          <Progress.Root size={22} mb="sm">
-            {positive.map((c, i) => (
-              <Tooltip key={`${c.reference}-${i}`} label={`${c.component}: ${c.reference} +${c.points}`}>
-                <Progress.Section value={(c.points / total) * 100} color={COMPONENT_COLOR[c.component]}>
-                  <Progress.Label>{c.points}</Progress.Label>
-                </Progress.Section>
-              </Tooltip>
             ))}
-          </Progress.Root>
-          <Table verticalSpacing={4} fz="sm">
-            <Table.Tbody>
+          </div>
+        )}
+      </MPAccordionItem>
+
+      <MPAccordionItem value="score" startIcon={<IconBinaryTree size={18} />} title={`Score breakdown: ${result.priority.score} / 100`}>
+        <div className="score-bar" aria-hidden>
+          {positive.map((c, i) => (
+            <span key={`${c.reference}-${i}`} className={`seg-${c.component}`} style={{ width: `${(c.points / total) * 100}%` }}
+              title={`${c.component}: ${c.reference} +${c.points}`}>{c.points}</span>
+          ))}
+        </div>
+        <div className="scroll-x">
+          <table className="tbl">
+            <tbody>
               {result.score_breakdown.map((c, i) => (
-                <Table.Tr key={`${c.reference}-${i}`}>
-                  <Table.Td><Badge variant="dot" color={COMPONENT_COLOR[c.component]}>{c.component}</Badge></Table.Td>
-                  <Table.Td><Code>{c.reference}</Code></Table.Td>
-                  <Table.Td ta="right" fw={600}>{c.points > 0 ? "+" : ""}{c.points}</Table.Td>
-                  <Table.Td c="dimmed">{c.detail}</Table.Td>
-                </Table.Tr>
+                <tr key={`${c.reference}-${i}`}>
+                  <td><Tag tone={COMPONENT_TONE[c.component]}>{c.component}</Tag></td>
+                  <td><code>{c.reference}</code></td>
+                  <td style={{ textAlign: "right", fontWeight: 600 }}>{c.points > 0 ? "+" : ""}{c.points}</td>
+                  <td className="muted">{c.detail}</td>
+                </tr>
               ))}
-              <Table.Tr>
-                <Table.Td colSpan={2} fw={700}>Final score{result.priority.raised_by_rule ? " (raised by a safety rule)" : ""}</Table.Td>
-                <Table.Td ta="right" fw={800}>{result.priority.score}</Table.Td>
-                <Table.Td c="dimmed">clamped to 0–100</Table.Td>
-              </Table.Tr>
-            </Table.Tbody>
-          </Table>
-          <Text size="xs" c="dimmed" mt="xs">
-            Knowledge base: {Object.entries(result.versions).map(([k, v]) => `${k} ${v}`).join(" · ")}
-          </Text>
-        </Accordion.Panel>
-      </Accordion.Item>
-    </Accordion>
+              <tr>
+                <td colSpan={2} className="bold">Final score{result.priority.raised_by_rule ? " (raised by a safety rule)" : ""}</td>
+                <td style={{ textAlign: "right", fontWeight: 800 }}>{result.priority.score}</td>
+                <td className="muted">clamped to 0–100</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="xs muted" style={{ marginTop: 8 }}>
+          Knowledge base: {Object.entries(result.versions).map(([k, v]) => `${k} ${v}`).join(" · ")}
+        </p>
+      </MPAccordionItem>
+    </MPAccordion>
   );
 }

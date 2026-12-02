@@ -21,7 +21,7 @@ def test_knowledge_base_search_tabs_and_languages(page):
     expect(page.locator("tbody tr")).to_have_count(1)
     expect(page.get_by_text("Facial paresis (finding)")).to_be_visible()
     page.get_by_label("Search").fill("")
-    page.locator('input[aria-label="Term language"]').click()
+    page.get_by_label("Term language").click()
     page.get_by_role("option", name="Русские термины").click()
     expect(page.get_by_text("Лихорадка")).to_be_visible()
     page.get_by_role("tab", name=re.compile("Rules")).click()
@@ -30,25 +30,48 @@ def test_knowledge_base_search_tabs_and_languages(page):
     expect(page.get_by_text("Heavy bleeding after childbirth (primary PPH)")).to_be_visible()
 
 
-def test_top_navigation(page):
+CHECKER_TITLE = "Describe the symptoms in your own words"
+
+
+def test_visitor_header_is_minimal(page):
+    """Visitors see the logo, the name and Staff sign in; nothing else competes with the symptom form."""
     page.goto("/")
-    page.get_by_role("link", name="Knowledge base").first.click()
+    header = page.locator(".app-header")
+    expect(header.get_by_role("link", name="Shtap home")).to_be_visible()
+    expect(header.get_by_role("link", name="Staff sign in")).to_be_visible()
+    expect(header.get_by_role("navigation")).to_have_count(0)
+    expect(header.get_by_role("status")).to_have_count(0)                  # no server-status pill
+    expect(header.get_by_role("link")).to_have_count(2)
+    page.locator("footer").get_by_role("link", name="Knowledge base").click()
     expect(page).to_have_url(re.compile(r".*/knowledge$"))
-    page.get_by_role("link", name="Symptom checker").first.click()
-    expect(page.get_by_role("heading", name="How urgent is it?")).to_be_visible()
+    header.get_by_role("link", name="Shtap home").click()
+    expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
+
+
+def test_staff_navigation(page):
+    login(page, "dr.grigoryan")
+    nav = page.get_by_role("navigation", name="Main")
+    nav.get_by_role("link", name="Knowledge base").click()
+    expect(page).to_have_url(re.compile(r".*/knowledge$"))
+    nav.get_by_role("link", name="Symptom checker").click()
+    expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
+    nav.get_by_role("link", name="Staff dashboard").click()
+    expect(page).to_have_url(re.compile(r".*/staff$"))
 
 
 def test_not_found_page(page):
     page.goto("/this/does/not/exist")
     expect(page.get_by_role("heading", name="Page not found")).to_be_visible()
     page.get_by_role("link", name="Back to the symptom checker").click()
-    expect(page.get_by_role("heading", name="How urgent is it?")).to_be_visible()
+    expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
 
 
 def test_mobile_menu(page_factory):
     page = page_factory(width=390, height=844)
     page.goto("/")
-    expect(page.get_by_role("link", name="Knowledge base")).to_be_hidden()   # desktop nav hidden, drawer closed
+    expect(page.get_by_label("Open menu")).to_have_count(0)                 # visitors have nothing to navigate
+    login(page, "dr.grigoryan")
+    expect(page.get_by_role("navigation", name="Main")).to_be_hidden()      # desktop nav hidden, drawer closed
     expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)
     page.get_by_label("Open menu").click()
     page.get_by_role("navigation", name="Mobile").get_by_role("link", name="Knowledge base").click()
@@ -68,13 +91,18 @@ def test_no_horizontal_overflow(page_factory, width):
 def test_dark_mode_toggle(page):
     page.goto("/")
     html = page.locator("html")
-    before = html.get_attribute("data-mantine-color-scheme")
-    page.get_by_label("Toggle colour scheme").click()
-    expect(html).not_to_have_attribute("data-mantine-color-scheme", before or "")
+    toggle = page.locator("footer").get_by_role("button", name=re.compile("Dark mode|Light mode"))
+    toggle.click()
+    first = html.get_attribute("data-mp-scheme")
+    assert first in ("light", "dark")
+    toggle.click()
+    expect(html).to_have_attribute("data-mp-scheme", "dark" if first == "light" else "light")
 
 
-def test_server_status_badge(page):
+def test_server_status_badge_is_for_staff(page):
     page.goto("/")
+    expect(page.get_by_text("Online", exact=True)).to_have_count(0)
+    login(page, "dr.grigoryan")
     expect(page.get_by_text("Online", exact=True)).to_be_visible()
 
 
@@ -100,6 +128,18 @@ def test_accessibility_wcag_aa(page_factory, server, scheme):
     page.get_by_role("button", name="Check urgency").click()
     expect(page.get_by_test_id("result")).to_be_visible()
     problems["/ (result)"] = _axe(page)
+    # The example is Russian, so the dialog answers in Russian.
+    page.get_by_role("dialog").get_by_role("button", name=re.compile("Request appointment|Записаться на приём")).click()
+    page.get_by_role("dialog").get_by_role("button", name=re.compile("Send request|Отправить заявку")).click()   # + errors
+    problems["/ (appointment details)"] = _axe(page)
+    page.locator("#contact-name").fill("A11y Test")
+    page.locator("#contact-phone").fill("+374 10 000000")
+    page.get_by_role("dialog").get_by_role("button", name=re.compile("Send request|Отправить заявку")).click()
+    expect(page.get_by_test_id("reference")).to_be_visible()
+    problems["/ (booked)"] = _axe(page)
+    page.get_by_test_id("reference").get_by_role("button", name=re.compile("Check status|Проверить статус")).click()
+    expect(page.get_by_test_id("track-result")).to_be_visible()
+    problems["/ (request status)"] = _axe(page)
     page.goto("/login")
     problems["/login"] = _axe(page)
     page.goto("/knowledge")

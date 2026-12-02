@@ -1,48 +1,58 @@
-import { Alert, Badge, Card, Grid, Group, SegmentedControl, SimpleGrid, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconBellRinging, IconInbox, IconUserOff } from "@tabler/icons-react";
+import { MPAlert, MPCard, MPEmpty, MPSegmentedButton, useMPSnackbar } from "material-plus-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Alert as AlertT } from "../api/types";
+import type { Alert as AlertT, AlertPriority } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { AlertCard } from "../components/AlertCard";
+import { AlertCard, isInProgress, TIMEOUT_S } from "../components/AlertCard";
 import { RosterPanel } from "../components/RosterPanel";
+import { PageHead } from "../components/ui";
 import { useLiveAlerts } from "../hooks/useLiveAlerts";
+import { PRIORITY_LEVEL } from "../theme/theme";
 
-type Filter = "open" | "mine" | "all";
+type Filter = "open" | "progress" | "mine" | "all";
 
 const CONNECTION = {
-  connecting: { label: "Connecting…", color: "gray" },
-  open: { label: "Live", color: "teal" },
-  reconnecting: { label: "Reconnecting…", color: "yellow" },
-  closed: { label: "Offline", color: "red" },
+  connecting: { label: "Connecting…", tone: "wait" },
+  open: { label: "Live", tone: "ok" },
+  reconnecting: { label: "Reconnecting…", tone: "wait" },
+  closed: { label: "Offline", tone: "down" },
 } as const;
 
-function Kpi({ value, label, color, icon: Icon }: { value: number; label: string; color: string; icon: typeof IconInbox }) {
-  return (
-    <Card padding="md" style={{ borderTop: `4px solid var(--mantine-color-${color}-6)` }}>
-      <Group justify="space-between" wrap="nowrap">
-        <div>
-          <Text fz={28} fw={800} lh={1}>{value}</Text>
-          <Text size="xs" c="dimmed" tt="uppercase" fw={700} mt={4}>{label}</Text>
-        </div>
-        <ThemeIcon size={40} radius="md" variant="light" color={color}><Icon size={22} /></ThemeIcon>
-      </Group>
-    </Card>
-  );
-}
+const mins = (s: number) => (s < 60 ? `${s} seconds` : s === 60 ? "1 minute" : `${Math.round(s / 60)} minutes`);
+
+/** The queue is worked top-down: every critical alert before any high one, oldest first within a lane. */
+const LANES: { priority: AlertPriority; title: string; todo: string; icon: typeof IconInbox }[] = [
+  { priority: "CRITICAL", title: "Critical", todo: "Act now. The booking was stopped and the patient told to call an ambulance.",
+    icon: IconAlertTriangle },
+  { priority: "HIGH", title: "High", todo: "Call the patient back. The booking is paused until someone does.", icon: IconBellRinging },
+  { priority: "NORMAL", title: "Normal", todo: "Review soon: same-day requests, and requests held for a nurse's review.", icon: IconInbox },
+];
+
+const VIEW_HINT: Record<Filter, string> = {
+  open: "Not yet acknowledged, most urgent first. Work from #1 down.",
+  progress: "Call-backs and reviews you acknowledged. Shtap does not record their outcome, so they stay here.",
+  mine: "Waiting alerts sent to you.",
+  all: "Everything, including handled alerts.",
+};
 
 export function StaffDashboardPage() {
   const { user } = useAuth();
+  const snackbar = useMPSnackbar();
   const { alerts, staff, roster, connection, error, fresh, upsertAlert, upsertStaff } = useLiveAlerts();
   const [filter, setFilter] = useState<Filter>("open");
   const announced = useRef<Set<string>>(new Set());
 
   const open = useMemo(() => alerts.filter((a) => a.status !== "ACKNOWLEDGED"), [alerts]);
   const mine = open.filter((a) => a.assigned_to && a.assigned_to === user?.staff_id);
-  const count = (p: string) => open.filter((a) => a.priority === p).length;
+  const count = (p: AlertPriority) => open.filter((a) => a.priority === p).length;
   const unassigned = open.filter((a) => a.status === "UNASSIGNED").length;
-  const shown = filter === "open" ? open : filter === "mine" ? mine : alerts;
+  // Acknowledged call-backs and reviews stay with the person who took them: Shtap does not record their outcome yet.
+  const inProgress = alerts.filter((a) => isInProgress(a) && a.acknowledged_by === user?.staff_id);
+  const shown = { open, progress: inProgress, mine, all: alerts }[filter];
+  const me = roster.find((m) => m.staff_id === user?.staff_id);
+  // Queue numbers follow the waiting queue's order (alerts arrive sorted: priority, then oldest first).
+  const position = useMemo(() => new Map(open.map((a, i) => [a.alert_id, i + 1])), [open]);
 
   useEffect(() => {
     const base = "Shtap";
@@ -55,74 +65,111 @@ export function StaffDashboardPage() {
       const a = alerts.find((x) => x.alert_id === id);
       if (!a || announced.current.has(id) || a.priority === "NORMAL") continue;
       announced.current.add(id);
-      notifications.show({ title: `${a.priority} alert`, message: a.title, color: a.priority === "CRITICAL" ? "red" : "orange",
-        icon: <IconBellRinging size={18} />, autoClose: 8000 });
+      snackbar.add({ message: <><b>{a.priority} alert</b> · {a.title}</>, color: a.priority === "CRITICAL" ? "error" : "tertiary",
+        icon: <IconBellRinging size={18} />, priority: "high", timeout: 8000 });
     }
-  }, [fresh, alerts]);
+  }, [fresh, alerts, snackbar]);
 
   const acknowledge = async (alert: AlertT, note: string) => {
     upsertAlert(await api.acknowledge(alert.alert_id, note.trim() || undefined));
   };
 
+  /** Summary tiles jump to their lane in the waiting queue. */
+  const jumpTo = (p: AlertPriority) => {
+    setFilter("open");
+    window.setTimeout(() => document.getElementById(`lane-${p}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
   if (!user) return null;
   const conn = CONNECTION[connection];
+  const card = (a: AlertT, queued: boolean) => (
+    <AlertCard key={a.alert_id} alert={a} staff={staff} canAcknowledge={Boolean(user.staff_id)} position={queued ? position.get(a.alert_id) : undefined}
+      isMine={a.assigned_to === user.staff_id} fresh={fresh.has(a.alert_id)} onAcknowledge={acknowledge} />
+  );
+  const laned = filter === "open" || filter === "mine";
+
   return (
-    <Grid gap="lg">
-      <Grid.Col span={{ base: 12, lg: 8 }}>
-        <Stack gap="md">
-          <Group justify="space-between" align="flex-end" wrap="wrap">
-            <div>
-              <Title order={2} fz={24}>Staff alerts</Title>
-              <Text size="sm" c="dimmed">Urgent appointment requests are intercepted and routed here. Unacknowledged alerts escalate up the on-call chain.</Text>
-            </div>
-            <Badge variant="dot" color={conn.color} size="lg" role="status" aria-live="polite"
-              className={connection === "open" ? undefined : "pulse"}>{conn.label}</Badge>
-          </Group>
+    <div className="grid-dash">
+      <div className="stack" style={{ ["--gap" as string]: "16px" }}>
+        <PageHead title="Alert queue"
+          subtitle="Patients whose booking Shtap stopped or paused because their symptoms look urgent. The most urgent are at the top."
+          action={<span className={`status-pill${connection === "open" ? "" : " pulse"}`} data-tone={conn.tone} role="status" aria-live="polite">
+            <span className="dot" aria-hidden />{conn.label}</span>} />
 
-          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" aria-label="Open alerts by priority">
-            <Kpi value={count("CRITICAL")} label="Critical" color="red" icon={IconAlertTriangle} />
-            <Kpi value={count("HIGH")} label="High" color="orange" icon={IconBellRinging} />
-            <Kpi value={count("NORMAL")} label="Normal" color="yellow" icon={IconInbox} />
-            <Kpi value={unassigned} label="Unassigned" color={unassigned ? "red" : "gray"} icon={IconUserOff} />
-          </SimpleGrid>
-
-          <SegmentedControl value={filter} onChange={(v) => setFilter(v as Filter)} aria-label="Filter alerts" w="fit-content"
-            data={[{ value: "open", label: `Waiting (${open.length})` }, { value: "mine", label: `Mine (${mine.length})` },
-              { value: "all", label: `All (${alerts.length})` }]} />
-
-          {error && <Alert color="red" role="alert">{error}</Alert>}
-          {unassigned > 0 && (
-            <Alert color="red" variant="light" role="alert" icon={<IconUserOff size={20} />} data-testid="duty-banner"
-              title={roster.some((s) => s.on_duty) ? "No eligible clinician is on duty" : "No clinician is on duty"}>
-              {unassigned === 1 ? "1 alert is" : `${unassigned} alerts are`} waiting and will be delivered as soon as someone
-              starts a shift in the roster.
-            </Alert>
-          )}
-          {!user.staff_id && <Alert color="blue" variant="light">Signed in as administrator: only rostered clinicians can acknowledge alerts.</Alert>}
-
-          {shown.length === 0 ? (
-            <Card padding="xl">
-              <Stack align="center" gap="xs" py="lg">
-                <ThemeIcon size={56} radius="xl" variant="light" color="teal"><IconInbox size={30} /></ThemeIcon>
-                <Text fw={600}>{alerts.length === 0 ? "No alerts yet" : "Nothing waiting here"}</Text>
-                <Text size="sm" c="dimmed" ta="center" maw={420}>
-                  {alerts.length === 0
-                    ? "Open the Symptom checker in another tab and click Request appointment with an urgent example such as “Possible stroke”. The alert appears here instantly."
-                    : "All alerts in this view have been handled."}
-                </Text>
-              </Stack>
-            </Card>
-          ) : shown.map((a) => (
-            <AlertCard key={a.alert_id} alert={a} staff={staff} canAcknowledge={Boolean(user.staff_id)}
-              isMine={a.assigned_to === user.staff_id} fresh={fresh.has(a.alert_id)} onAcknowledge={acknowledge} />
+        <section className="q-summary" aria-label="Open alerts by priority">
+          {LANES.map((l) => (
+            <button key={l.priority} type="button" className="q-sum" data-level={PRIORITY_LEVEL[l.priority]} data-empty={count(l.priority) === 0}
+              onClick={() => jumpTo(l.priority)} aria-label={`${count(l.priority)} ${l.title.toLowerCase()} waiting: show`}>
+              <span className="q-sum-icon"><l.icon size={18} aria-hidden /></span>
+              <span className="q-sum-count">{count(l.priority)}</span>
+              <span className="q-sum-label">{l.title}</span>
+            </button>
           ))}
-        </Stack>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, lg: 4 }}>
-        <div style={{ position: "sticky", top: 80 }}>
-          <RosterPanel roster={roster} user={user} onChange={upsertStaff} />
+          <div className="q-sum" data-tone={unassigned ? "bad" : undefined} data-empty={unassigned === 0}>
+            <span className="q-sum-icon"><IconUserOff size={18} aria-hidden /></span>
+            <span className="q-sum-count">{unassigned}</span>
+            <span className="q-sum-label">Unassigned</span>
+          </div>
+        </section>
+
+        {error && <MPAlert color="error" variant="tonal" role="alert">{error}</MPAlert>}
+        {unassigned > 0 && (
+          <MPAlert color="error" variant="tonal" role="alert" icon={<IconUserOff size={20} />} data-testid="duty-banner"
+            title={roster.some((s) => s.on_duty) ? "No eligible clinician is on duty" : "No clinician is on duty"}>
+            {unassigned === 1 ? "1 alert is" : `${unassigned} alerts are`} waiting and will be delivered as soon as someone
+            starts a shift in “Who gets alerts”.
+          </MPAlert>
+        )}
+        {!user.staff_id && <MPAlert variant="outlined">Signed in as administrator: only rostered clinicians can acknowledge alerts.</MPAlert>}
+        {me && !me.on_duty && (
+          <MPAlert variant="outlined" icon={<IconUserOff size={20} />} data-testid="off-shift">
+            You are off shift, so no alerts are sent to you. Start your shift in “Who gets alerts”.
+          </MPAlert>
+        )}
+
+        <div className="stack" style={{ ["--gap" as string]: "6px" }}>
+          <MPSegmentedButton aria-label="Filter alerts" className="filter-tabs" value={[filter]} onValueChange={(v) => v[0] && setFilter(v[0] as Filter)}
+            items={[{ value: "open", label: `Waiting (${open.length})` }, { value: "progress", label: `In progress (${inProgress.length})` },
+              { value: "mine", label: `Mine (${mine.length})` }, { value: "all", label: `All (${alerts.length})` }]} />
+          <p className="xs muted">{VIEW_HINT[filter]}</p>
         </div>
-      </Grid.Col>
-    </Grid>
+
+        {alerts.length === 0 || (shown.length === 0 && !laned) ? (
+          <MPCard>
+            <MPEmpty icon={<IconInbox size={30} aria-hidden />} title={alerts.length === 0 ? "No alerts yet" : "Nothing in progress"}>
+              <p className="small muted center" style={{ maxWidth: 420, margin: "0 auto" }}>
+                {alerts.length === 0
+                  ? "Open the Symptom checker in another tab and click Request appointment with an urgent example such as “Possible stroke”. The alert appears here instantly."
+                  : "Call-backs and nurse reviews you acknowledge stay here, because Shtap does not yet record their outcome."}
+              </p>
+            </MPEmpty>
+          </MPCard>
+        ) : laned ? (
+          LANES.map((l) => {
+            const items = shown.filter((a) => a.priority === l.priority);
+            return (
+              <section key={l.priority} id={`lane-${l.priority}`} className="lane" data-level={PRIORITY_LEVEL[l.priority]}
+                data-empty={items.length === 0} aria-labelledby={`lane-${l.priority}-title`}>
+                <header className="lane-head">
+                  <span className="lane-icon"><l.icon size={18} aria-hidden /></span>
+                  <div style={{ minWidth: 0 }}>
+                    <h2 id={`lane-${l.priority}-title`} className="lane-title">
+                      {l.title} <span className="lane-count">{items.length}</span>
+                    </h2>
+                    <p className="xs">{l.todo} Acknowledge within {mins(TIMEOUT_S[l.priority])}.</p>
+                  </div>
+                </header>
+                {items.length === 0
+                  ? <p className="lane-empty xs muted">Nothing waiting.</p>
+                  : <div className="stack" style={{ ["--gap" as string]: "12px" }}>{items.map((a) => card(a, true))}</div>}
+              </section>
+            );
+          })
+        ) : shown.map((a) => card(a, false))}
+      </div>
+      <div className="s-sticky">
+        <RosterPanel roster={roster} user={user} onChange={upsertStaff} />
+      </div>
+    </div>
   );
 }

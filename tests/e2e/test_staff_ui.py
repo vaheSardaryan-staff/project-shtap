@@ -51,10 +51,11 @@ def test_demo_account_shortcut_fills_form(page):
 def test_session_survives_reload_and_logout_works(page):
     login(page, "dr.grigoryan")
     page.reload()
-    expect(page.get_by_role("heading", name="Staff alerts")).to_be_visible()
+    expect(page.get_by_role("heading", name="Alert queue")).to_be_visible()
     page.get_by_role("button", name="Account menu").click()
     page.get_by_role("menuitem", name="Sign out").click()
-    expect(page.get_by_role("link", name="Staff sign in")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/$"))  # the public page, not /login
+    expect(page.get_by_role("banner").get_by_role("link", name="Staff sign in")).to_be_visible()
     page.goto("/staff")
     expect(page).to_have_url(re.compile(r".*/login$"))
 
@@ -98,11 +99,27 @@ def test_admin_sees_audit_but_cannot_acknowledge(page, server):
 
 def test_roster_switches_only_for_self(page):
     login(page, "dr.grigoryan")
-    expect(page.get_by_label("End shift for Dr. S. Grigoryan (ED physician)")).to_be_enabled()
-    expect(page.get_by_label("End shift for Triage Nurse A. Hakobyan")).to_be_disabled()
+    expect(page.get_by_role("switch", name="End shift for Dr. S. Grigoryan (ED physician)")).to_be_enabled()
+    # Other people's shifts are shown as a label, not as a switch that looks broken.
+    expect(page.get_by_role("switch", name="End shift for Triage Nurse A. Hakobyan")).to_have_count(0)
+    roster = page.get_by_role("region", name="Who gets alerts")
+    expect(roster.locator("li.person").filter(has_text="A. Hakobyan").get_by_text("On shift")).to_be_visible()
+    expect(roster.get_by_role("heading", name=re.compile(r"^Step 1: Triage nurses"))).to_be_visible()
 
 
 # --------------------------------------------------------------------------- live alerts
+def test_romanized_alert_shows_how_the_text_was_read(page, server):
+    """Armenian typed in Latin letters: staff see the language and the transliteration the triage was based on."""
+    login(page, "dr.grigoryan")
+    expect(page.get_by_text("Live", exact=True)).to_be_visible()
+    text, marker = unique("tatiks ynkav u chi shnchum")
+    book(server, text)
+    card = card_for(page, marker)
+    expect(card).to_be_visible(timeout=5_000)
+    expect(card.get_by_text("HY (Latin letters)", exact=False)).to_be_visible()
+    expect(card.get_by_text("Read as:", exact=False)).to_contain_text("տատիկս ընկավ")
+
+
 def test_live_alert_toast_and_acknowledge(page, server):
     login(page, "dr.grigoryan")
     expect(page.get_by_text("Live", exact=True)).to_be_visible()
@@ -117,9 +134,13 @@ def test_live_alert_toast_and_acknowledge(page, server):
     expect(card.get_by_text(text)).to_be_visible()                             # patient's own words
     expect(page).to_have_title(re.compile(r"^\(\d+\) Shtap$"))                 # waiting count in the tab title
 
-    card.get_by_role("button", name=re.compile("History")).click()
+    expect(card.get_by_text("SNOMED CT", exact=True)).to_be_hidden()           # codes and history wait under "Details"
+    card.get_by_role("button", name=re.compile("^Details")).click()
+    expect(card.get_by_text("SNOMED CT", exact=True)).to_be_visible()
     expect(card.get_by_text("dispatched", exact=True)).to_be_visible()
 
+    expect(card.get_by_label("Note")).to_have_count(0)                         # the note field opens on demand
+    card.get_by_role("button", name="Add note").click()
     card.get_by_label("Note").fill("e2e note")
     card.get_by_role("button", name="I’m handling this").click()
     expect(card).to_have_count(0)                                              # left "Waiting"
@@ -147,8 +168,33 @@ def test_escalation_happens_live(page, server):
     login(page, "dr.sargsyan")
     card = card_for(page, marker)
     expect(card.get_by_text("Sent to Triage Nurse", exact=False)).to_be_visible()
-    expect(card.get_by_text(re.compile(r"Escalated \(step 1\)"))).to_be_visible(timeout=15_000)
-    expect(card.get_by_text(re.compile(r"Escalated \(step 2\) to Dr\. L\. Sargsyan"))).to_be_visible(timeout=15_000)
+    expect(card.get_by_text(re.compile(r"Moved up to Dr\. S\. Grigoryan"))).to_be_visible(timeout=15_000)
+    expect(card.get_by_text(re.compile(r"Moved up to Dr\. L\. Sargsyan"))).to_be_visible(timeout=15_000)
+    # Top of the chain: a few reminders, then it stays overdue (it used to "escalate" to the same person forever).
+    expect(card.get_by_text(re.compile(r"reminded 3×"))).to_be_visible(timeout=30_000)
+    expect(card.get_by_text(re.compile("overdue: nobody has acknowledged"))).to_be_visible(timeout=15_000)
+    card.get_by_role("button", name="I’m handling this").click()
+
+
+def test_waiting_queue_is_in_priority_lanes_and_numbered(page, server):
+    normal, normal_marker = unique("Temperature 39.8, chills and body aches")
+    critical, critical_marker = unique("Бабушка упала и не дышит")
+    book(server, normal)                               # arrives first …
+    book(server, critical)                             # … but the critical one is handled first
+    login(page, "dr.grigoryan")
+    lanes = page.locator("section.lane h2")
+    expect(lanes).to_have_count(3)
+    assert [t.split()[0] for t in lanes.all_inner_texts()] == ["Critical", "High", "Normal"]
+
+    def position(marker: str) -> int:
+        label = card_for(page, marker).get_attribute("aria-label") or ""
+        return int(re.match(r"#(\d+) ", label).group(1))
+
+    assert position(critical_marker) < position(normal_marker)
+    expect(page.locator("#lane-CRITICAL").locator("article").filter(has_text=critical_marker)).to_have_count(1)
+    expect(page.locator("#lane-NORMAL").locator("article").filter(has_text=normal_marker)).to_have_count(1)
+    for marker in (critical_marker, normal_marker):
+        card_for(page, marker).get_by_role("button", name="I’m handling this").click()
 
 
 def test_nobody_on_duty_then_shift_starts(page, server):
@@ -163,7 +209,7 @@ def test_nobody_on_duty_then_shift_starts(page, server):
         expect(page.get_by_test_id("duty-banner")).to_contain_text("No clinician is on duty")
         kpi = page.get_by_label("Open alerts by priority")
         expect(kpi.get_by_text("Unassigned", exact=True)).to_be_visible()
-        page.get_by_label("Start shift for Dr. L. Sargsyan (Senior on-call)").click(force=True)   # Mantine hides the native input; state flips after the API call
+        page.get_by_role("switch", name="Start shift for Dr. L. Sargsyan (Senior on-call)").click()   # state flips after the API call
         expect(card.get_by_text("Sent to Dr. L. Sargsyan", exact=False)).to_be_visible(timeout=5_000)
     finally:
         for sid in ("N-01", "N-02", "D-01", "D-99"):
@@ -200,6 +246,10 @@ def test_two_doctors_see_the_same_acknowledgement(page_factory, server):
 def test_audit_log_records_and_filters(page, server):
     t = token(server, "dr.grigoryan")
     alert_id = book(server, "Бабушка упала и не дышит")["alert_id"]
+    for _ in range(100):                     # acknowledge only after dispatch, or the trail has no "dispatched" entry
+        if api(server, f"/api/v1/alerts/{alert_id}", token=t)["status"] != "QUEUED":
+            break
+        time.sleep(0.05)
     api(server, f"/api/v1/alerts/{alert_id}/acknowledge", {"note": "audit-e2e-note"}, t)
     login(page, "admin")
     page.goto("/audit")
@@ -219,7 +269,8 @@ def test_callback_card_states_the_action_and_stays_open_after_ack(page, server):
                                      "contact_phone": "+374 10 000000"})
     login(page, "dr.grigoryan")
     card = card_for(page, marker)
-    expect(card.get_by_test_id("alert-action")).to_have_text("Booking paused. Contact the patient: +374 10 000000")
+    expect(card.get_by_test_id("alert-action")).to_have_text("Call the patient back")
+    expect(card.get_by_role("link", name="+374 10 000000")).to_have_attribute("href", "tel:+37410000000")
     card.get_by_role("button", name="I’m handling this").click()
     page.get_by_text(re.compile(r"^All \(")).click()
     expect(card.get_by_text("Acknowledged by Dr. S. Grigoryan", exact=False)).to_be_visible()
@@ -231,7 +282,27 @@ def test_nurse_review_card_stays_open_after_ack(page, server):
     book(server, text)
     login(page, "nurse.hakobyan")
     card = card_for(page, marker)
-    expect(card.get_by_test_id("alert-action")).to_contain_text("Booking on hold until reviewed")
+    expect(card.get_by_test_id("alert-action")).to_have_text("Review the request")
     card.get_by_role("button", name="I’m handling this").click()
     page.get_by_text(re.compile(r"^All \(")).click()
     expect(card.get_by_test_id("still-open")).to_contain_text("booking stays on hold")
+
+
+def test_in_progress_view_keeps_acknowledged_open_requests_with_their_owner(page, server):
+    text, marker = unique("My son had a seizure")
+    book(server, text)
+    login(page, "dr.grigoryan")
+    card = card_for(page, marker)
+    card.get_by_role("button", name="I’m handling this").click()
+    expect(card).to_have_count(0)                                  # left "Waiting"
+    page.get_by_text(re.compile(r"^In progress \(")).click()
+    expect(card.get_by_test_id("still-open")).to_be_visible()
+
+
+def test_in_progress_is_per_owner(page, server):
+    text, marker = unique("Hello, I need an appointment")
+    alert_id = book(server, text)["alert_id"]
+    api(server, f"/api/v1/alerts/{alert_id}/acknowledge", {}, token(server, "nurse.ivanova"))
+    login(page, "dr.grigoryan")
+    page.get_by_text(re.compile(r"^In progress \(")).click()
+    expect(card_for(page, marker)).to_have_count(0)

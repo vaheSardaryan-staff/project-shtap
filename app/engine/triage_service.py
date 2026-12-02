@@ -19,14 +19,16 @@ from app.domain.triage import (
     Priority,
     RuleTrace,
     ScoreLine,
+    TextHighlight,
     TriageInput,
 )
 from app.engine.inference import InferenceEngine, InferenceResult, PatientContext
-from app.engine.messages import DISCLAIMER, HUMAN_REVIEW, LEVEL_LABELS, RECOMMENDATIONS, localized
+from app.engine.messages import DISCLAIMER, LEVEL_LABELS, NOT_UNDERSTOOD, RECOMMENDATIONS, REVIEW_NOTE, localized
 from app.knowledge import KnowledgeBase
 from app.nlp.extractor import ExtractionResult, Finding, SymptomExtractor
-from app.nlp.language import detect_language
-from app.nlp.normalizer import normalize
+from app.nlp.language import LanguageResult, detect_language
+from app.nlp.normalizer import Offsets, normalize_with_offsets
+from app.nlp.romanized import LatinReader
 from app.nlp.semantic import SemanticMatcher
 
 log = logging.getLogger("triage")
@@ -45,6 +47,8 @@ class TriageService:
                                        negation_cues=negation_cues)
         self.semantic_backend = semantic.backend_name if semantic else "none"
         self.extractor = SymptomExtractor(kb, semantic)
+        # Latin-script text may be English or Armenian / Russian typed in Latin letters (see app.nlp.romanized).
+        self.latin = LatinReader(kb, semantic)
         self.engine = InferenceEngine(kb.rules)
         self._stats: Counter = Counter()
         self._stats_lock = threading.Lock()
@@ -55,20 +59,32 @@ class TriageService:
             return dict(self._stats)
     def assess(self, request: TriageInput) -> Assessment:
         t0 = time.perf_counter()
-        text = normalize(request.text)
+        source, text, offsets = normalize_with_offsets(request.text)
         lang = detect_language(text, request.language)
+        extractor, romanized = self.extractor, False
+        if lang.primary == "en" and not lang.is_mixed:
+            reading = self.latin.read(text)
+            if reading.romanized:
+                text, romanized = reading.text, True
+                # native character → Latin word in the normalised text → characters of the source text
+                offsets = [(offsets[a][0], offsets[b - 1][1]) for a, b in reading.offsets]
+                lang = LanguageResult(reading.lang, reading.confidence, False, dict(lang.distribution))
+                extractor = self.latin.extractors[reading.lang]
         response_lang = request.language or (lang.primary if lang.primary in ("hy", "ru", "en") else "en")
 
-        extraction = self.extractor.extract(text)
+        extraction = extractor.extract(text)
         ctx, demographics = self._patient_context(request.patient, extraction)
         result = self.engine.evaluate(extraction.findings, ctx)
         confidence = self._confidence(extraction, result)
         review, reasons = self._review_policy(extraction, result, confidence, lang.primary)
 
-        recommendation = localized(RECOMMENDATIONS[result.level.level], response_lang).format(
-            num=self.settings.emergency_number)
-        if review:
-            recommendation += " " + localized(HUMAN_REVIEW, response_lang)
+        num = self.settings.emergency_number
+        if "no_recognised_symptoms" in reasons:
+            recommendation = localized(NOT_UNDERSTOOD, response_lang).format(num=num)
+        else:
+            recommendation = localized(RECOMMENDATIONS[result.level.level], response_lang).format(num=num)
+            if review:
+                recommendation += " " + localized(REVIEW_NOTE, response_lang)
 
         assessment_id = str(uuid.uuid4())
         with self._stats_lock:
@@ -86,7 +102,7 @@ class TriageService:
             created_at=datetime.now(timezone.utc),
             language=LanguageAssessment(
                 detected=lang.primary, confidence=lang.confidence, mixed=lang.is_mixed,
-                distribution=dict(lang.distribution), response_language=response_lang),
+                distribution=dict(lang.distribution), response_language=response_lang, romanized=romanized),
             normalized_text=text,
             priority=Priority(
                 level=result.level.level, code=result.level.code, color=result.level.color,
@@ -112,6 +128,8 @@ class TriageService:
             processing_ms=round((time.perf_counter() - t0) * 1000, 2),
             versions={**self.kb.versions, "semantic_backend": self.semantic_backend},
             disclaimer=DISCLAIMER,
+            source_text=source,
+            highlights=self._highlights(extraction, offsets, response_lang),
         )
     @staticmethod
     def _patient_context(patient: PatientInfo,
@@ -155,6 +173,27 @@ class TriageService:
             negation_cue=m.negation.cue if f.negated else None,
             temporal_cue=f.historical_cue if f.historical else None,
         )
+
+    @staticmethod
+    def _highlights(extraction: ExtractionResult, offsets: Offsets, lang: str) -> List[TextHighlight]:
+        """Map every mention back to the patient's own words. Overlaps go to present, then negated, then past."""
+        candidates: List[TextHighlight] = []
+        for status, group in (("present", extraction.findings), ("negated", extraction.negated),
+                              ("historical", extraction.historical)):
+            for f in group:
+                mentions = [m for m in f.mentions if m.negation.negated == f.negated] or f.mentions
+                for m in mentions:
+                    if not 0 <= m.start < m.end <= len(offsets):
+                        continue
+                    candidates.append(TextHighlight(
+                        start=offsets[m.start][0], end=offsets[m.end - 1][1], status=status, key=f.key,
+                        term=f.concept.term(lang), approximate=m.kind == "semantic"))
+        rank = {"present": 0, "negated": 1, "historical": 2}
+        chosen: List[TextHighlight] = []
+        for h in sorted(candidates, key=lambda h: (rank[h.status], h.start - h.end, h.start)):
+            if all(h.end <= c.start or h.start >= c.end for c in chosen):
+                chosen.append(h)
+        return sorted(chosen, key=lambda h: h.start)
 
     @staticmethod
     def _confidence(extraction: ExtractionResult, result: InferenceResult) -> float:

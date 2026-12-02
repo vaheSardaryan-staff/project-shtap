@@ -1,4 +1,4 @@
-import { Anchor, Card, Text, Title } from "@mantine/core";
+import { MPCard } from "material-plus-ui";
 import { Link, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
@@ -10,11 +10,11 @@ import { SymptomCheckerPage } from "./pages/SymptomCheckerPage";
 
 function NotFound() {
   return (
-    <Card maw={480} mx="auto" mt="xl" ta="center">
-      <Title order={2}>Page not found</Title>
-      <Text c="dimmed" mb="sm">This address does not exist.</Text>
-      <Anchor component={Link} to="/">Back to the symptom checker</Anchor>
-    </Card>
+    <MPCard style={{ maxWidth: 480, margin: "32px auto 0", textAlign: "center" }}>
+      <h1>Page not found</h1>
+      <p className="muted" style={{ margin: "8px 0 12px" }}>This address does not exist.</p>
+      <Link to="/">Back to the symptom checker</Link>
+    </MPCard>
   );
 }
 

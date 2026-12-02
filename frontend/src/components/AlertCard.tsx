@@ -1,10 +1,10 @@
-import { Badge, Blockquote, Button, Card, Collapse, Group, RingProgress, Stack, Text, TextInput, Timeline, Tooltip } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
-import { IconCheck, IconChevronDown, IconHistory, IconUserCheck } from "@tabler/icons-react";
+import { IconArrowUp, IconCheck, IconClock, IconNote, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
+import { MPButton, MPCard, MPCollapsible, MPTextField, MPTimeline, MPTimelineItem, MPTooltip } from "material-plus-ui";
 import { useEffect, useState } from "react";
 import type { Alert, BookingStatus, StaffMember } from "../api/types";
-import { humanize, PRIORITY_COLOR } from "../theme/theme";
+import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 import { PriorityBadge } from "./Priority";
+import { Tag } from "./ui";
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -28,7 +28,18 @@ export function deadlineText(iso: string, now: number): { text: string; overdue:
   return { text: s < 120 ? `${s}s to acknowledge` : `${Math.ceil(s / 60)} min to acknowledge`, overdue: false };
 }
 
-const TIMEOUT_S = { CRITICAL: 60, HIGH: 300, NORMAL: 1800 } as const;
+/** Seconds to acknowledge before an alert moves up the chain (the server's default ack timeouts). */
+export const TIMEOUT_S = { CRITICAL: 60, HIGH: 300, NORMAL: 1800 } as const;
+/** At the top of the chain the last responder is re-paged this often, then the alert just stays overdue. */
+export const MAX_REMINDERS = 3;
+
+/** "4 min", "1 h 12 min": how long the patient has been waiting. */
+export function waitedFor(iso: string, now: number): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
 
 /** What happened to the patient's booking. Older alerts lack `booking_status`, so infer it from the alert. */
 export function bookingStatusOf(alert: Alert): BookingStatus {
@@ -37,12 +48,51 @@ export function bookingStatusOf(alert: Alert): BookingStatus {
   return alert.priority === "CRITICAL" ? "INTERCEPTED_EMERGENCY" : alert.priority === "HIGH" ? "INTERCEPTED_CALLBACK" : "FAST_TRACKED";
 }
 
+/** Acknowledged, but the patient's request is still unresolved (a call-back or a review). */
+export function isInProgress(alert: Alert): boolean {
+  return alert.status === "ACKNOWLEDGED" && bookingStatusOf(alert) in STILL_OPEN;
+}
+
 /** Requests that stay open after acknowledgement: Shtap does not record the call-back or the review outcome. */
 const STILL_OPEN: Partial<Record<BookingStatus, string>> = {
-  INTERCEPTED_CALLBACK: "Patient request still open: Shtap does not record whether the patient was contacted.",
-  PENDING_NURSE_REVIEW: "Patient request still open: the booking stays on hold; Shtap does not record the review outcome.",
+  INTERCEPTED_CALLBACK: "Patient request still open: Shtap does not record whether the patient was reached.",
+  PENDING_NURSE_REVIEW: "Patient request still open: the booking stays on hold until the review is done.",
 };
 
+/** What the clinician has to do, in a few words. The full sentence is under "Details". */
+const TODO: Record<BookingStatus, string> = {
+  INTERCEPTED_EMERGENCY: "Emergency · told to call an ambulance",
+  INTERCEPTED_CALLBACK: "Call the patient back",
+  PENDING_NURSE_REVIEW: "Review the request",
+  FAST_TRACKED: "Same-day appointment requested",
+  CONFIRMED: "Appointment requested",
+};
+
+const BOOKING: Record<BookingStatus, string> = {
+  INTERCEPTED_EMERGENCY: "Booking stopped. The patient was told to call an ambulance.",
+  INTERCEPTED_CALLBACK: "Booking paused until someone contacts the patient.",
+  PENDING_NURSE_REVIEW: "Booking on hold until reviewed. No appointment was scheduled.",
+  FAST_TRACKED: "Same-day appointment request recorded (a suggested time, not a calendar booking).",
+  CONFIRMED: "Appointment request recorded.",
+};
+
+/** Time left to acknowledge as a ring, with the label centred in it (drawn here so the centring is exact). */
+function DeadlineRing({ fraction, label, overdue, tip }: { fraction: number; label: string; overdue: boolean; tip: string }) {
+  const r = 19;
+  const c = 2 * Math.PI * r;
+  return (
+    <MPTooltip content={tip}>
+      <span className="dl-ring" data-overdue={overdue} tabIndex={0} role="img" aria-label={`Time left to acknowledge: ${tip}`}>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden>
+          <circle className="dl-ring-track" cx="24" cy="24" r={r} />
+          <circle className="dl-ring-bar" cx="24" cy="24" r={r} strokeDasharray={c}
+            strokeDashoffset={c * (1 - Math.min(1, Math.max(0, fraction)))} transform="rotate(-90 24 24)" />
+        </svg>
+        <span className="dl-ring-text" aria-hidden>{label}</span>
+      </span>
+    </MPTooltip>
+  );
+}
 
 interface Props {
   alert: Alert;
@@ -50,41 +100,46 @@ interface Props {
   canAcknowledge: boolean;
   isMine: boolean;
   fresh: boolean;
+  /** Place in the queue (1 = handle first); absent outside the waiting queue. */
+  position?: number;
   onAcknowledge: (alert: Alert, note: string) => Promise<void>;
 }
 
-export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, onAcknowledge }: Props) {
+/** "Dr. L. Sargsyan (Senior on-call)" → "Dr. L. Sargsyan": the role is on the roster already. */
+const short = (name: string) => name.replace(/ \(.*\)/, "");
+
+export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, position, onAcknowledge }: Props) {
   const now = useNow(1000);
   const [note, setNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [historyOpen, { toggle }] = useDisclosure(false);
-  const name = (id: string | null) => (id ? staff.get(id)?.name ?? id : "—");
+  const name = (id: string | null) => (id ? short(staff.get(id)?.name ?? id) : "—");
   const done = alert.status === "ACKNOWLEDGED";
-  const deadline = alert.ack_deadline && !done ? deadlineText(alert.ack_deadline, now) : null;
+  const reminders = alert.history.filter((e) => e.event === "reminded").length;
   const remaining = alert.ack_deadline ? Math.max(0, (new Date(alert.ack_deadline).getTime() - now) / 1000) : 0;
+  const overdue = !done && alert.ack_deadline !== null && remaining <= 0;
+  // Past the last reminder nothing more happens automatically: say so instead of "moving up now".
+  const stuck = overdue && reminders >= MAX_REMINDERS;
   const d = alert.details;
-  const patientBits = [alert.patient_id, d.age_years != null && `${d.age_years} y`, d.pregnant && "pregnant",
-    d.postpartum && "postpartum", d.language?.toUpperCase(), d.contact_phone].filter(Boolean);
-  const [heading, ...flags] = alert.title.split(" · ");
+  const [, ...flags] = alert.title.split(" · ");
   const bookingStatus = bookingStatusOf(alert);
-  const actionLine: Record<BookingStatus, string> = {
-    INTERCEPTED_EMERGENCY: "Booking stopped. The patient was told to call an ambulance.",
-    INTERCEPTED_CALLBACK: d.contact_phone
-      ? `Booking paused. Contact the patient: ${d.contact_phone}`
-      : "Booking paused. Contact the patient: no phone number was given.",
-    PENDING_NURSE_REVIEW: "Booking on hold until reviewed. No appointment was scheduled.",
-    FAST_TRACKED: "Same-day appointment request recorded (suggested time, not a calendar booking).",
-    CONFIRMED: "Appointment request recorded.",
-  };
+  const todo = bookingStatus === "INTERCEPTED_CALLBACK" && !d.contact_phone ? `${TODO[bookingStatus]} · no phone given` : TODO[bookingStatus];
+  const language = d.language ? `${d.language.toUpperCase()}${d.romanized ? " (Latin letters)" : ""}` : null;
 
-  const statusLine = {
-    QUEUED: "Queued for dispatch…",
+  const status = {
+    QUEUED: "Sending…",
     DISPATCHED: `Sent to ${name(alert.assigned_to)}`,
-    ESCALATED: `Escalated (step ${alert.escalation_step}) to ${name(alert.assigned_to)}`,
+    ESCALATED: `Moved up to ${name(alert.assigned_to)}`,
     UNASSIGNED: "Nobody on duty: not delivered yet",
     ACKNOWLEDGED: `Acknowledged by ${name(alert.acknowledged_by)}`,
   }[alert.status];
+  const StatusIcon = { QUEUED: IconClock, DISPATCHED: IconUserCheck, ESCALATED: IconArrowUp, UNASSIGNED: IconUserOff, ACKNOWLEDGED: IconCheck }[alert.status];
+  const ackNote = done ? [...alert.history].reverse().find((e) => e.event === "acknowledged")?.detail.split(": ").slice(1).join(": ") : "";
+  const ring = alert.ack_deadline && !done ? {
+    label: overdue ? "late" : remaining < 120 ? `${Math.round(remaining)}s` : `${Math.ceil(remaining / 60)}m`,
+    tip: overdue ? (stuck ? "overdue: nobody has acknowledged" : "moving up now") : deadlineText(alert.ack_deadline, now).text,
+  } : null;
 
   const acknowledge = async () => {
     setBusy(true);
@@ -99,79 +154,84 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, onAckno
   };
 
   return (
-    <Card className="alert-card" padding="sm" data-mine={isMine && !done} data-done={done} data-fresh={fresh}
-      style={{ ["--alert-color" as string]: `var(--mantine-color-${PRIORITY_COLOR[alert.priority]}-6)` }}
-      aria-label={`${alert.priority} alert ${alert.title}`} component="article">
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Stack gap={6} style={{ minWidth: 0 }}>
-          <Group gap={6}>
-            <PriorityBadge priority={alert.priority} />
-            {isMine && !done && <Badge variant="light" color="brand" size="sm">assigned to you</Badge>}
-            <Text size="xs" c="dimmed">{relativeTime(alert.created_at, now)}</Text>
-          </Group>
-          <Text fw={700} size="md">{heading}</Text>
-          {flags.length > 0 && (
-            <Group gap={4}>{flags.join(", ").split(", ").map((f) => <Badge key={f} variant="outline" color="gray" size="sm" tt="none">{humanize(f)}</Badge>)}</Group>
-          )}
-        </Stack>
-        {deadline && (
-          <Tooltip label={deadline.text}>
-            <RingProgress size={58} thickness={5} roundCaps
-              sections={[{ value: (remaining / TIMEOUT_S[alert.priority]) * 100, color: deadline.overdue ? "red" : PRIORITY_COLOR[alert.priority] }]}
-              label={<Text ta="center" size="10px" fw={700}>{deadline.overdue ? "now" : remaining < 120 ? `${Math.round(remaining)}s` : `${Math.ceil(remaining / 60)}m`}</Text>} />
-          </Tooltip>
-        )}
-      </Group>
+    <MPCard className="alert-card" data-level={PRIORITY_LEVEL[alert.priority]} data-mine={isMine && !done} data-done={done} data-fresh={fresh}
+      data-overdue={overdue} render={<article aria-label={`${position ? `#${position} ` : ""}${alert.priority} alert ${alert.title}`} />}>
+      <div className="ac-top">
+        {position !== undefined && <span className="q-pos" aria-hidden>{position}</span>}
+        <div className="ac-main">
+          <div className="ac-name-row">
+            <h3 className="ac-name">{d.contact_name ?? "Unnamed patient"}</h3>
+            {d.age_years != null && <span className="ac-age">{d.age_years} y</span>}
+            {d.pregnant && <Tag small>pregnant</Tag>}
+            {d.postpartum && <Tag small>postpartum</Tag>}
+            {isMine && !done && <Tag tone="brand" small>assigned to you</Tag>}
+          </div>
+          <p className="ac-meta">
+            {position === undefined && <><PriorityBadge priority={alert.priority} />{" "}</>}
+            <span className="ac-todo" data-testid="alert-action">{todo}</span>
+            <span className="muted"> · {done ? relativeTime(alert.created_at, now) : `waiting ${waitedFor(alert.created_at, now)}`}</span>
+            {language && <span className="muted"> · {language}</span>}
+          </p>
+        </div>
+        {ring && <DeadlineRing fraction={remaining / TIMEOUT_S[alert.priority]} label={ring.label} overdue={overdue} tip={ring.tip} />}
+      </div>
 
-      <Text size="sm" fw={600} mt={6} data-testid="alert-action">{actionLine[bookingStatus]}</Text>
-      {patientBits.length > 0 && <Text size="sm" mt={6}><Text span c="dimmed">Patient </Text>{patientBits.join(" · ")}</Text>}
-      {d.patient_text && (
-        <Blockquote color={PRIORITY_COLOR[alert.priority]} p="xs" mt={6} fz="sm" style={{ fontStyle: "italic" }}>
-          “{d.patient_text}”
-        </Blockquote>
+      {d.contact_phone && (
+        <a className="ac-phone" href={`tel:${d.contact_phone.replace(/[^\d+]/g, "")}`}><IconPhone size={15} aria-hidden />{d.contact_phone}</a>
       )}
+      {d.patient_text ? <p className="ac-quote">“{d.patient_text}”</p> : !d.findings && <p className="small muted">{alert.summary}</p>}
+      {d.romanized && d.read_as && <p className="xs muted ac-readas">Read as: <span lang={d.language}>{d.read_as}</span></p>}
       {(d.findings?.length ?? 0) > 0 && (
-        <Group gap={6} mt={6}>
-          {d.findings!.map((f) => (
-            <Badge key={f.sctid} variant="light" color="gray" size="md" tt="none" fw={500}
-              rightSection={<Text span size="10px" c="dimmed">{f.sctid}</Text>}>{f.term}</Badge>
-          ))}
-        </Group>
+        <p className="ac-findings">{d.findings!.map((f) => <span key={f.sctid} className="ac-finding">{f.term}</span>)}</p>
       )}
-      {!d.patient_text && !d.findings && <Text size="sm" c="dimmed" mt={6}>{alert.summary}</Text>}
 
-      <Group gap={6} mt="xs">
-        {done ? <IconCheck size={16} /> : <IconUserCheck size={16} />}
-        <Text size="sm" c={done ? undefined : "dimmed"}>
-          {statusLine}{deadline && <Text span c={deadline.overdue ? undefined : "dimmed"} className={deadline.overdue ? "text-danger" : undefined}> · {deadline.text}</Text>}
-        </Text>
-      </Group>
-
-      {done && STILL_OPEN[bookingStatus] && (
-        <Text size="sm" className="text-warning" fw={600} mt={4} data-testid="still-open">{STILL_OPEN[bookingStatus]}</Text>
+      <div className="ac-foot">
+        <p className="ac-status" data-tone={done ? "done" : alert.status === "UNASSIGNED" || stuck ? "bad" : overdue ? "warn" : undefined}>
+          <StatusIcon size={15} aria-hidden />
+          <span>
+            {status}
+            {reminders > 0 && !done && <> · reminded {reminders}×</>}
+            {stuck && <b> · overdue: nobody has acknowledged</b>}
+            {ackNote && <span className="muted"> · “{ackNote}”</span>}
+          </span>
+        </p>
+        {!done && canAcknowledge && (
+          <div className="ac-actions">
+            {!noteOpen && (
+              <MPButton size="sm" variant="text" startIcon={<IconNote size={16} />} onClick={() => setNoteOpen(true)}>Add note</MPButton>
+            )}
+            <MPButton size="sm" onClick={acknowledge} loading={busy} startIcon={<IconCheck size={16} />}>I’m handling this</MPButton>
+          </div>
+        )}
+      </div>
+      {!done && canAcknowledge && noteOpen && (
+        <div style={{ marginTop: 8 }}>
+          <MPTextField size="sm" aria-label="Note" placeholder="e.g. calling the patient now" value={note} maxLength={500}
+            onChange={setNote} onSubmit={() => void acknowledge()} fullWidth autoFocus />
+        </div>
       )}
-      {!done && canAcknowledge && (
-        <Group mt="xs" gap="xs" wrap="wrap">
-          <TextInput size="xs" style={{ flex: "1 1 220px" }} placeholder="Note (optional), e.g. calling patient" value={note}
-            maxLength={500} onChange={(e) => setNote(e.currentTarget.value)} aria-label="Note" />
-          <Button size="xs" onClick={acknowledge} loading={busy} leftSection={<IconCheck size={14} />}>I’m handling this</Button>
-        </Group>
-      )}
-      {error && <Text className="text-danger" size="sm" mt={6} role="alert">{error}</Text>}
+      {done && STILL_OPEN[bookingStatus] && <p className="small text-warning semibold ac-open" data-testid="still-open">{STILL_OPEN[bookingStatus]}</p>}
+      {error && <p className="small text-danger" style={{ marginTop: 6 }} role="alert">{error}</p>}
 
-      <Button variant="subtle" color="gray" size="compact-xs" mt={6} onClick={toggle} w="fit-content"
-        leftSection={<IconHistory size={14} />} rightSection={<IconChevronDown size={12} style={{ transform: historyOpen ? "rotate(180deg)" : undefined }} />}>
-        History ({alert.history.length})
-      </Button>
-      <Collapse expanded={historyOpen}>
-        <Timeline active={alert.history.length - 1} bulletSize={14} lineWidth={2} mt="sm" color={PRIORITY_COLOR[alert.priority]}>
+      <MPCollapsible size="sm" variant="text" className="ac-details" title="Details">
+        <dl className="ac-dl">
+          <dt>Booking</dt><dd>{BOOKING[bookingStatus]}</dd>
+          {alert.patient_id && <><dt>Patient ID</dt><dd>{alert.patient_id}</dd></>}
+          {(d.findings?.length ?? 0) > 0 && (
+            <><dt>SNOMED CT</dt><dd>{d.findings!.map((f) => `${f.term} ${f.sctid}`).join(" · ")}</dd></>
+          )}
+          {flags.length > 0 && <><dt>Pathways</dt><dd>{flags.join(", ").split(", ").map(humanize).join(", ")}</dd></>}
+          {alert.status === "ESCALATED" && <><dt>Why moved up</dt><dd>Nobody acknowledged in time at the previous step.</dd></>}
+        </dl>
+        <p className="xs semibold" style={{ margin: "12px 0 4px" }}>History</p>
+        <MPTimeline size="sm" active={alert.history.length - 1}>
           {alert.history.map((e, i) => (
-            <Timeline.Item key={`${e.at}-${i}`} title={<Text size="sm" fw={600}>{e.event}</Text>}>
-              <Text size="xs" c="dimmed">{new Date(e.at).toLocaleTimeString()} · {e.detail}</Text>
-            </Timeline.Item>
+            <MPTimelineItem key={`${e.at}-${i}`} title={e.event} meta={new Date(e.at).toLocaleTimeString()}>
+              <span className="xs muted">{e.detail}</span>
+            </MPTimelineItem>
           ))}
-        </Timeline>
-      </Collapse>
-    </Card>
+        </MPTimeline>
+      </MPCollapsible>
+    </MPCard>
   );
 }

@@ -1,13 +1,14 @@
 """Public HTTP contract (Pydantic v2 DTOs) and their mapping to and from the domain."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.alerts import Alert
-from app.domain.booking import Booking, RouteAction
+from app.domain.booking import Booking, BookingProgress, RouteAction
 from app.domain.staff import AuditEvent, StaffMember
 from app.domain.triage import COMORBIDITY_KEYS, PatientInfo, TriageInput
 from app.orchestration.booking import BookingInput
@@ -65,7 +66,13 @@ class BookingRequest(BaseModel):
     language: Optional[Language] = None
     patient: PatientInfoIn = Field(default_factory=PatientInfoIn)
     contact_phone: Optional[str] = Field(None, max_length=32, pattern=r"^\+?[\d\s\-()]{5,32}$")
+    contact_name: Optional[str] = Field(None, max_length=100, description="How staff should address the patient")
     preferred_time: Optional[datetime] = None
+
+    @field_validator("contact_name")
+    @classmethod
+    def _name(cls, value: Optional[str]) -> Optional[str]:
+        return " ".join(value.split()) or None if value is not None else None
 
     @field_validator("preferred_time")
     @classmethod
@@ -76,7 +83,7 @@ class BookingRequest(BaseModel):
 
     def to_domain(self) -> BookingInput:
         return BookingInput(self.patient_id, self.text, self.language, self.patient.to_domain(),
-                            self.contact_phone, self.preferred_time)
+                            self.contact_phone, self.preferred_time, contact_name=self.contact_name)
 
 
 class AcknowledgeRequest(BaseModel):
@@ -103,6 +110,7 @@ class LanguageOut(_Out):
     mixed: bool
     distribution: Dict[str, float]
     response_language: str
+    romanized: bool = False
 
 
 class PriorityOut(_Out):
@@ -128,6 +136,15 @@ class FindingOut(_Out):
     confidence: float
     negation_cue: Optional[str] = None
     temporal_cue: Optional[str] = None
+
+
+class HighlightOut(_Out):
+    start: int = Field(..., description="Start in source_text (Unicode code points)")
+    end: int
+    status: str = Field(..., description="present | negated | historical")
+    key: str
+    term: str
+    approximate: bool
 
 
 class FiredRuleOut(_Out):
@@ -177,6 +194,9 @@ class TriageResponse(_Out):
     processing_ms: float
     versions: Dict[str, str]
     disclaimer: str
+    source_text: str = Field("", description="The text as received (Unicode NFC); highlights index into it")
+    highlights: List[HighlightOut] = Field(default_factory=list,
+                                           description="Words each finding was read from, without overlaps")
 
 
 class RoutingOut(BaseModel):
@@ -216,6 +236,48 @@ class BookingResponse(BaseModel):
             alert_id=b.alert_id, message=b.message,
             triage=TriageResponse.model_validate(b.assessment),
         )
+
+
+class BookingLookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"reference": "BKG-1A2B3C4D5E6F"}]})
+
+    reference: str = Field(..., min_length=1, max_length=40)
+
+    @field_validator("reference")
+    @classmethod
+    def _reference(cls, value: str) -> str:
+        """Forgiving about case, spaces and dashes: "bkg 1a2b 3c4d 5e6f" is the same reference."""
+        compact = re.sub(r"[\s\-_]", "", value).upper().removeprefix("BKG")
+        if not re.fullmatch(r"[0-9A-F]{12}", compact):
+            raise ValueError("not a request reference (they look like BKG-1A2B3C4D5E6F)")
+        return f"BKG-{compact}"
+
+
+class ProgressStepOut(_Out):
+    key: Literal["received", "appointment", "notified", "escalated", "handling"]
+    done: bool
+    at: Optional[datetime]
+
+
+class BookingProgressOut(BaseModel):
+    """Public status of a request: its stage only. No name, phone, symptoms or staff names."""
+    reference: str
+    status: str
+    action: RouteAction
+    triage_level: int
+    created_at: datetime
+    stage: str = Field(..., description="The first step still to happen, or 'complete'")
+    steps: List[ProgressStepOut]
+    appointment: Optional[AppointmentOut]
+    handled_by: Optional[str] = Field(None, description="Role of the clinician handling it, e.g. triage_nurse")
+
+    @classmethod
+    def from_domain(cls, p: BookingProgress) -> "BookingProgressOut":
+        return cls(reference=p.booking_id, status=p.status.value, action=p.action, triage_level=p.triage_level,
+                   created_at=p.created_at, stage=p.stage,
+                   steps=[ProgressStepOut.model_validate(s) for s in p.steps],
+                   appointment=AppointmentOut.model_validate(p.appointment) if p.appointment else None,
+                   handled_by=p.handled_by)
 
 
 class BookingSummaryOut(BaseModel):
