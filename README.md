@@ -31,7 +31,7 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 | **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback: char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** (installed, tested and evaluated) |
 | **Quality** | 687 backend + 22 frontend + 92 browser (Playwright, incl. WCAG 2 AA scans) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every push |
 | **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels (v1: 32/75; keyword baseline: 17/75); 35/36 reference-urgent inputs flagged P1/P2. See [docs/evaluation.md](docs/evaluation.md) |
-| **Deployment** | Docker · nginx · Let's Encrypt, one command (`make deploy`); live at https://shtap.doq.am |
+| **Hosting** | **OVH** VPS (Docker container behind nginx, Let's Encrypt HTTPS) · DNS on **Cloudflare** · one-command deploy (`make deploy`); live at https://shtap.doq.am |
 
 > 📖 **Academic report: [docs/REPORT.md](docs/REPORT.md)** · **Full technical guide: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)**
 
@@ -79,6 +79,8 @@ Other commands: `make e2e` (92 browser tests, needs Playwright) · `make dev` (h
 
 ## Deployment
 
+The live demo, **https://shtap.doq.am**, is hosted on an **OVH VPS**: Shtap runs in its own Docker container, published only on localhost, behind nginx with a Let's Encrypt certificate. The domain's DNS is on **Cloudflare**: an A record pointing at the OVH server, set to *DNS only* (not proxied), so HTTPS ends at nginx on the server.
+
 ```bash
 make deploy        # = deploy/ovh/deploy.sh
 ```
@@ -91,7 +93,7 @@ Builds and runs Shtap on any server with Docker, nginx and certbot, over SSH. De
 4. installs an nginx site and a Let's Encrypt certificate of its own if they are missing, and nothing else on the server is touched,
 5. checks `/health` over HTTPS.
 
-It is safe to re-run. Point the domain's DNS record at the server before the first run (for shtap.doq.am: a Cloudflare A record, DNS only), because certbot checks it. `make docker` and `make compose` (API + PostgreSQL) run the same image locally.
+It is safe to re-run. Point the domain's DNS record at the server before the first run (for shtap.doq.am: the Cloudflare A record above), because certbot checks it. `make docker` and `make compose` (API + PostgreSQL) run the same image locally.
 
 ---
 
