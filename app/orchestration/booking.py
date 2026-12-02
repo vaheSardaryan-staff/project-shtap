@@ -27,6 +27,7 @@ class BookingInput:
     patient: PatientInfo = field(default_factory=PatientInfo)
     contact_phone: Optional[str] = None
     preferred_time: Optional[datetime] = None
+    contact_name: Optional[str] = None
 
 
 _STATUS_BY_ACTION = {
@@ -98,7 +99,7 @@ class BookingService:
         booking = Booking(
             booking_id=f"BKG-{uuid.uuid4().hex[:12].upper()}", patient_id=req.patient_id,
             status=status, created_at=now, decision=decision, assessment=assessment,
-            contact_phone=req.contact_phone,
+            contact_phone=req.contact_phone, contact_name=req.contact_name,
         )
         if not decision.intercept_booking:
             lead, slot_type, role = _SLOT_POLICY[decision.action]
@@ -164,8 +165,11 @@ class BookingService:
             "pregnant": a.demographics.pregnant,
             "postpartum": a.demographics.postpartum,
             "contact_phone": req.contact_phone,
+            "contact_name": req.contact_name,
             "patient_text": req.text,
             "language": a.language.detected,
+            # Typed in Latin letters: show staff how the text was read, so a misreading is easy to spot.
+            **({"romanized": True, "read_as": a.normalized_text} if a.language.romanized else {}),
             "score": a.priority.score,
             "rules": [r.id for r in a.fired_rules],
         }
@@ -174,7 +178,8 @@ class BookingService:
     def _alert_summary(a: Assessment, req: BookingInput) -> str:
         findings = "; ".join(f"{_english_term(f.fsn)} [SCTID {f.sctid}]" for f in a.findings) or "no coded findings"
         age = f"{a.demographics.age_years:g} y" if a.demographics.age_years is not None else "age n/a"
-        contact = f" · phone {req.contact_phone}" if req.contact_phone else ""
+        contact = (f" · {req.contact_name}" if req.contact_name else "") + (
+            f" · phone {req.contact_phone}" if req.contact_phone else "")
         rules = ", ".join(r.id for r in a.fired_rules) or "score only"
         return (f"Patient {req.patient_id} ({age}, lang {a.language.detected}){contact}. "
                 f"Findings: {findings}. Score {a.priority.score:g}; rules: {rules}.")

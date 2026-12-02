@@ -182,6 +182,7 @@ persistence/    implements the ports with SQLAlchemy
 | **`nlp/`** | |
 | `nlp/normalizer.py` | Unicode NFC, lower-case, Armenian in-word marks, punctuation mapping, ё→е |
 | `nlp/language.py` | Script-based language identification (Armenian / Cyrillic / Latin), mixed-language flag |
+| `nlp/romanized.py` | Armenian and Russian typed in Latin letters: transliteration, a lexicon widened for spelling variants, and the choice between English / Armenian / Russian readings |
 | `nlp/tokenizer.py` | Offset-preserving tokenizer, clause and sentence boundaries |
 | `nlp/extractor.py` | **The core extractor**: matchers → mentions → negation → semantic fallback → vitals → temporality → findings → modifiers → demographics |
 | `nlp/negation.py` | NegEx-style negation in 3 languages (pre / gap / post scopes, pseudo-negations, terminators) |
@@ -209,10 +210,12 @@ persistence/    implements the ports with SQLAlchemy
 
 | File | What it does |
 |---|---|
-| `main.tsx` | Entry: font, Mantine styles, `MantineProvider`, notifications, router, `AuthProvider` |
+| `main.tsx` | Entry: font, styles, saved colour scheme, `MPTooltipProvider`, `MPSnackbarProvider` (toasts), router, `AuthProvider` |
 | `App.tsx` | Routes: `/`, `/login`, `/staff`, `/knowledge`, `/audit`, 404 |
-| `theme/theme.ts` | Mantine theme (brand teal, Inter font, `autoContrast`), priority colours, level texts |
-| `app.css` | Small custom CSS (card accents, animations, WCAG contrast overrides) |
+| `theme/theme.ts` | Level and priority colour mapping, level texts |
+| `theme/scheme.ts` | Light/dark toggle via Material Plus's `data-mp-scheme` attribute, remembered per browser |
+| `app.css` | Imports Material Plus; sets the source colour (logo blue); five triage-level colours for both schemes; layout helpers |
+| `components/ui.tsx` | `Tag` (read-only status label) and `PageHead` |
 | `api/types.ts` | TypeScript mirror of the backend DTOs |
 | `api/client.ts` | `fetch` wrapper: base URL, auth header, readable `ApiError`s |
 | `api/sse.ts` | Server-Sent Events over `fetch` (spec parser + reconnect with back-off) |
@@ -220,7 +223,7 @@ persistence/    implements the ports with SQLAlchemy
 | `auth/RequireAuth.tsx` | Route guard (UX only; the server enforces permissions) |
 | `hooks/useLiveAlerts.ts` | REST snapshot + live SSE merge for alerts and roster |
 | `i18n/patient.ts` | Patient UI strings in hy/ru/en + example sentences |
-| `components/Layout.tsx` | App shell: header, nav, burger + drawer on mobile, theme toggle, user menu |
+| `components/Layout.tsx` | App shell: header (visitors: logo + Staff sign in; staff: nav, server status, user menu, burger + drawer on mobile), footer with knowledge base and theme toggle |
 | `components/ResultCard.tsx` | Assessment result: verdict, booking outcome, advice, findings, pipeline, reasoning |
 | `components/PipelineSteps.tsx` | Visual strip: Language → SNOMED CT → Rules → Priority → Routing |
 | `components/ReasoningPanel.tsx` | Codes table, rules with rationales, score bar and breakdown |
@@ -459,7 +462,26 @@ flowchart LR
 NFC composition → strip Russian stress marks → lower-case → remove Armenian in-word marks (`՛ ՜ ՞ ՟`: «ցավո՞ւմ» → «ցավում») → map `։`→`.` and `՝`→`,` → unify apostrophes, quotes, dashes and non-breaking spaces → `ё`→`е` → an ASCII `:` after an Armenian letter becomes `.` → collapse whitespace. All character offsets refer to this normalised string.
 
 ### 7.2 Language identification (`language.py`)
-The three languages use **three different alphabets**, so counting letters per script is fast and close to perfect, with no model needed. `primary` = the script with the largest share. `mixed` = True if the second script has ≥ 20% of the letters (code-switching is very common in Armenia). **All matchers run on all text regardless of language**, so mixed sentences like «Գլուխս ցավում է, и температура 39,6» are fully understood. The detected language only decides the language of the reply.
+The three languages use **three different alphabets**, so counting letters per script is fast and close to perfect, with no model needed. `primary` = the script with the largest share. `mixed` = True if the second script has ≥ 20% of the letters (code-switching is very common in Armenia). **All matchers run on all text regardless of language**, so mixed sentences like «Գլուխս ցավում է, и температура 39,6» are fully understood. For native-script text the detected language only decides the language of the reply.
+
+The exception is Latin script, because many people type Armenian and Russian in Latin letters ("glukhs cavum e", "bolit golova"). See 7.2a.
+
+### 7.2a Armenian and Russian in Latin letters (`romanized.py`)
+Off-the-shelf language-ID tools only know Armenian and Russian in their own alphabets, and hand-written word lists break on any sentence they don't cover. So Shtap lets its **own knowledge base** decide. Latin text that is not mixed with another alphabet is read **three ways**:
+
+1. **as English**, unchanged;
+2. **as Armenian**: transliterated to Armenian letters (`glukhs cavum e` → `գլուխս ցավում է`);
+3. **as Russian**: transliterated to Cyrillic (`golova bolit` → `голова болит`).
+
+Then three steps pick a reading:
+
+1. **Spelling gate.** A romanized reading is eligible only if its spelling is more typical of its language than the original is of English. "Typical" is the mean log-probability per letter pair under a small model **learned from the lexicon's own text** (patterns, exemplars, cue words; add-one smoothing). This keeps "Can I reschedule…" in English even though *can* is ցան, a rash, in Armenian. Ordinary English stops here, so English requests cost about the same as before.
+2. **Findings.** Among English and the eligible readings, the one in which the lexicon recognises the most findings wins (a lexicon-only extraction, so it stays cheap even with the HuggingFace backend).
+3. **Tie → spelling.** For non-clinical text (0 findings everywhere), or a loanword such as *insult* (stroke) that both Armenian and Russian use, the most typical spelling wins. Text with fewer than 8 letters ("ok", "barev") stays English: too little to go on.
+
+Romanization is not standardised. *c* or *ts* can mean ց or ծ, *x* can mean խ or ղ, *t* can mean տ or թ, and Russian soft signs are usually left out. Transliteration therefore picks one letter, and the romanized reading uses a **widened copy of the lexicon**: every Armenian or Cyrillic letter in every pattern (symptoms, modifiers, temporality, demographics, negation) also accepts its usual confusions, and ը / ь / ъ become optional. Whole words the lexicon knows are snapped to their native spelling ("che" → չէ, "der" → դեռ, "jermutyun" → ջերմություն), so token-based cues such as negation still work. Colloquial "a" (ա) for "is" is read as է.
+
+The response says `language.romanized: true`, and `normalized_text` holds the transliterated text. Staff alerts show "HY (Latin letters)" and the text as the system read it, so a misreading is easy to spot. The development set `tests/data/romanized_cases.yaml` (31 vignettes × 2 languages) must give the same language, findings and priority as the native-script originals; the evaluation report (§7) shows the result. There is no held-out romanized corpus yet.
 
 ### 7.3 Tokenizer (`tokenizer.py`)
 The regex `\d+(?:[.,]\d+)?|\w+(?:['-]\w+)*|[.,;:!?()]` produces tokens with start/end offsets and indexes. Punctuation tokens split **clauses**, and `. ! ? ;` split **sentences**. Binary search maps character offsets to token indexes.
@@ -541,7 +563,9 @@ if a floor raised the level: score = max(score, that level's min_score)
 * **Demographics merge:** values from the request win over values inferred from text, and `sources` records where each value came from.
 * **Confidence** = the average finding confidence weighted by finding score (0.3 when nothing was found).
 * **Human review** if any of these apply: `no_recognised_symptoms`, `language_not_identified`, `low_extraction_confidence` (< 0.75), or `high_acuity_driven_by_fuzzy_match` (the dominant finding is semantic and the level is ≤ P3).
-* **Recommendation:** localised advice per level (`engine/messages.py`) in the response language (the UI's choice, or else the detected language), with a review note if needed.
+* **Recommendation:** localised advice per level (`engine/messages.py`) in the response language (the UI's choice, or else the detected language), with a neutral review note if needed ("this result should be confirmed by a nurse"; a check alone sends nothing to staff, so it never promises that a nurse will review anything).
+* **Nothing recognised** (`no_recognised_symptoms`, e.g. gibberish or "I need an appointment"): the score sits at its floor, so instead of P5 advice ("self-care is appropriate") the recommendation says urgency could not be assessed, asks for a sentence about what the patient feels and gives the emergency number. The UI shows "We couldn't recognise any symptoms" with no priority badge and an *Edit description* button.
+* **Highlights:** `source_text` is the text as received (Unicode NFC) and `highlights` lists, for every finding, the words of that text it was read from (`present` / `negated` / `historical`, plus `approximate` for fuzzy matches), without overlaps. Offsets survive normalisation (`normalize_with_offsets` records where every character came from) and transliteration (each Latin word maps to the native word it became), so romanized input is highlighted in the Latin letters the patient typed.
 * **Privacy:** the log line contains the assessment ID, language, level, score, SNOMED codes and rule IDs, **never the text**.
 
 ---
@@ -570,7 +594,7 @@ Pathway flags `MENTAL_HEALTH_CRISIS`, `STROKE_PATHWAY` and `SEPSIS_SCREEN` alway
 5. Builds the `Alert`:
    - title: `P1 IMMEDIATE · STROKE_PATHWAY`;
    - summary text;
-   - **details**: coded findings in English, age, pregnancy/postpartum, phone, the **patient's original words**, language, score and rule IDs.
+   - **details**: coded findings in English, age, pregnancy/postpartum, the patient's **name and phone** (from the appointment form), the **patient's original words**, language, score and rule IDs.
 6. **Atomic write:** the booking, its alert (with its first history event) and both audit entries are committed in **one database transaction**. Only after that commit is the alert pushed to dashboards and queued. A crash *before* the commit leaves nothing behind (no booking that claims staff were alerted without an alert). A crash *after* it leaves a `QUEUED` alert that start-up recovery dispatches. Both cases are tested (`TestBookingAlertAtomicity`). Earlier versions wrote these in three separate transactions; the review of this guide found that gap.
 
 ### 9.3 Alert service (`notifications.py`)
@@ -781,12 +805,12 @@ All settings are environment variables (`app/core/config.py`; template in `.env.
 ## 14. Frontend
 
 ### Stack
-React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 6, **Mantine 9** (a component library with a matching Figma kit), Tabler icons, and the Inter font bundled locally (no CDN, so the CSP stays strict). Tests use Vitest + Testing Library + jsdom.
+React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 6, **Material Plus** (Material Design 3 components on Base UI, themed from the logo colour), Tabler icons, and the Inter font bundled locally (no CDN, so the CSP stays strict). Tests use Vitest + Testing Library + jsdom.
 
 ### Pages
 | Route | Page | Who |
 |---|---|---|
-| `/` | **Symptom checker**: UI language switch (hy/ru/en), text, examples, optional patient details, *Check urgency* / *Request appointment*, result card | everyone |
+| `/` | **Symptom checker**: one full-width form (text, examples, optional patient details) and one button, *Check urgency*. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
 | `/login` | Staff sign-in, plus demo accounts | staff |
 | `/staff` | **Dashboard**: live connection badge, KPI cards, filters (Waiting / Mine / All), alert cards, roster | staff |
 | `/knowledge` | Concepts table (search, term language, acuity bars) and rules list | everyone |
@@ -807,7 +831,8 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
   - the closed mobile menu is removed from the DOM;
   - status colours (overdue, unassigned, handled) adapt to the colour scheme, and acknowledged alerts are muted by background, not by fading the text (opacity failed contrast); a dedicated test puts every alert state on screen before scanning;
   - no sideways scrolling from 360 to 1920 px.
-* The patient UI is translated into all 3 languages. Clinical advice comes already localised from the server.
+* The patient UI is translated into all 3 languages. The form follows the browser language; the result follows the language the symptoms were written in, including the modifier tags ("отдаёт · сильно"). Clinical advice comes already localised from the server.
+* **Header:** visitors see only the logo, "Shtap" and *Staff sign in*. Navigation, server status and the account menu appear once staff sign in. The knowledge base and the dark-mode toggle are in the footer.
 
 ### Dev vs prod
 * **Dev:** `npm run dev` on :5173, with the Vite proxy forwarding `/api` and `/health` to :8000.
@@ -822,6 +847,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 | Suite | Count | What it proves | Run |
 |---|---:|---|---|
 | `test_cross_lingual.py` | 254 | Every vignette (dev corpora) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev | `make test` |
+| `test_romanized.py` | 157 | Romanized Armenian / Russian: each of 62 inputs gives the native-script language, findings and priority; English (dev corpora) stays English; spelling gate, ties, short text; transliteration and pattern widening | |
 | `test_nlp.py` | 92 | Normaliser, language ID, negation (all scopes, pseudo, safety bias), proximity, modifiers, temperature, demographics, temporality, semantic guards | |
 | `test_api.py` | 37 | HTTP contract, auth, roles, rate limit, SPA fallback, prod config refusal, booking → alert → ack, SSE | |
 | `test_orchestration.py` | 33 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, event bus, bookings round-trip | |

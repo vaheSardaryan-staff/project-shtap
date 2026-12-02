@@ -21,7 +21,7 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 | | |
 |---|---|
 | **Backend** | Python 3.13 · FastAPI · SQLAlchemy 2 (async) · SQLite / PostgreSQL · JWT auth · Server-Sent Events |
-| **Frontend** | React 19 · TypeScript (strict) · Vite · **Mantine 9** design system (matching Figma kit) · Tabler icons · Vitest + Testing Library · Playwright E2E |
+| **Frontend** | React 19 · TypeScript (strict) · Vite · **Material Plus** (Material Design 3 components on Base UI; theme generated from the logo colour) · Tabler icons · Vitest + Testing Library · Playwright E2E |
 | **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback: char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** (installed, tested and evaluated) |
 | **Quality** | 494 backend + 15 frontend + 64 browser (Playwright) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every push |
 | **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels (v1: 32/75; keyword baseline: 17/75); 35/36 reference-urgent inputs flagged P1/P2. See [docs/evaluation.md](docs/evaluation.md) |
@@ -93,7 +93,7 @@ docs/             architecture, ADRs, evaluation report, defence guide
 
 ## How a request flows
 
-1. **NLP** (`nlp/`): Unicode/orthographic normalisation → script-based language ID (code-switching flagged) → offset-preserving tokens → **phrase and order-free proximity matchers** over morphological stems → **negation** (pre / gap / post scopes, pseudo-negation, three languages) → **temporality** ("last year" ⇒ past history, unless "since"/"still") → typo-tolerant **semantic fallback** with polarity and stopword guards → vitals (°C/°F) and demographics (age, pregnancy, postpartum).
+1. **NLP** (`nlp/`): Unicode/orthographic normalisation → script-based language ID (code-switching flagged); Latin text is also read as **romanized Armenian and Russian** ("glukhs cavum e", "bolit golova") and the reading the lexicon understands best wins → offset-preserving tokens → **phrase and order-free proximity matchers** over morphological stems → **negation** (pre / gap / post scopes, pseudo-negation, three languages) → **temporality** ("last year" ⇒ past history, unless "since"/"still") → typo-tolerant **semantic fallback** with polarity and stopword guards → vitals (°C/°F) and demographics (age, pregnancy, postpartum).
 2. **Inference** (`engine/inference.py`): `score = max(finding) + capped burden + Σ rule adds`, then **safety floors**: rules can only raise urgency, so a high-risk pattern (FAST-positive stroke, fever under 3 months, postpartum haemorrhage) is never averaged away. Every point appears in `score_breakdown`, and every rule carries a written clinical rationale.
 3. **Routing** (`orchestration/router.py`): an explicit policy table. P1 → intercept + CRITICAL alert; P2 → call-back + HIGH; P3 → same-day slot + notice; uncertain → nurse review (never silently auto-booked).
 4. **Alerting** (`orchestration/notifications.py`): a persisted priority queue (CRITICAL first). Responders are chosen by rank and patient language. Unacknowledged alerts escalate nurse → physician → senior. Alerts raised while nobody is on duty are delivered when someone starts a shift. Each change is a version-checked write, so a concurrent acknowledgement can never be overwritten. Every state change is pushed to dashboards over **SSE** and written to the **audit log**.
@@ -139,7 +139,7 @@ All settings are environment variables. See [.env.example](.env.example). With `
 ## Limitations
 
 * **Clinical validity**: reference levels come from the author's MTS/ESI reasoning, and the held-out set was written by the same person. Clinician-labelled data with inter-rater agreement is required before any clinical claim. Software of this kind would likely fall under medical-device regulation; no classification has been assessed.
-* **Language coverage**: transliterated text ("bolit golova") is not handled, and some Russian case forms of age expressions are missed (see the error analysis in the evaluation report).
+* **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the author (evaluation report §7); unusual spellings can still be missed. Some Russian case forms of age expressions are missed too (see the error analysis in the evaluation report).
 * **Scale**: one API process. The event bus, rate limiter and alert queue are in-process. The interfaces are designed so they can be replaced with Redis or PostgreSQL LISTEN/NOTIFY ([ADR-0004](docs/adr/0004-live-updates-sse.md)).
 * **SNOMED CT**: a hand-curated subset of 64 concepts. Production use needs a licence and a terminology server (FHIR `$lookup`).
 * **Schema migrations** use `create_all`. Alembic would be added before the first production deployment.

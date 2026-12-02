@@ -65,7 +65,13 @@ class BookingRequest(BaseModel):
     language: Optional[Language] = None
     patient: PatientInfoIn = Field(default_factory=PatientInfoIn)
     contact_phone: Optional[str] = Field(None, max_length=32, pattern=r"^\+?[\d\s\-()]{5,32}$")
+    contact_name: Optional[str] = Field(None, max_length=100, description="How staff should address the patient")
     preferred_time: Optional[datetime] = None
+
+    @field_validator("contact_name")
+    @classmethod
+    def _name(cls, value: Optional[str]) -> Optional[str]:
+        return " ".join(value.split()) or None if value is not None else None
 
     @field_validator("preferred_time")
     @classmethod
@@ -76,7 +82,7 @@ class BookingRequest(BaseModel):
 
     def to_domain(self) -> BookingInput:
         return BookingInput(self.patient_id, self.text, self.language, self.patient.to_domain(),
-                            self.contact_phone, self.preferred_time)
+                            self.contact_phone, self.preferred_time, contact_name=self.contact_name)
 
 
 class AcknowledgeRequest(BaseModel):
@@ -103,6 +109,7 @@ class LanguageOut(_Out):
     mixed: bool
     distribution: Dict[str, float]
     response_language: str
+    romanized: bool = False
 
 
 class PriorityOut(_Out):
@@ -128,6 +135,15 @@ class FindingOut(_Out):
     confidence: float
     negation_cue: Optional[str] = None
     temporal_cue: Optional[str] = None
+
+
+class HighlightOut(_Out):
+    start: int = Field(..., description="Start in source_text (Unicode code points)")
+    end: int
+    status: str = Field(..., description="present | negated | historical")
+    key: str
+    term: str
+    approximate: bool
 
 
 class FiredRuleOut(_Out):
@@ -177,6 +193,9 @@ class TriageResponse(_Out):
     processing_ms: float
     versions: Dict[str, str]
     disclaimer: str
+    source_text: str = Field("", description="The text as received (Unicode NFC); highlights index into it")
+    highlights: List[HighlightOut] = Field(default_factory=list,
+                                           description="Words each finding was read from, without overlaps")
 
 
 class RoutingOut(BaseModel):

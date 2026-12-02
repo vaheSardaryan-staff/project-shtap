@@ -353,6 +353,42 @@ def environment() -> List[str]:
 
 
 # --------------------------------------------------------------------------- main
+def romanized_section(svc: TriageService) -> List[str]:
+    """Armenian / Russian typed in Latin letters, compared with the native-script original of each vignette."""
+    scenarios = {sc["id"]: sc for name in ("cross_lingual_cases.yaml", "dev_probe_cases.yaml")
+                 for sc in yaml.safe_load((DATA / name).read_text(encoding="utf-8"))["scenarios"]}
+    cases = yaml.safe_load((DATA / "romanized_cases.yaml").read_text(encoding="utf-8"))["cases"]
+    n = lang_ok = level_ok = 0
+    misses: List[str] = []
+    for case in cases:
+        sc = scenarios[case["mirrors"]]
+        patient = PatientInfo(**{k: tuple(v) if isinstance(v, list) else v for k, v in sc.get("patient", {}).items()})
+        for lang in ("hy", "ru"):
+            native = svc.assess(TriageInput(sc["texts"][lang], patient=patient))
+            latin = svc.assess(TriageInput(case[lang], patient=patient))
+            n += 1
+            lang_ok += latin.language.detected == lang
+            level_ok += latin.priority.level == native.priority.level
+            if latin.language.detected != lang or latin.priority.level != native.priority.level:
+                misses.append(f"* `{case['mirrors']}` ({lang}): \"{case[lang]}\" read as {latin.language.detected}, "
+                              f"P{latin.priority.level} vs P{native.priority.level} in native script")
+    english = [sc["texts"]["en"] for name in ("cross_lingual_cases.yaml", "dev_probe_cases.yaml", "heldout_cases.yaml")
+               for sc in yaml.safe_load((DATA / name).read_text(encoding="utf-8"))["scenarios"]]
+    en_ok = sum(svc.assess(TriageInput(t)).language.detected == "en" for t in english)
+    return [
+        "### Romanized input (Armenian and Russian typed in Latin letters)", "",
+        f"`tests/data/romanized_cases.yaml`: {len(cases)} development vignettes × 2 languages = {n} inputs, "
+        "each compared with the native-script original. Written while building `app/nlp/romanized.py`, "
+        "so this is fit, not generalisation.", "",
+        "| Check | Result |", "|---|---:|",
+        f"| Read in the right language | {frac(lang_ok, n)} |",
+        f"| Same priority as the native-script original | {frac(level_ok, n)} |",
+        "| English inputs still read as English (all three corpora, held-out included) | "
+        f"{frac(en_ok, len(english))} |",
+        "", *(misses or ["No disagreements."]),
+    ]
+
+
 def main(argv: Optional[Sequence[str]] = None) -> str:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out")
@@ -441,6 +477,7 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         *summary_table(dev), "",
         f"* Inputs with no medical content (e.g. \"I need an appointment\"): {fp}/{len(corpus['no_findings'])} "
         "produced findings.", "",
+        *romanized_section(default_svc), "",
         "## 8. Before / after on the held-out corpus", "",
         "| Version | Agrees with reference | Under-triaged | Over-triaged |", "|---|---:|---:|---:|",
         "| v1.0 (commit `1d7e936`, measured 2026-12-02 before any v2 change) | 32/75 (42.7%) | 38 | 5 |",
@@ -461,8 +498,9 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "Independent clinician labelling is needed before any clinical claim.",
         f"* {n_vig} held-out vignettes give wide intervals; differences of one or two inputs between systems are "
         "within noise.",
-        "* Vignettes are short and well-formed; real messages are longer and noisier, and transliterated text "
-        "(\"bolit golova\") is not handled.",
+        "* Vignettes are short and well-formed; real messages are longer and noisier.",
+        "* Romanized input (\"bolit golova\") is measured only on a development set written by the same author "
+        "(§7); there is no held-out romanized corpus, and real romanization varies more than these sentences.",
         "",
     ]
     report = "\n".join(L)

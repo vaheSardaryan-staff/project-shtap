@@ -199,6 +199,22 @@ class TestBookingFlow:
         assert client.post(f"{API}/bookings", json={"patient_id": "a", "text": "cough",
                                                     "preferred_time": "2030-01-01T10:00:00"}).status_code == 422
 
+    def test_contact_name_reaches_staff(self, client, login):
+        r = client.post(f"{API}/bookings", json={
+            "patient_id": "P-78", "text": "My grandmother collapsed and is not breathing",
+            "contact_name": "  Anna   Petrosyan ", "contact_phone": "+374 10 123456"})
+        assert r.status_code == 201
+        doctor = login("dr.grigoryan")
+        alert = wait_for_status(client, doctor, r.json()["alert_id"], "DISPATCHED")
+        assert alert["details"]["contact_name"] == "Anna Petrosyan"            # whitespace tidied
+        assert "Anna Petrosyan" in alert["summary"] and "+374 10 123456" in alert["summary"]
+
+    def test_contact_name_validation(self, client):
+        too_long = {"patient_id": "a", "text": "cough", "contact_name": "x" * 101}
+        assert client.post(f"{API}/bookings", json=too_long).status_code == 422
+        blank = client.post(f"{API}/bookings", json={"patient_id": "a", "text": "cough", "contact_name": "   "})
+        assert blank.status_code == 201                                         # optional: blank means not given
+
     def test_alerts_sorted_by_priority(self, client, login):
         client.post(f"{API}/bookings", json={"patient_id": "a", "text": "Temperature 39.8 and chills"})
         client.post(f"{API}/bookings", json={"patient_id": "b", "text": "не дышит"})

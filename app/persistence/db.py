@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 from sqlalchemy import (
     JSON,
@@ -15,6 +15,8 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     event,
+    inspect,
+    text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -57,6 +59,7 @@ class BookingRow(Base):
     alert_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     message: Mapped[str] = mapped_column(Text)
     contact_phone: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    contact_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     triage_level: Mapped[int] = mapped_column(Integer)
     assessment: Mapped[dict] = mapped_column(JSON)
 
@@ -143,9 +146,24 @@ class Database:
     async def create_schema(self) -> None:
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(_add_missing_columns)
 
     async def dispose(self) -> None:
         await self.engine.dispose()
+
+
+# Columns added after a database may already exist. create_all never alters an existing table and there are no
+# migrations yet (Alembic is planned), so these are added here: nullable, additive only, idempotent.
+_ADDED_COLUMNS: Dict[str, Dict[str, str]] = {"bookings": {"contact_name": "VARCHAR(100)"}}
+
+
+def _add_missing_columns(conn: Any) -> None:
+    inspector = inspect(conn)
+    for table, columns in _ADDED_COLUMNS.items():
+        present = {c["name"] for c in inspector.get_columns(table)}
+        for name, ddl in columns.items():
+            if name not in present:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))   # constants only
 
 
 def _sqlite_pragmas(dbapi_conn: Any, _record: Any) -> None:

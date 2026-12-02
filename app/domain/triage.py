@@ -30,8 +30,9 @@ class LanguageAssessment:
     detected: str
     confidence: float
     mixed: bool
-    distribution: Dict[str, float]
+    distribution: Dict[str, float]     # share of letters per alphabet
     response_language: str
+    romanized: bool = False            # Armenian / Russian typed in Latin letters, read after transliteration
 
 
 @dataclass
@@ -43,6 +44,17 @@ class Priority:
     score: float
     max_wait_minutes: int
     raised_by_rule: bool
+
+
+@dataclass
+class TextHighlight:
+    """Words of the patient's own text that a finding was read from."""
+    start: int                 # [start, end) in Assessment.source_text, counted in Unicode code points
+    end: int
+    status: str                # "present" | "negated" | "historical"
+    key: str                   # concept key
+    term: str                  # the concept's name in the response language
+    approximate: bool          # matched by the typo-tolerant fallback, not by the lexicon
 
 
 @dataclass
@@ -112,3 +124,5 @@ class Assessment:
     processing_ms: float
     versions: Dict[str, str]
     disclaimer: str
+    source_text: str = ""                                  # the text as received (Unicode NFC)
+    highlights: List[TextHighlight] = field(default_factory=list)

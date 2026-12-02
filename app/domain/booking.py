@@ -54,3 +54,4 @@ class Booking:
     alert_id: Optional[str] = None
     message: str = ""
     contact_phone: Optional[str] = None
+    contact_name: Optional[str] = None
