@@ -1,0 +1,12 @@
+[project]
+name = "multilingual-medical-triage"
+version = "1.0.0"
+description = "Trilingual (hy/ru/en) SNOMED CT-based medical triage classifier with priority routing"
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

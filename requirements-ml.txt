@@ -1,0 +1,4 @@
+# Optional: HuggingFace transformer backend for the semantic fallback layer.
+# Enable with TRIAGE_SEMANTIC_BACKEND=transformer
+-r requirements.txt
+sentence-transformers>=2.7

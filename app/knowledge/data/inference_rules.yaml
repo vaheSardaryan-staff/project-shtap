@@ -1,0 +1,486 @@
+# ---------------------------------------------------------------------------
+# Clinical rule inference tables
+# ---------------------------------------------------------------------------
+# Scoring model (all numbers on a 0–100 acuity scale):
+#
+#   finding_score  = concept_weight + Σ modifier_adjustments  (clamped 0–100)
+#   base           = max(finding_score)                     ← dominant finding
+#   burden         = min(burden_cap, burden_factor × Σ other finding scores)
+#   score          = base + burden + Σ rule.add             (clamped 0–100;
+#                    demographic + vital adds capped at context_add_cap)
+#   level          = first level whose min_score ≤ score
+#   level          = min(level, Σ rule.floor)               ← safety floors
+#
+# Rule floors can only RAISE urgency, never lower it — a deliberate,
+# conservative design: a high-risk pattern can never be "averaged away".
+#
+# Condition vocabulary for `when` (all present conditions must hold):
+#   all / any / min_any    – concept keys (present, non-negated findings)
+#   none                   – concept keys that must be absent
+#   any_groups             – [[keys], [keys]] every group needs ≥ 1 finding
+#   modifiers_all          – {concept_key: [modifier, ...]}  (all attached)
+#   modified_any           – {modifier: [concept_keys]}  (≥ 1 carries it)
+#   age_min / age_max      – years (fractions allowed: 0.25 = 3 months)
+#   sex                    – female | male
+#   pregnant               – true
+#   comorbidities_any      – keys from snomed_ct_subset.yaml → comorbidities
+#   temperature_min        – °C, from extracted vitals
+#   any_finding            – true  (at least one finding present)
+# Effects (`then`): add (points), floor (level 1-5), flags (pathway tags).
+#
+# Clinical sources informing the tables (paraphrased, not reproduced):
+# Manchester Triage System discriminators, ESI v4 high-risk criteria,
+# NICE NG51 (sepsis), NICE CG176 (head injury), FAST/BE-FAST stroke screen,
+# NICE NG143 (fever in under-5s), WAO anaphylaxis criteria.
+# NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
+# ---------------------------------------------------------------------------
+version: "2026.11-r1"
+
+levels:
+  - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
+  - {level: 2, code: EMERGENT,   color: ORANGE, min_score: 65, max_wait_minutes: 10}
+  - {level: 3, code: URGENT,     color: YELLOW, min_score: 40, max_wait_minutes: 60}
+  - {level: 4, code: STANDARD,   color: GREEN,  min_score: 25, max_wait_minutes: 240}
+  - {level: 5, code: NON_URGENT, color: BLUE,   min_score: 0,  max_wait_minutes: 1440}
+
+scoring:
+  burden_factor: 0.15
+  burden_cap: 15
+  # Demographic and vital-sign rules are risk *multipliers*: together they may
+  # add at most this many points.  High-risk demographic patterns escalate via
+  # safety floors instead, so stacking (age + fever + age band) can't push a
+  # case into P1 on its own.
+  context_add_cap: 10
+  regex_confidence: 0.95
+  # Findings recognised only by the semantic fallback are down-weighted.
+  semantic_weight_factor: 0.85
+
+# Base acuity of each finding in isolation.
+concept_weights:
+  respiratory_arrest: 100
+  unconscious: 95
+  anaphylaxis: 92
+  cyanosis: 86
+  seizure: 78
+  hemiparesis: 76
+  facial_droop: 72
+  slurred_speech: 70
+  suicidal_ideation: 70
+  angioedema: 72
+  hematemesis: 70
+  poisoning: 70
+  confusion: 66
+  melena: 62
+  hemoptysis: 60
+  chest_pain: 60
+  dyspnea: 60
+  syncope: 56
+  head_injury: 52
+  wheezing: 48
+  stiff_neck: 50
+  vision_problem: 48
+  hematochezia: 46
+  bleeding: 44
+  vaginal_bleeding: 44
+  palpitations: 42
+  drowsiness: 46
+  dehydration: 42
+  burn: 42
+  abdominal_pain: 40
+  injury: 38
+  numbness: 38
+  dysphagia: 36
+  photophobia: 34
+  fever: 32
+  dizziness: 30
+  headache: 28
+  leg_edema: 30
+  vomiting: 28
+  sweating: 24
+  diarrhea: 20
+  dysuria: 26
+  back_pain: 20
+  chills: 18
+  anxiety: 18
+  rash: 18
+  ear_pain: 18
+  toothache: 16
+  nausea: 16
+  cough: 16
+  sore_throat: 14
+  joint_pain: 14
+  myalgia: 12
+  fatigue: 12
+  constipation: 10
+  runny_nose: 6
+  nasal_congestion: 6
+  insomnia: 6
+
+# Per-finding adjustments from contextual modifiers.
+modifier_adjustments:
+  severe: 14
+  sudden: 6
+  worsening: 6
+  radiating: 6
+  mild: -8
+  chronic: -10
+
+rules:
+  # ======================= ABSOLUTE RED FLAGS ============================
+  - id: RF_AIRWAY_BREATHING
+    title: "Airway / breathing compromise"
+    category: red_flag
+    when: {any: [respiratory_arrest, cyanosis]}
+    then: {floor: 1, flags: [RESUSCITATION]}
+    rationale: "Absent or inadequate breathing is an immediate threat to life (MTS 'airway compromise' / ESI level 1)."
+
+  - id: RF_UNCONSCIOUS
+    title: "Unresponsive patient"
+    category: red_flag
+    when: {any: [unconscious]}
+    then: {floor: 1, flags: [RESUSCITATION]}
+    rationale: "Unresponsiveness requires immediate life-saving intervention (ESI level 1)."
+
+  - id: RF_ANAPHYLAXIS
+    title: "Anaphylaxis"
+    category: red_flag
+    when: {any: [anaphylaxis]}
+    then: {floor: 1, flags: [ANAPHYLAXIS_PATHWAY]}
+    rationale: "Anaphylaxis is a time-critical emergency requiring IM adrenaline."
+
+  - id: RF_ANGIOEDEMA_WITH_RESP
+    title: "Angioedema with respiratory or circulatory involvement"
+    category: red_flag
+    when: {all: [angioedema], any: [dyspnea, wheezing, dizziness, syncope, cyanosis, rash]}
+    then: {floor: 1, add: 15, flags: [ANAPHYLAXIS_PATHWAY]}
+    rationale: "Mucosal swelling plus respiratory/circulatory compromise or skin involvement meets WAO anaphylaxis criteria."
+
+  - id: RF_ANGIOEDEMA
+    title: "Facial / airway swelling"
+    category: red_flag
+    when: {any: [angioedema]}
+    then: {floor: 2}
+    rationale: "Isolated angioedema can progress to airway obstruction."
+
+  # ======================= NEUROLOGICAL ==================================
+  - id: NEURO_STROKE_MULTI
+    title: "Suspected stroke (≥2 FAST signs)"
+    category: syndrome
+    when: {any: [hemiparesis, facial_droop, slurred_speech], min_any: 2}
+    then: {floor: 1, add: 15, flags: [STROKE_PATHWAY]}
+    rationale: "Two or more FAST signs carry high positive predictive value for stroke; thrombolysis window is time-critical."
+
+  - id: NEURO_STROKE_SINGLE
+    title: "Possible stroke (single FAST sign)"
+    category: syndrome
+    when: {any: [hemiparesis, facial_droop, slurred_speech]}
+    then: {floor: 2, flags: [STROKE_PATHWAY]}
+    rationale: "Any acute focal neurological deficit must be assessed for stroke."
+
+  - id: NEURO_THUNDERCLAP
+    title: "Thunderclap headache (possible subarachnoid haemorrhage)"
+    category: syndrome
+    when: {all: [headache], modifiers_all: {headache: [severe, sudden]}}
+    then: {floor: 2, add: 10, flags: [SAH_SUSPECTED]}
+    rationale: "Sudden-onset, severe ('worst ever') headache is the cardinal SAH discriminator."
+
+  - id: NEURO_HEADACHE_RED_FLAGS
+    title: "Headache with neurological red flags"
+    category: syndrome
+    when: {all: [headache], any: [confusion, vision_problem, seizure, drowsiness, stiff_neck, numbness]}
+    then: {floor: 2, add: 8}
+    rationale: "Headache with altered neurology or meningism needs emergency evaluation."
+
+  - id: NEURO_SEIZURE
+    title: "Seizure"
+    category: syndrome
+    when: {any: [seizure]}
+    then: {floor: 2}
+    rationale: "Active or recent seizure requires urgent assessment (MTS 'currently fitting' = red when ongoing)."
+
+  - id: NEURO_SYNCOPE_CARDIAC
+    title: "Syncope with cardiac features"
+    category: syndrome
+    when: {all: [syncope], any: [chest_pain, palpitations, dyspnea]}
+    then: {floor: 2, add: 10, flags: [CARDIAC_PATHWAY]}
+    rationale: "Syncope with palpitations/chest pain suggests arrhythmic or structural cardiac cause."
+
+  # ======================= CARDIORESPIRATORY =============================
+  - id: CARDIO_ACS_HIGH_RISK
+    title: "High-risk chest pain (ACS / PE pattern)"
+    category: syndrome
+    when: {all: [chest_pain, sweating], any: [dyspnea, nausea, vomiting, dizziness, syncope]}
+    then: {floor: 1, add: 15, flags: [ACS_PATHWAY]}
+    rationale: "Chest pain with diaphoresis and autonomic/respiratory features suggests STEMI or massive PE."
+
+  - id: CARDIO_ACS_SUSPECTED
+    title: "Suspected acute coronary syndrome"
+    category: syndrome
+    when: {all: [chest_pain], any: [dyspnea, sweating, nausea, vomiting, dizziness, syncope, palpitations]}
+    then: {floor: 2, add: 12, flags: [ACS_PATHWAY]}
+    rationale: "Chest pain with associated cardiorespiratory/autonomic symptoms (ESC ACS guideline)."
+
+  - id: CARDIO_RADIATING_CHEST_PAIN
+    title: "Radiating chest pain"
+    category: syndrome
+    when: {all: [chest_pain], modifiers_all: {chest_pain: [radiating]}}
+    then: {floor: 2, add: 8, flags: [ACS_PATHWAY]}
+    rationale: "Radiation to arm/jaw/shoulder is a classic ischaemic feature."
+
+  - id: CARDIO_CHEST_PAIN_ADULT
+    title: "Chest pain in adult ≥ 35 years"
+    category: demographic
+    when: {all: [chest_pain], age_min: 35}
+    then: {floor: 2, flags: [ACS_PATHWAY]}
+    rationale: "Cardiac risk rises steeply with age; adult chest pain warrants ECG within 10 min."
+
+  - id: CARDIO_CHEST_PAIN_COMORBID
+    title: "Chest pain with cardiovascular risk factors"
+    category: demographic
+    when: {all: [chest_pain], comorbidities_any: [heart_disease, diabetes, hypertension]}
+    then: {floor: 2, add: 6, flags: [ACS_PATHWAY]}
+    rationale: "Known CAD/diabetes/hypertension raise pre-test probability of ACS; diabetics often present atypically."
+
+  - id: CARDIO_PE_PATTERN
+    title: "Possible pulmonary embolism / heart failure"
+    category: syndrome
+    when: {all: [leg_edema], any: [dyspnea, chest_pain, hemoptysis]}
+    then: {floor: 2, add: 8}
+    rationale: "Unilateral leg swelling with dyspnoea/chest pain/haemoptysis suggests DVT→PE."
+
+  - id: RESP_SEVERE_DYSPNEA
+    title: "Severe breathlessness"
+    category: syndrome
+    when: {all: [dyspnea], modifiers_all: {dyspnea: [severe]}}
+    then: {floor: 2}
+    rationale: "Severe respiratory distress is an MTS orange discriminator."
+
+  - id: RESP_DYSPNEA_CHRONIC_LUNG
+    title: "Breathlessness with asthma / COPD"
+    category: demographic
+    when: {any: [dyspnea, wheezing], comorbidities_any: [asthma, copd]}
+    then: {add: 8, floor: 3}
+    rationale: "Exacerbation of chronic airway disease can deteriorate rapidly."
+
+  - id: RESP_DYSPNEA_WHEEZE
+    title: "Breathlessness with wheeze"
+    category: syndrome
+    when: {all: [dyspnea, wheezing]}
+    then: {add: 5}
+    rationale: "Bronchospasm with dyspnoea indicates significant airway narrowing."
+
+  - id: RESP_HEMOPTYSIS_DYSPNEA
+    title: "Haemoptysis with breathlessness"
+    category: syndrome
+    when: {all: [hemoptysis], any: [dyspnea, chest_pain]}
+    then: {floor: 2, add: 6}
+    rationale: "Haemoptysis with dyspnoea/chest pain may indicate PE or major pulmonary bleed."
+
+  # ======================= INFECTION / SEPSIS ============================
+  - id: INF_MENINGITIS_FULL
+    title: "Suspected meningococcal disease"
+    category: syndrome
+    when: {all: [fever, rash], any: [stiff_neck, confusion, drowsiness, photophobia]}
+    then: {floor: 1, add: 15, flags: [MENINGITIS_SUSPECTED, SEPSIS_SCREEN]}
+    rationale: "Fever + rash + meningism/altered consciousness: treat as meningococcal sepsis until proven otherwise."
+
+  - id: INF_MENINGISM
+    title: "Fever with meningism"
+    category: syndrome
+    when: {all: [fever], any: [stiff_neck, photophobia]}
+    then: {floor: 2, add: 10, flags: [MENINGITIS_SUSPECTED]}
+    rationale: "Fever with neck stiffness or photophobia suggests meningitis."
+
+  - id: INF_SEPSIS_ALTERED_MENTAL
+    title: "Fever with altered mental status (sepsis screen)"
+    category: syndrome
+    when: {all: [fever], any: [confusion, drowsiness]}
+    then: {floor: 2, add: 10, flags: [SEPSIS_SCREEN]}
+    rationale: "New confusion with fever is a NICE NG51 high-risk sepsis criterion."
+
+  - id: INF_FEVER_IMMUNOCOMPROMISED
+    title: "Fever in immunocompromised patient"
+    category: demographic
+    when: {all: [fever], comorbidities_any: [immunocompromised]}
+    then: {floor: 2, add: 10, flags: [SEPSIS_SCREEN]}
+    rationale: "Neutropenic / immunocompromised fever is a medical emergency."
+
+  - id: INF_HIGH_FEVER
+    title: "High fever (≥ 39.5 °C)"
+    category: vital
+    when: {temperature_min: 39.5}
+    then: {add: 10}
+    rationale: "Hyperpyrexia increases acuity."
+
+  - id: INF_HYPERPYREXIA
+    title: "Hyperpyrexia (≥ 41 °C)"
+    category: vital
+    when: {temperature_min: 41.0}
+    then: {floor: 2, add: 10}
+    rationale: "Temperature ≥ 41 °C risks end-organ damage."
+
+  - id: INF_FEVER_ELDERLY_DYSPNEA
+    title: "Fever with breathlessness in older adult"
+    category: demographic
+    when: {all: [fever, dyspnea], age_min: 65}
+    then: {floor: 2, add: 6, flags: [SEPSIS_SCREEN]}
+    rationale: "Pneumonia/sepsis in the elderly presents subtly and deteriorates fast."
+
+  # ======================= PAEDIATRIC ====================================
+  - id: PED_FEVER_UNDER_3M
+    title: "Fever in infant under 3 months"
+    category: demographic
+    when: {all: [fever], age_max: 0.25}
+    then: {floor: 2, add: 15, flags: [PAEDIATRIC_PATHWAY, SEPSIS_SCREEN]}
+    rationale: "NICE NG143 — any fever ≥ 38 °C under 3 months is high-risk (red)."
+
+  - id: PED_FEVER_UNDER_1Y
+    title: "Fever in infant under 1 year"
+    category: demographic
+    when: {all: [fever], age_max: 1.0}
+    then: {add: 10, floor: 3, flags: [PAEDIATRIC_PATHWAY]}
+    rationale: "Infants have limited physiological reserve."
+
+  - id: PED_LETHARGIC_CHILD
+    title: "Drowsy / lethargic child"
+    category: demographic
+    when: {any: [drowsiness, dehydration], age_max: 5}
+    then: {floor: 2, add: 10, flags: [PAEDIATRIC_PATHWAY]}
+    rationale: "Reduced responsiveness or dehydration in under-5s is an amber/red NICE feature."
+
+  - id: PED_GASTROENTERITIS
+    title: "Vomiting and diarrhoea in young child"
+    category: demographic
+    when: {all: [vomiting, diarrhea], age_max: 5}
+    then: {add: 12, floor: 3, flags: [PAEDIATRIC_PATHWAY]}
+    rationale: "Risk of rapid dehydration in young children."
+
+  - id: PED_DYSPNEA_INFANT
+    title: "Breathing difficulty in infant"
+    category: demographic
+    when: {any: [dyspnea, wheezing], age_max: 1.0}
+    then: {floor: 2, flags: [PAEDIATRIC_PATHWAY]}
+    rationale: "Respiratory distress in infants is high-risk."
+
+  # ======================= GERIATRIC / DEMOGRAPHIC MULTIPLIERS ===========
+  - id: GER_AGE_65
+    title: "Age ≥ 65 years"
+    category: demographic
+    when: {any_finding: true, age_min: 65, age_max: 79.99}
+    then: {add: 6}
+    rationale: "Reduced physiological reserve and atypical presentations in older adults."
+
+  - id: GER_AGE_80
+    title: "Age ≥ 80 years"
+    category: demographic
+    when: {any_finding: true, age_min: 80}
+    then: {add: 10}
+    rationale: "Frailty substantially increases risk of adverse outcome."
+
+  - id: GER_HEAD_INJURY_ELDERLY
+    title: "Head injury in older adult"
+    category: demographic
+    when: {all: [head_injury], age_min: 65}
+    then: {floor: 2, add: 8, flags: [HEAD_INJURY_PATHWAY]}
+    rationale: "NICE CG176 — age ≥ 65 is an indication for urgent CT head."
+
+  - id: DM_METABOLIC_RISK
+    title: "Diabetic with GI / neurological symptoms (possible DKA / hypoglycaemia)"
+    category: demographic
+    when: {any: [vomiting, abdominal_pain, confusion, drowsiness, dehydration], comorbidities_any: [diabetes]}
+    then: {add: 10, floor: 3}
+    rationale: "Diabetics with vomiting/abdominal pain/altered mental state need glucose & ketone check."
+
+  - id: CARDIAC_HX_ARRHYTHMIA
+    title: "Palpitations or syncope with heart disease"
+    category: demographic
+    when: {any: [palpitations, syncope], comorbidities_any: [heart_disease]}
+    then: {floor: 2, add: 6, flags: [CARDIAC_PATHWAY]}
+    rationale: "Structural heart disease raises the risk of malignant arrhythmia."
+
+  # ======================= OBSTETRIC =====================================
+  - id: OBS_BLEEDING_OR_PAIN
+    title: "Bleeding or abdominal pain in pregnancy"
+    category: demographic
+    when: {any: [vaginal_bleeding, abdominal_pain, bleeding], pregnant: true}
+    then: {floor: 2, add: 10, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Possible ectopic pregnancy, miscarriage, placental abruption."
+
+  - id: OBS_PREECLAMPSIA
+    title: "Possible pre-eclampsia"
+    category: demographic
+    when: {any: [headache, vision_problem, leg_edema], min_any: 2, pregnant: true}
+    then: {floor: 2, add: 10, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Headache with visual disturbance / oedema in pregnancy suggests pre-eclampsia."
+
+  - id: OBS_ECLAMPSIA
+    title: "Seizure in pregnancy"
+    category: demographic
+    when: {any: [seizure], pregnant: true}
+    then: {floor: 1, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Eclampsia is a life-threatening obstetric emergency."
+
+  # ======================= BLEEDING / GI =================================
+  - id: GI_BLEED_SHOCK_SIGNS
+    title: "Haemorrhage with signs of shock"
+    category: syndrome
+    when: {any_groups: [[hematemesis, melena, hematochezia, bleeding, vaginal_bleeding], [dizziness, syncope, confusion, drowsiness]]}
+    then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Bleeding with dizziness/syncope/altered mentation suggests haemorrhagic shock."
+
+  - id: GI_UPPER_BLEED
+    title: "Upper GI bleeding"
+    category: syndrome
+    when: {any: [hematemesis, melena]}
+    then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Haematemesis/melaena require urgent risk stratification (Glasgow-Blatchford)."
+
+  - id: BLEED_SEVERE
+    title: "Severe / uncontrolled bleeding"
+    category: syndrome
+    when: {all: [bleeding], modifiers_all: {bleeding: [severe]}}
+    then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Uncontrollable major haemorrhage is an MTS red/orange discriminator."
+
+  - id: ABD_SURGICAL
+    title: "Abdominal pain with fever and vomiting"
+    category: syndrome
+    when: {all: [abdominal_pain], any: [fever, vomiting], min_any: 2}
+    then: {add: 10, floor: 3}
+    rationale: "Possible surgical abdomen (appendicitis, cholecystitis, obstruction)."
+
+  # ======================= TRAUMA / TOX / MENTAL HEALTH =================
+  - id: TRAUMA_HEAD_RED_FLAGS
+    title: "Head injury with red flags"
+    category: syndrome
+    when: {all: [head_injury], any: [vomiting, confusion, drowsiness, seizure, syncope, vision_problem]}
+    then: {floor: 2, add: 10, flags: [HEAD_INJURY_PATHWAY]}
+    rationale: "NICE CG176 — vomiting, LOC, amnesia, GCS drop or seizure after head injury warrant CT within 1 h."
+
+  - id: TRAUMA_SEVERE
+    title: "Severe burn or injury"
+    category: syndrome
+    when: {modified_any: {severe: [burn, injury]}}
+    then: {floor: 2}
+    rationale: "Major burns / severe trauma require emergency care."
+
+  - id: TOX_POISONING
+    title: "Poisoning / overdose"
+    category: syndrome
+    when: {any: [poisoning]}
+    then: {floor: 2, flags: [TOXICOLOGY_PATHWAY]}
+    rationale: "All intentional/accidental ingestions need toxicology assessment."
+
+  - id: MH_SUICIDE_RISK
+    title: "Suicidal ideation"
+    category: red_flag
+    when: {any: [suicidal_ideation]}
+    then: {floor: 2, flags: [MENTAL_HEALTH_CRISIS]}
+    rationale: "Active suicidal ideation requires same-hour mental-health risk assessment."
+
+  - id: MH_SUICIDE_ATTEMPT
+    title: "Suicidal ideation with self-poisoning"
+    category: red_flag
+    when: {all: [suicidal_ideation, poisoning]}
+    then: {floor: 1, add: 15, flags: [MENTAL_HEALTH_CRISIS, TOXICOLOGY_PATHWAY]}
+    rationale: "Intentional overdose is a life-threatening emergency."

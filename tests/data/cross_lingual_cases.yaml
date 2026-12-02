@@ -1,0 +1,302 @@
+# ---------------------------------------------------------------------------
+# Cross-lingual triage test corpus
+# ---------------------------------------------------------------------------
+# Each scenario is one clinical vignette expressed in Armenian, Russian and
+# English.  Every language variant must:
+#   * reach the expected triage level (`level`, or `level_at_most` = at least
+#     that urgent),
+#   * recognise all `concepts` (SNOMED CT keys) as present,
+#   * not report any `absent` concept as present,
+#   * (optionally) report `negated` concepts as negated.
+# Cross-lingual invariance — identical level in all three languages — is
+# asserted separately.
+# ---------------------------------------------------------------------------
+
+scenarios:
+  # ------------------------------------------------------------ P1 IMMEDIATE
+  - id: acs_high_risk
+    level: 1
+    concepts: [chest_pain, sweating, dyspnea]
+    flags: [ACS_PATHWAY]
+    texts:
+      en: "Crushing chest pain spreading to my left arm, I'm sweating and short of breath"
+      ru: "Давящая боль в груди, отдает в левую руку, весь в поту и задыхаюсь"
+      hy: "Սեղմող ցավ կրծքավանդակում, տալիս է ձախ ձեռքիս, քրտնում եմ և դժվար եմ շնչում"
+
+  - id: stroke_fast_positive
+    level: 1
+    concepts: [facial_droop, slurred_speech]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "My father suddenly has slurred speech and his face is drooping"
+      ru: "У отца внезапно нарушена речь и перекосило лицо"
+      hy: "Հայրիկիս դեմքը հանկարծակի ծռվել է և խոսքը անհասկանալի է դարձել"
+
+  - id: respiratory_arrest
+    level: 1
+    concepts: [respiratory_arrest]
+    flags: [RESUSCITATION]
+    texts:
+      en: "My grandmother collapsed and is not breathing"
+      ru: "Бабушка упала и не дышит"
+      hy: "Տատիկս ընկավ և չի շնչում"
+
+  - id: unconscious
+    level: 1
+    concepts: [unconscious]
+    texts:
+      en: "My husband is unconscious and not responding"
+      ru: "Муж без сознания и не реагирует"
+      hy: "Ամուսինս անգիտակից վիճակում է և չի արձագանքում"
+
+  - id: anaphylaxis
+    level: 1
+    concepts: [angioedema, dyspnea]
+    flags: [ANAPHYLAXIS_PATHWAY]
+    texts:
+      en: "After eating peanuts my lips and tongue are swelling and I can't breathe"
+      ru: "После орехов опухли губы и язык, не могу дышать"
+      hy: "Ընկույզ ուտելուց հետո շուրթերս և լեզուս ուռել են, չեմ կարողանում շնչել"
+
+  - id: meningococcal
+    level: 1
+    concepts: [fever, stiff_neck, rash]
+    flags: [MENINGITIS_SUSPECTED]
+    texts:
+      en: "High fever, stiff neck and a purple rash on the legs"
+      ru: "Высокая температура, ригидность шеи и сыпь на ногах"
+      hy: "Բարձր ջերմություն, պարանոցի կարկամություն և ցան ոտքերին"
+
+  - id: overdose_suicidal
+    level: 1
+    concepts: [poisoning, suicidal_ideation]
+    flags: [MENTAL_HEALTH_CRISIS, TOXICOLOGY_PATHWAY]
+    texts:
+      en: "She took too many pills because she wanted to kill herself"
+      ru: "Она наглоталась таблеток, хотела покончить с собой"
+      hy: "Նա շատ դեղահաբեր է կուլ տվել, ուզում էր ինքնասպան լինել"
+
+  - id: gi_bleed_shock
+    level: 1
+    concepts: [hematemesis, dizziness]
+    flags: [HAEMORRHAGE_PATHWAY]
+    texts:
+      en: "I vomited blood and now I feel dizzy"
+      ru: "Меня вырвало кровью, кружится голова"
+      hy: "Արյունով փսխեցի, գլուխս պտտվում է"
+
+  # ------------------------------------------------------------ P2 EMERGENT
+  - id: chest_pain_adult
+    level: 2
+    concepts: [chest_pain]
+    patient: {age_years: 52}
+    texts:
+      en: "Chest pain since this morning"
+      ru: "Боль в груди с утра"
+      hy: "Առավոտվանից կրծքավանդակի ցավ ունեմ"
+
+  - id: single_fast_sign
+    level: 2
+    concepts: [hemiparesis]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "Suddenly I can't lift my left arm"
+      ru: "Внезапно не могу поднять левую руку"
+      hy: "Հանկարծակի չեմ կարողանում բարձրացնել ձեռքս"
+
+  - id: thunderclap_headache
+    level: 2
+    concepts: [headache]
+    flags: [SAH_SUSPECTED]
+    texts:
+      en: "Sudden severe headache, the worst of my life"
+      ru: "Внезапная сильнейшая головная боль, худшая в жизни"
+      hy: "Հանկարծակի սաստիկ գլխացավ, կյանքիս ամենաուժեղը"
+
+  - id: seizure
+    level: 2
+    concepts: [seizure]
+    texts:
+      en: "My son had a seizure ten minutes ago"
+      ru: "У сына были судороги десять минут назад"
+      hy: "Տղաս ցնցումներ է ունեցել տասը րոպե առաջ"
+
+  - id: suicidal_ideation
+    level: 2
+    concepts: [suicidal_ideation]
+    flags: [MENTAL_HEALTH_CRISIS]
+    texts:
+      en: "I don't want to live anymore, I keep thinking about suicide"
+      ru: "Я не хочу жить, постоянно думаю о суициде"
+      hy: "Չեմ ուզում ապրել, անընդհատ մտածում եմ ինքնասպանության մասին"
+
+  - id: infant_fever
+    level: 2
+    concepts: [fever]
+    flags: [PAEDIATRIC_PATHWAY]
+    texts:
+      en: "My 2 month old baby has a temperature of 38.3"
+      ru: "У моего 2-месячного малыша температура 38,3"
+      hy: "Իմ 2 ամսական երեխան ունի 38.3 ջերմություն"
+
+  - id: pregnancy_bleeding
+    level: 2
+    concepts: [abdominal_pain]
+    flags: [OBSTETRIC_PATHWAY]
+    expect_pregnant: true
+    texts:
+      en: "I am 10 weeks pregnant and have vaginal bleeding with abdominal pain"
+      ru: "Я на 10 неделе беременности, кровянистые выделения и боль внизу живота"
+      hy: "10 շաբաթական հղի եմ, արյունահոսություն և որովայնի ցավ ունեմ"
+
+  - id: elderly_pneumonia
+    level: 2
+    concepts: [fever, dyspnea]
+    flags: [SEPSIS_SCREEN]
+    texts:
+      en: "I'm 78, I have a fever and shortness of breath"
+      ru: "Мне 78 лет, температура и одышка"
+      hy: "78 տարեկան եմ, ջերմություն ունեմ և շնչահեղձություն"
+
+  - id: elderly_head_injury
+    level: 2
+    concepts: [head_injury]
+    flags: [HEAD_INJURY_PATHWAY]
+    texts:
+      en: "My 80-year-old grandmother fell and hit her head"
+      ru: "Моя 80-летняя бабушка упала и ударилась головой"
+      hy: "80 տարեկան տատիկս ընկել է և գլուխը խփել"
+
+  - id: asthma_exacerbation
+    level: 2
+    concepts: [wheezing, dyspnea]
+    patient: {comorbidities: [asthma]}
+    texts:
+      en: "I'm wheezing and short of breath"
+      ru: "Свистящее дыхание и одышка"
+      hy: "Սուլող շնչառություն ունեմ և շնչահեղձություն"
+
+  - id: fever_immunocompromised
+    level: 2
+    concepts: [fever]
+    patient: {comorbidities: [immunocompromised]}
+    texts:
+      en: "I have had a fever since this morning"
+      ru: "С утра температура"
+      hy: "Առավոտից ջերմություն ունեմ"
+
+  # ------------------------------------------------------------ P3 URGENT
+  - id: high_fever_flu
+    level: 3
+    concepts: [fever, chills, myalgia]
+    texts:
+      en: "Temperature 39.8, chills and body aches"
+      ru: "Температура 39,8, озноб, ломота в теле"
+      hy: "Ջերմությունս 39.8 է, դողում եմ, մարմինս ջարդված է"
+
+  - id: child_gastroenteritis
+    level: 3
+    concepts: [vomiting, diarrhea]
+    patient: {age_years: 3}
+    texts:
+      en: "Vomiting and diarrhea since last night"
+      ru: "Со вчерашнего вечера рвота и понос"
+      hy: "Երեկ երեկոյից փսխում է և փորլուծություն ունի"
+
+  - id: diabetic_vomiting
+    level: 3
+    concepts: [vomiting, abdominal_pain]
+    patient: {comorbidities: [diabetes]}
+    texts:
+      en: "Vomiting and stomach pain"
+      ru: "Рвота и боль в животе"
+      hy: "Փսխում և որովայնի ցավ"
+
+  - id: surgical_abdomen
+    level_at_most: 3
+    concepts: [abdominal_pain, fever, vomiting]
+    texts:
+      en: "Severe abdominal pain with fever and vomiting"
+      ru: "Сильная боль в животе, температура и рвота"
+      hy: "Ուժեղ որովայնի ցավ, ջերմություն և փսխում"
+
+  # ------------------------------------------------------------ P4 STANDARD
+  - id: simple_headache
+    level: 4
+    concepts: [headache]
+    texts:
+      en: "I have had a headache since yesterday"
+      ru: "Со вчерашнего дня болит голова"
+      hy: "Երեկվանից գլուխս ցավում է"
+
+  - id: adult_gastroenteritis
+    level: 4
+    concepts: [vomiting, diarrhea]
+    texts:
+      en: "Vomiting and diarrhea since last night"
+      ru: "Со вчерашнего вечера рвота и понос"
+      hy: "Երեկ երեկոյից փսխում եմ և փորլուծություն ունեմ"
+
+  - id: urinary_infection
+    level: 4
+    concepts: [dysuria]
+    texts:
+      en: "It burns when I pee"
+      ru: "Больно мочиться, жжение при мочеиспускании"
+      hy: "Միզելիս ցավ եմ զգում"
+
+  # ------------------------------------------------------------ P5 NON-URGENT
+  - id: common_cold
+    level: 5
+    concepts: [runny_nose, sore_throat]
+    absent: [fever]
+    negated: [fever]
+    texts:
+      en: "Runny nose and a mild sore throat for two days, no fever"
+      ru: "Насморк и немного першит в горле второй день, температуры нет"
+      hy: "Երկու օր է քթահոսություն ունեմ և կոկորդս մի քիչ ցավում է, ջերմություն չկա"
+
+  - id: negated_red_flags
+    level: 5
+    concepts: [cough]
+    absent: [chest_pain, dyspnea]
+    negated: [chest_pain, dyspnea]
+    texts:
+      en: "No chest pain, no shortness of breath, just a mild cough"
+      ru: "Боли в груди нет, одышки нет, только небольшой кашель"
+      hy: "Կրծքավանդակի ցավ չկա, շնչահեղձություն չկա, միայն թեթև հազ"
+
+  - id: normal_temperature
+    level: 5
+    concepts: [headache]
+    absent: [fever]
+    texts:
+      en: "Temperature 36.6, slight headache"
+      ru: "Температура 36,6, немного болит голова"
+      hy: "Ջերմությունս 36.6 է, գլուխս մի քիչ ցավում է"
+
+  - id: chronic_back_pain
+    level: 5
+    concepts: [back_pain]
+    texts:
+      en: "Lower back pain for several months"
+      ru: "Боль в пояснице уже несколько месяцев"
+      hy: "Մեջքս ցավում է մի քանի ամիս"
+
+  - id: insomnia
+    level: 5
+    concepts: [insomnia]
+    texts:
+      en: "I can't sleep at night"
+      ru: "Не могу уснуть по ночам"
+      hy: "Գիշերները չեմ կարողանում քնել"
+
+# Benign administrative messages: must produce NO findings in any language
+# (guards against semantic-layer false positives).
+no_findings:
+  - "Hello, I would like to book a routine check-up next week"
+  - "Can I reschedule my appointment to Friday afternoon?"
+  - "Здравствуйте, хочу записаться к терапевту на следующей неделе"
+  - "Можно перенести мой приём на пятницу?"
+  - "Բարև ձեզ, ուզում եմ գրանցվել թերապևտի մոտ հաջորդ շաբաթ"
+  - "Կարո՞ղ եմ տեղափոխել իմ այցը ուրբաթ օրը"

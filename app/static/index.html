@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triage Console</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #18202b; --muted: #5b6676; --faint: #8a94a3;
+    --border: #dfe4ea; --soft: #f0f3f7; --accent: #2458c6; --accent-hover: #1d4aa8; --on-accent: #ffffff;
+    --focus: #2458c6; --code: #edf0f4; --danger: #b42318;
+    --p1: #c62828; --p1-soft: #fdecec; --p2: #e2590b; --p2-soft: #fff1e6; --p3: #b98900; --p3-soft: #fff8dd;
+    --p4: #2e7d32; --p4-soft: #e9f5ea; --p5: #1565c0; --p5-soft: #e8f1fc;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1318; --panel: #181e26; --text: #e7ebf0; --muted: #a0abba; --faint: #76818f;
+      --border: #2a323d; --soft: #1f2630; --accent: #6d9cff; --accent-hover: #8db2ff; --on-accent: #0b1220;
+      --focus: #8db2ff; --code: #222a35; --danger: #ff8a80;
+      --p1-soft: #3a1b1b; --p2-soft: #3a2614; --p3-soft: #362d10; --p4-soft: #18301a; --p5-soft: #152739;
+      --p3: #e0b000; --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans Armenian", sans-serif;
+         background: var(--bg); color: var(--text); }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+
+  header { background: var(--panel); border-bottom: 1px solid var(--border); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0 12px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-size: 19px; }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+  .server { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.ok { background: #2e7d32; } .dot.bad { background: var(--danger); }
+  .howto { display: flex; gap: 8px 22px; flex-wrap: wrap; padding: 0 0 14px; margin: 0; list-style: none; font-size: 13.5px; color: var(--muted); }
+  .howto li { display: flex; align-items: center; gap: 8px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+         background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; flex: none; }
+
+  main.wrap { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 20px; padding-top: 20px; padding-bottom: 32px; align-items: start; }
+  @media (max-width: 960px) { main.wrap { grid-template-columns: minmax(0, 1fr); } aside .card { position: static; } .alerts { max-height: none; } }
+  @media (max-width: 520px) { .wrap { padding: 0 16px; } }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
+  .card + .card { margin-top: 16px; }
+  .step-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 16px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  .optional { font-weight: 400; color: var(--faint); font-size: 13px; }
+
+  textarea { width: 100%; min-height: 110px; padding: 12px; font: inherit; font-size: 16px; color: var(--text);
+             background: var(--bg); border: 1px solid var(--border); border-radius: 10px; resize: vertical; }
+  textarea::placeholder { color: var(--faint); }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 0; }
+  .examples span { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  .chip { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+          background: var(--soft); color: var(--text); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .chip small { color: var(--muted); margin-left: 4px; }
+  .counter { text-align: right; font-size: 12px; color: var(--faint); margin-top: 4px; }
+
+  details.patient { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+  details.patient > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 10px; }
+  details.patient > summary::-webkit-details-marker { display: none; }
+  details.patient > summary .chev { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 400; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+  .field label, .field legend { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; padding: 0; }
+  .field input[type=number], .field select { width: 100%; padding: 8px 10px; font: inherit; color: var(--text);
+            background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  fieldset.field { border: 0; margin: 0; padding: 0; grid-column: 1 / -1; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .check { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--border);
+           border-radius: 8px; font-size: 13.5px; cursor: pointer; background: var(--bg); }
+  .check:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+  .field .help { font-size: 12px; color: var(--faint); margin-top: 4px; }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  @media (max-width: 520px) { .actions { grid-template-columns: 1fr; } }
+  .action { text-align: left; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+            background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
+  .action strong { display: block; font-size: 15px; }
+  .action span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .action.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .action.primary span { color: var(--on-accent); opacity: .85; }
+  .action.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .action:not(.primary):hover:not(:disabled) { border-color: var(--accent); }
+  .action:disabled { opacity: .5; cursor: not-allowed; }
+  .action.loading strong::after { content: " …"; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: 12.5px; color: var(--faint); }
+  .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13px; padding: 2px 4px; }
+  .error { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--p1-soft); color: var(--danger); font-size: 14px; }
+
+  /* ---------- result ---------- */
+  .result-empty { text-align: center; color: var(--muted); padding: 28px 12px; }
+  .result-empty b { color: var(--text); display: block; margin-bottom: 4px; }
+  .verdict { border-radius: 12px; padding: 18px; border: 1px solid; }
+  .verdict.L1 { background: var(--p1-soft); border-color: var(--p1); } .verdict.L2 { background: var(--p2-soft); border-color: var(--p2); }
+  .verdict.L3 { background: var(--p3-soft); border-color: var(--p3); } .verdict.L4 { background: var(--p4-soft); border-color: var(--p4); }
+  .verdict.L5 { background: var(--p5-soft); border-color: var(--p5); }
+  .verdict-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .level { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 12px; color: #fff; font-weight: 800; font-size: 20px; flex: none; }
+  .L1 .level { background: var(--p1); } .L2 .level { background: var(--p2); } .L3 .level { background: var(--p3); color: #1b1f24; }
+  .L4 .level { background: var(--p4); } .L5 .level { background: var(--p5); }
+  .verdict h3 { margin: 0; font-size: 19px; }
+  .verdict .sub { color: var(--muted); font-size: 13.5px; }
+  .advice { margin: 14px 0 0; font-size: 16px; line-height: 1.5; padding: 12px 14px; background: var(--panel); border-radius: 8px; }
+  .advice small { display: block; color: var(--faint); font-size: 12px; margin-bottom: 4px; }
+  .booking { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: var(--panel); display: flex; gap: 12px; align-items: flex-start; }
+  .booking .icon { font-size: 20px; line-height: 1; }
+  .booking b { display: block; }
+  .booking span { color: var(--muted); font-size: 13.5px; }
+  .review { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel); border-left: 4px solid var(--p3); font-size: 14px; }
+
+  h4 { margin: 20px 0 8px; font-size: 14px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { padding: 6px 10px; border-radius: 8px; background: var(--soft); border: 1px solid var(--border); font-size: 13.5px; }
+  .pill q { color: var(--muted); font-size: 12.5px; }
+  .pill .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--code); color: var(--muted); margin-left: 4px; }
+  .pill.neg { text-decoration: line-through; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+
+  details.tech { margin-top: 18px; border: 1px solid var(--border); border-radius: 10px; }
+  details.tech > summary { padding: 12px 14px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  details.tech > div { padding: 0 14px 14px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  td.pts { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 700; border-bottom: 0; }
+
+  /* ---------- staff panel ---------- */
+  aside { align-self: stretch; }
+  aside .card { position: sticky; top: 16px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-head h2 { margin: 0; font-size: 16px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--p1); color: #fff; }
+  .badge.zero { background: var(--soft); color: var(--muted); }
+  .acting { display: flex; gap: 8px; align-items: center; margin: 12px 0; font-size: 13px; }
+  .acting select { flex: 1; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  .filters { display: flex; gap: 6px; margin-bottom: 12px; }
+  .filters button { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
+  .filters button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .alerts { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 260px); overflow-y: auto; }
+  .alert { border: 1px solid var(--border); border-left-width: 5px; border-radius: 10px; padding: 12px; background: var(--panel); }
+  .alert.CRITICAL { border-left-color: var(--p1); } .alert.HIGH { border-left-color: var(--p2); } .alert.NORMAL { border-left-color: var(--p3); }
+  .alert.done { opacity: .65; }
+  .alert.new { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 4px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
+  .alert-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .prio { font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+  .CRITICAL .prio { color: var(--p1); } .HIGH .prio { color: var(--p2); } .NORMAL .prio { color: var(--p3); }
+  .when { font-size: 12px; color: var(--faint); white-space: nowrap; }
+  .alert .title { font-weight: 600; margin: 2px 0 4px; }
+  .alert .summary { font-size: 13px; color: var(--muted); }
+  .alert .status { font-size: 12.5px; margin-top: 8px; color: var(--muted); }
+  .alert .ack { margin-top: 10px; font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 12px; border-radius: 8px;
+                border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  .alert .ok { margin-top: 8px; font-size: 13px; color: var(--p4); font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); font-size: 13.5px; padding: 18px 8px; border: 1px dashed var(--border); border-radius: 10px; }
+
+  footer { text-align: center; color: var(--faint); font-size: 12px; padding: 0 16px 28px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <h1>Medical Triage Console</h1>
+        <p>Describe symptoms in Armenian, Russian or English. The system estimates how urgent they are.</p>
+      </div>
+      <div class="server" id="server"><span class="dot"></span><span>Connecting…</span></div>
+    </div>
+    <ol class="howto" aria-label="How to use">
+      <li><span class="num">1</span>Describe the symptoms</li>
+      <li><span class="num">2</span>Add patient details (optional)</li>
+      <li><span class="num">3</span>Check urgency or book an appointment</li>
+      <li><span class="num">4</span>Urgent cases appear in the staff panel on the right</li>
+    </ol>
+  </div>
+</header>
+
+<main class="wrap">
+  <div>
+    <section class="card" aria-labelledby="s1">
+      <h2 class="step-title" id="s1"><span class="num">1</span>What are the symptoms?</h2>
+      <p class="hint">Write in your own words, in any of the three languages. Mention how strong it is and since when, if you can.</p>
+      <label for="text" class="sr">Symptom description</label>
+      <textarea id="text" maxlength="4000" placeholder="e.g. “Sharp chest pain since this morning, spreading to my left arm”  ·  “Болит голова и температура 38,5”  ·  “Գլուխս ցավում է”"></textarea>
+      <div class="counter"><span id="count">0</span> / 4000</div>
+      <div class="examples" id="examples"><span>Or try an example:</span></div>
+
+      <details class="patient" id="patient-box">
+        <summary><span class="num">2</span>Patient details <span class="optional">(optional — improves accuracy)</span><span class="chev" id="patient-summary">Show</span></summary>
+        <div class="fields">
+          <div class="field">
+            <label for="age">Age (years)</label>
+            <input type="number" id="age" min="0" max="120" step="0.1" inputmode="decimal" placeholder="e.g. 45">
+            <div class="help">Babies: 0.25 = 3 months</div>
+          </div>
+          <div class="field">
+            <label for="sex">Sex</label>
+            <select id="sex"><option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option></select>
+          </div>
+          <fieldset class="field">
+            <legend>Known conditions</legend>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="pregnant"> Pregnant</label>
+              <label class="check"><input type="checkbox" class="cm" value="diabetes"> Diabetes</label>
+              <label class="check"><input type="checkbox" class="cm" value="heart_disease"> Heart disease</label>
+              <label class="check"><input type="checkbox" class="cm" value="hypertension"> High blood pressure</label>
+              <label class="check"><input type="checkbox" class="cm" value="asthma"> Asthma</label>
+              <label class="check"><input type="checkbox" class="cm" value="copd"> COPD</label>
+              <label class="check"><input type="checkbox" class="cm" value="immunocompromised"> Weakened immune system</label>
+            </div>
+          </fieldset>
+        </div>
+      </details>
+
+      <div class="actions" role="group" aria-label="Step 3: choose an action">
+        <button class="action primary" id="btn-triage" disabled>
+          <strong>Check urgency</strong><span>See how urgent it is and why. Nothing is booked.</span>
+        </button>
+        <button class="action" id="btn-book" disabled>
+          <strong>Request appointment</strong><span>Books a visit — or stops it and alerts staff if urgent.</span>
+        </button>
+      </div>
+      <div class="row-between">
+        <span>Tip: press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to check urgency</span>
+        <button class="linkbtn" id="btn-clear">Clear form</button>
+      </div>
+      <div id="error" class="error" role="alert" hidden></div>
+    </section>
+
+    <section class="card" aria-labelledby="res-title" aria-live="polite">
+      <h2 class="step-title" id="res-title">Result</h2>
+      <div id="result">
+        <div class="result-empty"><b>No result yet</b>Describe symptoms above, then choose <i>Check urgency</i> or <i>Request appointment</i>.</div>
+      </div>
+    </section>
+  </div>
+
+  <aside aria-labelledby="staff-title">
+    <section class="card">
+      <div class="panel-head">
+        <h2 id="staff-title">Staff alerts</h2>
+        <span class="badge zero" id="pending-badge" title="Alerts waiting for a response">0 waiting</span>
+      </div>
+      <p class="hint" style="margin:6px 0 0">The clinician's view. When an appointment request is urgent, booking is stopped and the on-duty team is alerted here. Unanswered alerts escalate to a more senior doctor.</p>
+      <div class="acting">
+        <label for="acting">Acting as</label>
+        <select id="acting"></select>
+      </div>
+      <div class="filters" role="group" aria-label="Filter alerts">
+        <button data-filter="open" aria-pressed="true">Waiting</button>
+        <button data-filter="all" aria-pressed="false">All</button>
+      </div>
+      <div class="alerts" id="alerts"></div>
+    </section>
+  </aside>
+</main>
+
+<footer>Decision-support prototype — not a medical device. In an emergency call 911 / 103.</footer>
+
+<script>
+const API = "/api/v1";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const EXAMPLES = [
+  ["Chest pain", "Armenian", "Կուրծքս ուժեղ ցավում է, տալիս է ձախ ձեռքիս, սառը քրտինք է գալիս"],
+  ["Possible stroke", "Russian", "У отца внезапно перекосило лицо и нарушена речь"],
+  ["Common cold", "English", "Runny nose and a mild sore throat for two days, no fever"],
+  ["Baby with fever", "Armenian", "Իմ 2 ամսական երեխան ունի 38.5 ջերմություն"],
+  ["“No fever” etc.", "Russian", "Голова не болит, температуры нет, но сильный кашель"],
+  ["Typos", "English", "I have a terible hedache and feel nauseus"],
+];
+const LEVEL_INFO = {
+  1: { title: "Emergency", what: "Life-threatening — needs help immediately", wait: "Immediately" },
+  2: { title: "Very urgent", what: "Needs a clinician within 10 minutes", wait: "≤ 10 min" },
+  3: { title: "Urgent", what: "Should be seen today, within about an hour", wait: "≤ 1 hour" },
+  4: { title: "Standard", what: "A normal appointment within a few hours is fine", wait: "≤ 4 hours" },
+  5: { title: "Non-urgent", what: "Routine appointment or self-care", wait: "Routine" },
+};
+const BOOKING_INFO = {
+  INTERCEPTED_EMERGENCY: ["⛔", "Booking stopped — emergency", "No appointment was made. The patient is told to call an ambulance and the on-duty doctor has been alerted (critical priority)."],
+  INTERCEPTED_CALLBACK: ["📞", "Booking paused — doctor will call back", "The on-duty team has been alerted and will call the patient within 10 minutes."],
+  PENDING_NURSE_REVIEW: ["🕑", "Booking on hold — nurse review", "The symptoms could not be interpreted confidently, so a triage nurse will review the request before anything is booked."],
+  FAST_TRACKED: ["⚡", "Urgent same-day appointment booked", "Staff have been notified of the fast-tracked visit."],
+  CONFIRMED: ["✅", "Appointment booked", "No staff alert needed."],
+};
+const LANG_NAMES = { hy: "Armenian", ru: "Russian", en: "English", unknown: "Unknown" };
+const REVIEW_TEXT = {
+  no_recognised_symptoms: "no symptoms were recognised",
+  low_extraction_confidence: "some symptoms were only matched approximately",
+  high_acuity_driven_by_fuzzy_match: "an urgent result depends on an approximate (typo-tolerant) match",
+  language_not_identified: "the language could not be identified",
+};
+
+/* ---------------- form ---------------- */
+EXAMPLES.forEach(([label, lang, text]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip";
+  b.innerHTML = `${esc(label)}<small>${esc(lang)}</small>`;
+  b.title = text;
+  b.setAttribute("aria-label", `Example: ${label} (${lang})`);
+  b.onclick = () => { $("text").value = text; onTextChange(); $("text").focus(); };
+  $("examples").appendChild(b);
+});
+
+function updateButtons() {
+  const n = $("text").value.trim().length;
+  $("count").textContent = $("text").value.length;
+  $("btn-triage").disabled = $("btn-book").disabled = n < 2;
+}
+function onTextChange() { updateButtons(); hideError(); }
+$("text").addEventListener("input", onTextChange);
+$("text").addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !$("btn-triage").disabled) { e.preventDefault(); runTriage(); }
+});
+
+function updatePatientSummary() {
+  const box = $("patient-box");
+  const parts = [];
+  if ($("age").value) parts.push(`${$("age").value} y`);
+  if ($("sex").value) parts.push($("sex").value);
+  if ($("pregnant").checked) parts.push("pregnant");
+  const cms = document.querySelectorAll(".cm:checked").length;
+  if (cms) parts.push(`${cms} condition${cms > 1 ? "s" : ""}`);
+  $("patient-summary").textContent = box.open ? "Hide" : (parts.length ? parts.join(" · ") + " — edit" : "Show");
+}
+$("patient-box").addEventListener("toggle", updatePatientSummary);
+document.querySelectorAll("#patient-box input, #patient-box select").forEach(el => {
+  el.addEventListener("change", updatePatientSummary);
+  el.addEventListener("input", hideError);
+});
+$("pregnant").addEventListener("change", () => { if ($("pregnant").checked && !$("sex").value) $("sex").value = "female"; updatePatientSummary(); });
+
+$("btn-clear").onclick = () => {
+  $("text").value = ""; $("age").value = ""; $("sex").value = ""; $("pregnant").checked = false;
+  document.querySelectorAll(".cm").forEach(c => c.checked = false);
+  $("result").innerHTML = `<div class="result-empty"><b>No result yet</b>Describe symptoms above, then choose <i>Check urgency</i> or <i>Request appointment</i>.</div>`;
+  onTextChange(); updatePatientSummary(); $("text").focus();
+};
+
+function payload() {
+  const patient = { comorbidities: [...document.querySelectorAll(".cm:checked")].map(c => c.value) };
+  const age = $("age").value;
+  if (age !== "") patient.age_years = parseFloat(age);
+  if ($("sex").value) patient.sex = $("sex").value;
+  if ($("pregnant").checked) patient.pregnant = true;
+  return { text: $("text").value.trim(), patient };
+}
+
+function showError(msg) {
+  $("error").textContent = "⚠ " + msg; $("error").hidden = false;
+  $("error").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function hideError() { $("error").hidden = true; }
+
+async function post(path, body) {
+  const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 422) {
+    const detail = (await r.json()).detail || [];
+    const first = detail[0] || {};
+    const field = (first.loc || []).slice(-1)[0];
+    const names = { age_years: "Age", text: "Symptom description", comorbidities: "Known conditions" };
+    throw new Error(`${names[field] || "Input"}: ${first.msg || "please check the value"}`);
+  }
+  if (!r.ok) throw new Error(`The server returned an error (${r.status}). Please try again.`);
+  return r.json();
+}
+
+async function withLoading(btn, fn) {
+  const other = btn === $("btn-triage") ? $("btn-book") : $("btn-triage");
+  btn.classList.add("loading"); btn.disabled = other.disabled = true; hideError();
+  try { await fn(); }
+  catch (e) { showError(e.message.includes("Failed to fetch") ? "Cannot reach the server. Is it running?" : e.message); }
+  finally { btn.classList.remove("loading"); updateButtons(); }
+}
+
+async function runTriage() {
+  await withLoading($("btn-triage"), async () => render(await post("/triage", payload())));
+}
+async function runBooking() {
+  await withLoading($("btn-book"), async () => {
+    const b = await post("/bookings", { patient_id: "DEMO-" + String(Date.now()).slice(-4), ...payload() });
+    render(b.triage, b);
+    await refreshAlerts(b.alert_id);
+  });
+}
+$("btn-triage").onclick = runTriage;
+$("btn-book").onclick = runBooking;
+
+/* ---------------- result ---------------- */
+function render(t, booking) {
+  const p = t.priority, info = LEVEL_INFO[p.level];
+  const lang = LANG_NAMES[t.language.detected] || t.language.detected;
+  let h = `<div class="verdict L${p.level}">
+    <div class="verdict-head">
+      <div class="level" aria-hidden="true">P${p.level}</div>
+      <div><h3>${info.title} <span class="sub">· ${esc(p.label)}</span></h3>
+        <div class="sub">${info.what}</div></div>
+    </div>`;
+  if (booking) {
+    const [icon, title, text] = BOOKING_INFO[booking.status] || ["ℹ️", booking.status, ""];
+    let extra = "";
+    if (booking.appointment) {
+      const d = new Date(booking.appointment.slot_start);
+      extra = ` Time: <b style="display:inline">${d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}</b>.`;
+    }
+    if (booking.alert_id) extra += ` It now appears under <i>Staff alerts</i>.`;
+    h += `<div class="booking"><div class="icon" aria-hidden="true">${icon}</div><div><b>${title}</b><span>${text}${extra}</span></div></div>`;
+  }
+  h += `<div class="advice"><small>Message shown to the patient (${esc(LANG_NAMES[t.language.response_language] || "")})</small>${esc(booking ? booking.message : t.recommendation)}</div>`;
+  if (t.requires_human_review) {
+    h += `<div class="review"><b>Needs a human check:</b> ${t.review_reasons.map(r => REVIEW_TEXT[r] || r).join("; ")}.</div>`;
+  }
+  h += `</div>`;
+
+  h += `<h4>What the system understood</h4>`;
+  if (t.findings.length) {
+    h += `<div class="pills">` + t.findings.map(f => `<div class="pill">${esc(f.term)} <q>${esc(f.evidence)}</q>${
+      f.modifiers.map(m => `<span class="tag">${esc(m)}</span>`).join("")}${f.source === "semantic" ? `<span class="tag" title="Matched approximately (typo-tolerant)">approx.</span>` : ""}</div>`).join("") + `</div>`;
+  } else {
+    h += `<p class="hint">No symptoms recognised. Try describing what the patient feels (pain, fever, breathing, etc.).</p>`;
+  }
+  if (t.negated_findings.length) {
+    h += `<h4>Mentioned as <i>not</i> present</h4><div class="pills">` +
+      t.negated_findings.map(f => `<div class="pill neg" title="Negated by “${esc(f.negation_cue)}”">${esc(f.term)}</div>`).join("") + `</div>`;
+  }
+  const d = t.demographics;
+  const used = [];
+  if (d.age_years != null) used.push(`Age ${d.age_years}${(d.sources.age_years || "").startsWith("text") ? " (from text)" : ""}`);
+  if (d.pregnant) used.push("Pregnant");
+  if (d.comorbidities.length) used.push(d.comorbidities.join(", ").replace(/_/g, " "));
+  if (t.vitals.temperature_c != null) used.push(`Temperature ${t.vitals.temperature_c} °C`);
+  h += `<div class="meta"><span>Language: <b>${esc(lang)}</b>${t.language.mixed ? " (mixed)" : ""}</span>
+        <span>Patient: ${used.length ? esc(used.join(" · ")) : "no details given"}</span>
+        <span>Processed in ${t.processing_ms} ms</span></div>`;
+
+  // Technical reasoning for clinicians
+  const total = t.score_breakdown.reduce((s, c) => s + c.points, 0);
+  h += `<details class="tech"><summary>Clinical reasoning — codes, rules and score (for staff)</summary><div>
+    <h4>SNOMED CT codes</h4><div class="scroll"><table>
+      <tr><th>Code</th><th>Concept</th><th>Patient's words</th><th>Source</th></tr>
+      ${t.findings.map(f => `<tr><td><code>${f.sctid}</code></td><td>${esc(f.fsn)}</td><td>“${esc(f.evidence)}”</td><td>${f.source} · ${f.confidence}</td></tr>`).join("") || `<tr><td colspan="4">none</td></tr>`}
+    </table></div>
+    <h4>Rules that fired</h4>${t.fired_rules.length ? `<div class="scroll"><table>
+      <tr><th>Rule</th><th>Effect</th><th>Why</th></tr>
+      ${t.fired_rules.map(r => `<tr><td><b>${esc(r.title)}</b><br><code>${r.id}</code></td><td>${r.floor ? `at least P${r.floor}` : "—"}</td><td>${esc(r.rationale)}</td></tr>`).join("")}
+    </table></div>` : `<p class="hint">None — the level comes from the score alone.</p>`}
+    <h4>Score (0–100)</h4><div class="scroll"><table>
+      ${t.score_breakdown.map(c => `<tr><td>${esc(c.component)}</td><td><code>${esc(c.reference)}</code></td><td class="pts">${c.points > 0 ? "+" : ""}${c.points}</td><td>${esc(c.detail)}</td></tr>`).join("")}
+      <tr class="total"><td colspan="2">Final score${p.raised_by_rule ? " (raised by a safety rule)" : ""}</td><td class="pts">${p.score}</td><td>sum ${Math.round(total * 10) / 10}, capped to 0–100</td></tr>
+    </table></div>
+  </div></details>`;
+  $("result").innerHTML = h;
+  $("result").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ---------------- staff panel ---------------- */
+let filter = "open";
+let known = new Set();
+let lastSig = "";
+document.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
+  filter = b.dataset.filter;
+  document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  refreshAlerts();
+});
+
+async function loadStaff() {
+  try {
+    const staff = await (await fetch(API + "/staff?on_duty=true")).json();
+    $("acting").innerHTML = staff.map(s => `<option value="${s.staff_id}">${esc(s.name)}</option>`).join("");
+  } catch (e) { /* ignore */ }
+}
+
+function ago(iso) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+async function refreshAlerts(highlight) {
+  let alerts;
+  try {
+    alerts = await (await fetch(API + "/alerts")).json();
+    setServer(true);
+  } catch (e) { setServer(false); return; }
+  const open = alerts.filter(a => a.status !== "ACKNOWLEDGED");
+  const badge = $("pending-badge");
+  badge.textContent = `${open.length} waiting`;
+  badge.classList.toggle("zero", open.length === 0);
+  const list = filter === "open" ? open : alerts;
+  // Only rebuild the DOM when something changed, so buttons are never swapped
+  // out from under the user's cursor; otherwise just refresh the "x ago" labels.
+  const sig = filter + "|" + $("acting").value + "|" + list.map(a => a.alert_id + a.status + a.assigned_to).join(",");
+  if (sig === lastSig && !highlight) {
+    document.querySelectorAll(".alert .when").forEach(el => el.textContent = ago(el.dataset.at));
+    return;
+  }
+  lastSig = sig;
+  if (!list.length) {
+    $("alerts").innerHTML = `<div class="empty">${alerts.length ? "All alerts have been handled. ✓" :
+      "No alerts yet.<br>Try <b>Request appointment</b> with an urgent example (e.g. “Possible stroke”) to see one arrive here."}</div>`;
+  } else {
+    const staffName = id => [...$("acting").options].find(o => o.value === id)?.text || id;
+    $("alerts").innerHTML = list.map(a => {
+      const fresh = !known.has(a.alert_id) && known.size > 0 || a.alert_id === highlight;
+      const status = a.status === "ESCALATED" ? `Escalated to ${esc(staffName(a.assigned_to))}` :
+                     a.assigned_to ? `Sent to ${esc(staffName(a.assigned_to))}` : "Waiting for a free clinician";
+      return `<article class="alert ${a.priority}${a.status === "ACKNOWLEDGED" ? " done" : ""}${fresh ? " new" : ""}">
+        <div class="alert-top"><span class="prio">${a.priority}</span><span class="when" data-at="${a.created_at}">${ago(a.created_at)}</span></div>
+        <div class="title">${esc(a.title)}</div>
+        <div class="summary">${esc(a.summary)}</div>
+        ${a.status === "ACKNOWLEDGED"
+          ? `<div class="ok">✓ Handled by ${esc(staffName(a.acknowledged_by))}</div>`
+          : `<div class="status">${status}</div><button class="ack" data-id="${a.alert_id}">I'm handling this</button>`}
+      </article>`;
+    }).join("");
+    document.querySelectorAll(".ack").forEach(b => b.onclick = () => acknowledge(b.dataset.id, b));
+  }
+  alerts.forEach(a => known.add(a.alert_id));
+}
+
+async function acknowledge(id, btn) {
+  btn.disabled = true; btn.textContent = "Saving…";
+  try { await post(`/alerts/${id}/acknowledge`, { staff_id: $("acting").value || "D-01", note: "Handled from console" }); }
+  catch (e) { btn.disabled = false; btn.textContent = "Try again"; return; }
+  refreshAlerts();
+}
+
+function setServer(ok) {
+  $("server").innerHTML = `<span class="dot ${ok ? "ok" : "bad"}"></span><span>${ok ? "System online" : "Server unreachable"}</span>`;
+}
+
+onTextChange(); updatePatientSummary();
+loadStaff().then(() => refreshAlerts());
+setInterval(refreshAlerts, 3000);
+</script>
+</body>
+</html>

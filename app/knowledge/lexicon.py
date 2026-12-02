@@ -1,0 +1,177 @@
+"""Multilingual lexicon compiler.
+
+Turns the declarative ``lexicon.yaml`` into compiled matchers:
+
+* :class:`PhraseMatcher`    – a single regular expression;
+* :class:`ProximityMatcher` – two stems that must co-occur (in any order)
+  within a token window inside one clause.  This is the "regex-semantic"
+  core that handles the free word order and rich morphology of Armenian
+  and Russian.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Pattern, Tuple, Union
+
+import yaml
+
+from app.knowledge.ontology import SUPPORTED_LANGUAGES, SnomedOntology
+
+
+class LexiconError(ValueError):
+    """Raised when lexicon data is malformed or references unknown concepts."""
+
+
+def compile_bounded(pattern: str) -> Pattern[str]:
+    """Compile ``pattern`` wrapped in Unicode-aware word boundaries."""
+    try:
+        return re.compile(rf"(?<!\w)(?:{pattern})(?!\w)", re.UNICODE)
+    except re.error as exc:  # pragma: no cover - surfaced by tests
+        raise LexiconError(f"Invalid regex {pattern!r}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class PhraseMatcher:
+    concept_key: str
+    lang: str
+    regex: Pattern[str]
+
+    @property
+    def description(self) -> str:
+        return f"phrase:{self.lang}:{self.regex.pattern[12:-7]}"
+
+
+@dataclass(frozen=True)
+class ProximityMatcher:
+    concept_key: str
+    lang: str
+    stem_a: str
+    stem_b: str
+    regex_a: Pattern[str]
+    regex_b: Pattern[str]
+    window: int
+
+    @property
+    def description(self) -> str:
+        return f"near:{self.lang}:{self.stem_a}~{self.stem_b}/{self.window}"
+
+
+Matcher = Union[PhraseMatcher, ProximityMatcher]
+
+
+@dataclass
+class NegationConfig:
+    pre_window: int
+    post_window: int
+    pre: List[Tuple[str, ...]]
+    post: List[Tuple[str, ...]]
+    pseudo: List[Pattern[str]]
+    terminators: frozenset
+
+    def is_pseudo(self, token: str) -> bool:
+        return any(p.fullmatch(token) for p in self.pseudo)
+
+
+@dataclass
+class Lexicon:
+    version: str
+    matchers: List[Matcher]
+    exemplars: Dict[str, Dict[str, List[str]]]
+    modifiers: Dict[str, List[Tuple[str, Pattern[str]]]]
+    modifier_attach_window: int
+    modifier_sentence_scoped: frozenset
+    modifier_targets: Dict[str, frozenset]
+    negation: NegationConfig
+    demographics: Dict[str, List[Tuple[str, Pattern[str]]]]
+    temperature_context: List[Pattern[str]]
+    stems: Dict[str, Dict[str, str]] = field(default_factory=dict)
+
+    def concept_keys(self) -> List[str]:
+        return sorted({m.concept_key for m in self.matchers})
+
+    # ------------------------------------------------------------------
+    @classmethod
+    def from_yaml(cls, path: Path, ontology: SnomedOntology) -> "Lexicon":
+        with open(path, encoding="utf-8") as fh:
+            data = yaml.safe_load(fh)
+
+        stems: Dict[str, Dict[str, str]] = data.get("stems", {})
+        matchers: List[Matcher] = []
+        exemplars: Dict[str, Dict[str, List[str]]] = {}
+
+        for key, spec in data["concepts"].items():
+            if not ontology.has(key):
+                raise LexiconError(f"Lexicon concept {key!r} is not in the ontology")
+            for lang in SUPPORTED_LANGUAGES:
+                for item in spec.get(lang, []) or []:
+                    matchers.append(_build_matcher(key, lang, item, stems))
+            ex = spec.get("exemplars", {})
+            concept = ontology.get(key)
+            exemplars[key] = {
+                lang: list(dict.fromkeys([concept.term(lang).lower(), *ex.get(lang, [])]))
+                for lang in SUPPORTED_LANGUAGES
+            }
+        missing = [c.key for c in ontology.concepts if c.key not in exemplars]
+        if missing:
+            raise LexiconError(f"Ontology concepts without lexicon entries: {missing}")
+
+        mod = data["modifiers"]
+        modifiers = {
+            name: [(lang, compile_bounded(p)) for lang, pats in per_lang.items() for p in pats]
+            for name, per_lang in mod["cues"].items()
+        }
+
+        for name, keys in (mod.get("targets") or {}).items():
+            for key in keys:
+                if not ontology.has(key):
+                    raise LexiconError(f"Modifier target {key!r} is not in the ontology")
+
+        neg = data["negation"]
+        negation = NegationConfig(
+            pre_window=int(neg["pre_window"]),
+            post_window=int(neg["post_window"]),
+            pre=_cue_sequences(neg["pre"]),
+            post=_cue_sequences(neg["post"]),
+            pseudo=[re.compile(p) for pats in neg["pseudo"].values() for p in pats],
+            terminators=frozenset(t for terms in neg["terminators"].values() for t in terms),
+        )
+
+        demographics = {
+            name: [(lang, compile_bounded(p)) for lang, pats in per_lang.items() for p in pats]
+            for name, per_lang in data["demographics"].items()
+        }
+        temperature_context = [
+            re.compile(p) for pats in data["vitals"]["temperature_context"].values() for p in pats
+        ]
+        return cls(
+            version=str(data["version"]), matchers=matchers, exemplars=exemplars,
+            modifiers=modifiers, modifier_attach_window=int(mod["attach_window"]),
+            modifier_sentence_scoped=frozenset(mod.get("sentence_scoped", [])),
+            modifier_targets={k: frozenset(v) for k, v in (mod.get("targets") or {}).items()},
+            negation=negation, demographics=demographics,
+            temperature_context=temperature_context, stems=stems,
+        )
+
+
+def _build_matcher(key: str, lang: str, item, stems: Dict[str, Dict[str, str]]) -> Matcher:
+    if isinstance(item, str):
+        return PhraseMatcher(key, lang, compile_bounded(item))
+    if isinstance(item, dict) and "near" in item:
+        stem_a, stem_b = item["near"]
+        try:
+            pat_a, pat_b = stems[stem_a][lang], stems[stem_b][lang]
+        except KeyError as exc:
+            raise LexiconError(f"{key}/{lang}: unknown stem {exc} for language") from exc
+        return ProximityMatcher(
+            key, lang, stem_a, stem_b, compile_bounded(pat_a), compile_bounded(pat_b),
+            int(item.get("window", 4)),
+        )
+    raise LexiconError(f"{key}/{lang}: unsupported matcher {item!r}")
+
+
+def _cue_sequences(per_lang: Dict[str, List[str]]) -> List[Tuple[str, ...]]:
+    seqs = {tuple(cue.split()) for cues in per_lang.values() for cue in cues}
+    # Longest first so multi-word cues win over their prefixes.
+    return sorted(seqs, key=len, reverse=True)
