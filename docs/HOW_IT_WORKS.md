@@ -45,7 +45,7 @@ A patient opens the clinic website and describes their symptoms in their own wor
 
 | Assignment requirement | Where it lives |
 |---|---|
-| NLP over Armenian, Russian, English symptom text | `app/nlp/` (normaliser, language ID, tokenizer, extractor, negation, temporality) |
+| NLP over Armenian, Russian, English symptom text | `app/nlp/` (normaliser, language ID, romanized-input reader, tokenizer, extractor, negation, temporality) |
 | Structured medical taxonomy: **SNOMED CT** | `app/knowledge/data/snomed_ct_subset.yaml` (64 concepts + 7 comorbidities), validated by `app/knowledge/ontology.py` |
 | Custom **rule inference tables** over symptom combinations and **demographics** | `app/knowledge/data/inference_rules.yaml` (62 rules), executed by `app/engine/inference.py` |
 | Clinical risk priority output | P1–P5, score 0–100, max wait, flags, full score breakdown (`app/engine/triage_service.py`) |
@@ -53,18 +53,18 @@ A patient opens the clinic website and describes their symptoms in their own wor
 | **Alerts on-duty staff via high-priority notification queues** | `app/orchestration/notifications.py` (priority queue, escalation), live dashboard via SSE |
 | FastAPI backend | `app/main.py`, `app/api/` |
 | Lightweight **HuggingFace transformers** *or* **regex-semantic classifiers** | **Both.** Regex-semantic by default (`app/nlp/extractor.py`); HuggingFace `paraphrase-multilingual-MiniLM-L12-v2` optional (`app/nlp/semantic.py`). Both are tested and evaluated |
-| Comprehensive **cross-lingual test suite** | `tests/test_cross_lingual.py` (every vignette in all 3 languages + invariance) plus 500+ other tests |
+| Comprehensive **cross-lingual test suite** | `tests/test_cross_lingual.py` (every vignette in all 3 languages + invariance) and `tests/test_romanized.py` (Armenian and Russian typed in Latin letters), plus about 400 other backend, browser and frontend tests (815 in total, §15) |
 
 ### Numbers
 
 | | |
 |---|---|
-| Backend code | ~4,200 lines of Python in `app/` |
+| Backend code | ~5,000 lines of Python in `app/` |
 | Knowledge base | 64 SNOMED CT concepts, 62 rules, 860 lexicon matchers (801 phrase + 59 proximity), 25 morphological stems |
-| Frontend | ~2,200 lines of TypeScript/React |
-| Tests | 494 backend + 64 browser (E2E) + 15 frontend unit, plus a load test and the evaluation |
-| Held-out agreement | **61/75** inputs agree with author-assigned reference levels (25 vignettes × 3 languages; 95% CI 66.7–94.7% by vignette bootstrap); 35/36 reference-urgent inputs flagged P1/P2 (v1: 32/75) |
-| Speed | Triage call p50 ≈ 1.1 ms (single thread, Apple M5, no HTTP/DB). HTTP: ~365–460 requests/s on one process with SQLite. Booking → alert on dashboard: p50 ≈ 0.1 s, p95 ≈ 0.55 s under that load. See `docs/evaluation.md` §6 and `scripts/load_test.py` |
+| Frontend | ~3,400 lines of TypeScript/React (without tests) |
+| Tests | 697 backend (pytest) + 96 browser (Playwright E2E) + 22 frontend unit (Vitest), plus a load test and the evaluation; branch coverage 96.4% |
+| Held-out agreement | **61/75** inputs agree with reference levels assigned by the authors (25 vignettes × 3 languages; 95% CI 66.7–94.7% by vignette bootstrap); 35/36 reference-urgent inputs flagged P1/P2 (v1: 32/75) |
+| Speed | Triage call about 1.3 ms p50 (single thread, Apple M5, no HTTP/DB; the CLI demo shows ~3 ms because it includes first-call overhead). HTTP: ~365–460 requests/s on one process with SQLite. Booking → alert on dashboard: p50 ≈ 0.1 s, p95 ≈ 0.55 s under that load. Exact figures of the last run: `docs/evaluation.md` §6 and `scripts/load_test.py` |
 
 ---
 
@@ -88,7 +88,9 @@ make run         # builds the React app, then serves everything at http://localh
 2. In another tab, open `/`, click **Possible stroke**, then **Request appointment**.
 3. The red alert appears on the doctor's tab immediately. Click **I'm handling this**.
 
-Other commands: `make dev` (hot reload on :5173), `make check` (fast checks), `make check-all` (everything including browser and load tests), `make evaluate`, `make compose` (Docker with PostgreSQL), `make install-ml` (HuggingFace).
+Other commands: `make dev` (hot reload on :5173), `make check` (fast checks), `make check-all` (everything including browser and load tests), `make evaluate`, `make compose` (Docker with PostgreSQL), `make install-ml` (HuggingFace), `make deploy` (the public demo server, §16).
+
+A public demo runs at **https://shtap.doq.am** (same pages and demo accounts as above; see [Public demo deployment](#public-demo-deployment-ovh)).
 
 CLI without a server:
 ```bash
@@ -113,7 +115,7 @@ flowchart LR
     API["api/ routers + DTOs + auth"]
     ORCH["orchestration/<br/>booking · router · alerts · accounts · event bus"]
     ENG["engine/<br/>triage service · inference"]
-    NLP["nlp/<br/>normalise · language · extract · negation · temporality · semantic"]
+    NLP["nlp/<br/>normalise · language · romanized · extract · negation · temporality · semantic"]
     KB[("knowledge/data/*.yaml<br/>SNOMED CT · lexicon · rules")]
     PERS["persistence/<br/>SQLAlchemy repositories"]
   end
@@ -146,7 +148,7 @@ persistence/    implements the ports with SQLAlchemy
 ### Concurrency model
 
 * One **asyncio event loop** serves HTTP requests, SSE streams, the alert **dispatcher** task and the escalation **watchdog** task.
-* The NLP work is CPU-bound (~1 ms per call), so it runs in a **worker thread** (`asyncio.to_thread`) and never blocks the loop.
+* The NLP work is CPU-bound (about 1.3 ms p50 per call), so it runs in a **worker thread** (`asyncio.to_thread`) and never blocks the loop.
 * Database access is **async** (SQLAlchemy 2 + aiosqlite / asyncpg).
 * Alerts are changed by three concurrent actors (dispatcher, watchdog, HTTP acknowledgements). This is made safe by **optimistic locking** (§10).
 
@@ -210,21 +212,26 @@ persistence/    implements the ports with SQLAlchemy
 
 | File | What it does |
 |---|---|
-| `main.tsx` | Entry: font, styles, saved colour scheme, `MPTooltipProvider`, `MPSnackbarProvider` (toasts), router, `AuthProvider` |
+| `main.tsx` | Entry: fonts (Inter, Noto Serif, Noto Serif Armenian, Noto Sans Armenian), styles, saved colour scheme, `MPTooltipProvider`, `MPSnackbarProvider` (toasts), router, `AuthProvider` |
 | `App.tsx` | Routes: `/`, `/login`, `/staff`, `/knowledge`, `/audit`, 404 |
 | `theme/theme.ts` | Level and priority colour mapping, level texts |
 | `theme/scheme.ts` | Light/dark toggle via Material Plus's `data-mp-scheme` attribute, remembered per browser |
-| `app.css` | Imports Material Plus; sets the source colour (logo blue); five triage-level colours for both schemes; layout helpers |
-| `components/ui.tsx` | `Tag` (read-only status label) and `PageHead` |
+| `app.css` | Imports Material Plus; base source colour; five triage-level colours for both schemes; layout helpers |
+| `brand.css` | Brand layer loaded after `app.css`: overrides the Material Plus colour roles with the brand blue (`#1f4ed8`), warm page background, serif headings, landing and result-dialog styles; light and dark; every text/background pair checked for WCAG AA |
+| `components/ui.tsx` | `Tag` (read-only status label), `PageHead`, `usePhone()` |
 | `api/types.ts` | TypeScript mirror of the backend DTOs |
 | `api/client.ts` | `fetch` wrapper: base URL, auth header, readable `ApiError`s |
 | `api/sse.ts` | Server-Sent Events over `fetch` (spec parser + reconnect with back-off) |
 | `auth/AuthContext.tsx` | Session in `sessionStorage`, login/logout, expiry, **synchronous** token for the client |
 | `auth/RequireAuth.tsx` | Route guard (UX only; the server enforces permissions) |
 | `hooks/useLiveAlerts.ts` | REST snapshot + live SSE merge for alerts and roster |
-| `i18n/patient.ts` | Patient UI strings in hy/ru/en + example sentences |
-| `components/Layout.tsx` | App shell: header (visitors: logo + Staff sign in; staff: nav, server status, user menu, burger + drawer on mobile), footer with knowledge base and theme toggle |
-| `components/ResultCard.tsx` | Assessment result: verdict, booking outcome, advice, findings, pipeline, reasoning |
+| `i18n/patient.ts` | Patient UI strings in hy/ru/en + example sentences, patient-detail and conflict texts |
+| `i18n/landing.ts` | Landing-page strings in hy/ru/en (headline, steps, sample messages, urgency scale, section for clinics) |
+| `i18n/track.ts` | "Check my request" strings in hy/ru/en (stage titles, headlines, clinician roles) |
+| `components/Layout.tsx` | App shell: header (visitors: logo, *Check my request*, *Staff sign in*; staff: nav, server status, user menu, burger + drawer on mobile), footer with knowledge base and theme toggle |
+| `components/Landing.tsx` | Landing sections around the symptom form: numbered steps, sample messages as the engine reads them, the five urgency levels, a section for clinics, a closing note |
+| `components/ResultCard.tsx` | Assessment result: verdict, booking outcome, advice, the patient details given and which of them a rule used, contradictions to check, findings, pipeline, reasoning |
+| `components/HighlightedText.tsx` | The patient's own text with the understood words marked (present / negated / past / approximate) |
 | `components/PipelineSteps.tsx` | Visual strip: Language → SNOMED CT → Rules → Priority → Routing |
 | `components/ReasoningPanel.tsx` | Codes table, rules with rationales, score bar and breakdown |
 | `components/FindingList.tsx` | Finding badges (present / negated / historical) with SNOMED tooltips |
@@ -239,14 +246,20 @@ persistence/    implements the ports with SQLAlchemy
 
 | Path | What |
 |---|---|
-| `tests/` | Backend tests (unit, integration, HTTP, security, fuzz, HuggingFace) + `tests/e2e/` browser tests + `tests/data/` corpora |
+| `tests/` | Backend tests (unit, integration, HTTP, security, fuzz, highlights, romanized input, HuggingFace) + `tests/e2e/` browser tests + `tests/data/` corpora (dev, held-out, romanized) |
 | `scripts/evaluate.py` | Accuracy report (dev + held-out corpora, baselines, CIs) → `docs/evaluation.md` |
 | `scripts/load_test.py` | Concurrency test: 550 requests + 10 live dashboards |
 | `scripts/e2e_demo.py` | One-shot browser run of the demo flow |
 | `scripts/demo.py` | Command-line triage |
-| `docs/` | This guide, architecture, ADRs, evaluation report, defence guide, screenshots |
+| `docs/` | This guide, architecture, ADRs, evaluation report, project report (`REPORT.md`), defence guide, screenshots |
 | `Dockerfile`, `docker-compose.yml` | Multi-stage image (Node build → Python runtime); API + PostgreSQL |
+| `deploy/ovh/deploy.sh` | One-command deploy of the public demo to a VPS with Docker, nginx and certbot (§16) |
+| `deploy/ovh/nginx-shtap.conf` | nginx site template: reverse proxy to the container, unbuffered SSE location |
 | `.github/workflows/ci.yml` | CI: lint, types, tests, coverage gate, evaluation, frontend, E2E, load test, Docker build |
+| `Makefile` | Every command in one place (§16) |
+| `pyproject.toml`, `requirements*.txt` | Python tool settings (pytest, coverage, ruff, mypy) and dependency lists (runtime, dev, optional HuggingFace) |
+| `.env.example` | Template for the environment variables (§13) |
+| `README.md`, `LICENSE` | Project overview with screenshots; MIT licence |
 
 ---
 
@@ -277,9 +290,10 @@ sequenceDiagram
   TS-->>BS: Assessment (P1, score 100, 2 findings, 4 rules)
   BS->>PR: decide()
   PR-->>BS: EMERGENCY_INTERCEPT, CRITICAL
-  BS->>DB: INSERT booking (+ full assessment JSON) + audit
-  BS->>AS: publish(alert)
-  AS->>DB: INSERT alert (QUEUED) + audit
+  BS->>AS: prepare(alert)
+  AS-->>BS: "queued" history event + alert.created audit entry
+  BS->>DB: repo.add(booking, alert, audit): ONE transaction<br/>booking (+ full assessment JSON), alert (QUEUED), history, 2 audit rows
+  BS->>AS: schedule(alert), only after the commit
   AS-->>D: SSE "alert" (QUEUED)
   AS->>Q: put (priority 0, seq)
   R-->>B: 201 INTERCEPTED_EMERGENCY + Armenian advice
@@ -337,9 +351,9 @@ sequenceDiagram
 
 **11. Routing (`orchestration/router.py`)**: P1 → `EMERGENCY_INTERCEPT`, booking intercepted, alert priority **CRITICAL**.
 
-**12. Booking (`orchestration/booking.py`)**: status `INTERCEPTED_EMERGENCY`, no appointment slot. The message is in Armenian: «Հնարավոր է կյանքին սպառնացող վիճակ։ Անմիջապես զանգահարեք շտապ օգնություն (911 / 103)…». It is saved with the full assessment, and the audit log gets `booking.created`.
+**12. Booking (`orchestration/booking.py`)**: status `INTERCEPTED_EMERGENCY`, no appointment slot. The message is in Armenian: «Հնարավոր է կյանքին սպառնացող վիճակ։ Անմիջապես զանգահարեք շտապ օգնություն (911 / 103)…». The booking (with the full assessment), its alert and the audit entries `booking.created` and `alert.created` are committed in **one transaction** (§9.2).
 
-**13. Alert (`orchestration/notifications.py`)**: `Alert(CRITICAL, "P1 IMMEDIATE · ACS_PATHWAY")` with `details` (coded findings in English, age, the patient's original words). It is saved as `QUEUED` and pushed to every open dashboard. The dispatcher picks the responder: CRITICAL alerts skip nurses (min rank 2) → **Dr. Grigoryan (D-01)**, who also speaks Armenian. Status `DISPATCHED`, acknowledgement deadline now + 60 s.
+**13. Alert (`orchestration/notifications.py`)**: `Alert(CRITICAL, "P1 IMMEDIATE · ACS_PATHWAY")` with `details` (coded findings in English, age, the patient's name, phone and original words). It is stored as `QUEUED` in that same transaction; only after the commit does `schedule()` push it to every open dashboard and put it on the dispatch queue. The dispatcher picks the responder: CRITICAL alerts skip nurses (min rank 2) → **Dr. Grigoryan (D-01)**, who also speaks Armenian. Status `DISPATCHED`, acknowledgement deadline now + 60 s.
 
 **14. Dashboard**: the doctor's browser receives the SSE event, the card appears with a red countdown ring, and a toast pops up. If nobody clicks **I'm handling this** within 60 s, the watchdog escalates the alert to the senior on-call (D-99).
 
@@ -359,8 +373,8 @@ Each concept has:
   body_system: cardiovascular
   terms: {en: "Chest pain", ru: "Боль в груди", hy: "Կրծքավանդակի ցավ"}
 ```
-* **64 concepts** across 17 body systems (neurological 15, respiratory 8, GI 8 …) plus **7 comorbidities** (diabetes, hypertension, heart disease, asthma, COPD, immunocompromised, pregnancy).
-* **Validation:** every SCTID must be 6–18 digits with no leading zero, have partition `00` (a concept identifier), and have a valid **Verhoeff check digit** (the checksum SNOMED uses). Keys and codes must be unique, and all 3 translations must exist.
+* **64 concepts** from SNOMED CT [1] across 17 body systems (neurological 15, respiratory 8, GI 8 …) plus **7 comorbidities** (diabetes, hypertension, heart disease, asthma, COPD, immunocompromised, pregnancy).
+* **Validation:** every SCTID must be 6–18 digits with no leading zero, have partition `00` (a concept identifier), and have a valid **Verhoeff check digit** [19] (the checksum SNOMED uses). Keys and codes must be unique, and all 3 translations must exist.
 * A check digit only catches typos, not a *wrong* concept. The 6 codes added in v2 were also checked against SNOMED browsers (the check caught one wrong code for "sneezing").
 
 ### 6.2 Lexicon: `lexicon.yaml` + `lexicon.py`
@@ -426,7 +440,7 @@ Negative look-aheads avoid traps: `голов(?!окруж)` stops "голово
 **Condition vocabulary**: `all`, `any` + `min_any`, `none`, `any_groups`, `modifiers_all`, `modified_any`, `age_min`, `age_max`, `sex`, `pregnant`, `postpartum`, `comorbidities_any`, `temperature_min`, `any_finding`.
 **Effects**: `add` (points), `floor` (minimum urgency), `flags` (pathway tags such as `STROKE_PATHWAY`).
 
-The sources are paraphrased from the Manchester Triage System, ESI v4, NICE NG51 (sepsis), NG143 (fever in under-5s), CG176 (head injury), FAST/BE-FAST, WAO anaphylaxis criteria, BTS/SIGN asthma, ILAE (status epilepticus) and WHO (postpartum haemorrhage).
+The sources are paraphrased from the Manchester Triage System [5], ESI v4 [6], NICE NG51 (sepsis) [7], NG143 (fever in under-5s) [8], CG176 (head injury) [9], CG84 (gastroenteritis and dehydration in under-5s) [10], the ESC acute coronary syndrome guideline [11], FAST/BE-FAST [12, 13], WAO anaphylaxis criteria [14], BTS/SIGN asthma [15], ILAE (status epilepticus) [16], the Glasgow-Blatchford score (upper-GI bleeding) [17] and WHO (postpartum haemorrhage) [18]. Numbers in square brackets refer to [§19](#19-references).
 
 ### 6.4 Start-up cross-validation (`knowledge/__init__.py`)
 
@@ -482,7 +496,7 @@ Then three steps pick a reading:
 
 Romanization is not standardised. *c* or *ts* can mean ց or ծ, *x* can mean խ or ղ, *t* can mean տ or թ, and Russian soft signs are usually left out. Transliteration therefore picks one letter, and the romanized reading uses a **widened copy of the lexicon**: every Armenian or Cyrillic letter in every pattern (symptoms, modifiers, temporality, demographics, negation) also accepts its usual confusions, and ը / ь / ъ become optional. Whole words the lexicon knows are snapped to their native spelling ("che" → չէ, "der" → դեռ, "jermutyun" → ջերմություն), so token-based cues such as negation still work. Colloquial "a" (ա) for "is" is read as է.
 
-The response says `language.romanized: true`, and `normalized_text` holds the transliterated text. Staff alerts show "HY (Latin letters)" and the text as the system read it, so a misreading is easy to spot. The development set `tests/data/romanized_cases.yaml` (31 vignettes × 2 languages) must give the same language, findings and priority as the native-script originals; the evaluation report (§7) shows the result. There is no held-out romanized corpus yet.
+The response says `language.romanized: true`, and `normalized_text` holds the transliterated text. Staff alerts show "HY (Latin letters)" and the text as the system read it, so a misreading is easy to spot. The development set `tests/data/romanized_cases.yaml` (31 vignettes × 2 languages = 62 inputs, written by the authors while building `romanized.py`) must give the same language, findings and priority as the native-script originals; all 62/62 do (evaluation report §7). That measures fit, not generalisation: there is no held-out romanized corpus yet.
 
 ### 7.3 Tokenizer (`tokenizer.py`)
 The regex `\d+(?:[.,]\d+)?|\w+(?:['-]\w+)*|[.,;:!?()]` produces tokens with start/end offsets and indexes. Punctuation tokens split **clauses**, and `. ! ? ;` split **sentences**. Binary search maps character offsets to token indexes.
@@ -500,7 +514,7 @@ The regex `\d+(?:[.,]\d+)?|\w+(?:['-]\w+)*|[.,;:!?()]` produces tokens with star
 10. **Demographics.** Age from weeks, months or years patterns (weeks ÷ 52, months ÷ 12); otherwise infant ≈ 0.5 y, elderly ≈ 75 y. Pregnancy uses the negation checker («հղի չեմ» = not pregnant). Postpartum ("gave birth", «после родов», «ծննդաբերել»). Durations like "болит 2 года" are deliberately **not** read as age.
 
 ### 7.5 Negation (`negation.py`)
-For a finding covering tokens `first..last`:
+An adaptation of NegEx [2] (trigger cues with a limited scope, pseudo-triggers and scope terminators), extended to Armenian and Russian; ConText [3] generalises the same idea to temporal status (§7.7). For a finding covering tokens `first..last`:
 
 | Scope | Where | Example |
 |---|---|---|
@@ -517,7 +531,7 @@ This catches typos and paraphrases the lexicon missed ("shortnes of breth").
 
 * **Candidates:** windows of 1–4 consecutive tokens over **uncovered** tokens in each clause. A window must contain a real word (≥ 4 letters) that isn't a stopword.
 * **Default backend: character-trigram TF-IDF.** Words are padded (`#word#`), cut into 3-letter grams and weighted by IDF over all exemplars. Similarity is the cosine × √(length ratio), so a short fragment can't match a long exemplar. A **bidirectional token-alignment guard** then requires every content word on each side to have a fuzzy match ≥ 0.4 on the other side ("хочу продлить" ≠ "хочу умереть"). Threshold **0.60**.
-* **HuggingFace backend** (`TRIAGE_SEMANTIC_BACKEND=transformer`): `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (118 M parameters, multilingual). Exemplars and windows are embedded and compared by cosine. Threshold **0.93**, tuned on the dev corpus only. If the library is missing, it falls back to char n-grams with a warning.
+* **HuggingFace backend** (`TRIAGE_SEMANTIC_BACKEND=transformer`): `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (118 M parameters, multilingual, trained by knowledge distillation [4]). Exemplars and windows are embedded and compared by cosine. Threshold **0.93**, tuned on the dev corpus only. If the library is missing, it falls back to char n-grams with a warning.
 * **Guards (both backends):**
   * **Polarity:** the window and the exemplar must agree on negation. Without this, «եմ շնչում» (I *am* breathing) matched «չի շնչում» (*not* breathing).
   * **Stopwords:** "ever" must never become "fever".
@@ -525,7 +539,7 @@ This catches typos and paraphrases the lexicon missed ("shortnes of breth").
 * Matches are taken greedily by score with no overlaps. Confidence = similarity (max 0.99). The finding weight is × 0.85, and an urgent result driven by a fuzzy match triggers **human review**.
 
 ### 7.7 Temporality (`extractor._mark_historical`)
-The text is split into segments at punctuation and at scope breakers (and, but, и, но, և, բայց…). A segment containing a **historical** cue and **no current** cue marks its mentions as historical:
+A simplified form of the temporality part of ConText [3]: cue words decide whether a finding is current or past history. The text is split into segments at punctuation and at scope breakers (and, but, и, но, և, բայց…). A segment containing a **historical** cue and **no current** cue marks its mentions as historical:
 
 | Text | Result |
 |---|---|
@@ -562,6 +576,7 @@ if a floor raised the level: score = max(score, that level's min_score)
 
 **After inference** (`engine/triage_service.py`):
 * **Demographics merge:** values from the request win over values inferred from text, and `sources` records where each value came from.
+* **Patient details in the result:** every fired rule lists the patient details it needed (`fired_rules[].patient_factors`: age, sex, pregnant, postpartum, temperature or a comorbidity), so the result card can show the details the patient gave and which of them changed the outcome.
 * **Confidence** = the average finding confidence weighted by finding score (0.3 when nothing was found).
 * **Human review** if any of these apply: `no_recognised_symptoms`, `language_not_identified`, `low_extraction_confidence` (< 0.75), or `high_acuity_driven_by_fuzzy_match` (the dominant finding is semantic and the level is ≤ P3), or `conflicting_patient_details`: once the form and the text are combined, the details cannot all be true (male and pregnant, male and a recent birth, pregnant and a birth in the last 6 weeks, or a pregnancy or birth below age 10 or above 60; `Demographics.conflicts`). Nothing is dropped to resolve a conflict: a pregnancy or birth can only raise urgency, so the urgent reading is kept and the request is held for a nurse. The form also hides the pregnancy options for a male patient and makes *Pregnant* and *Gave birth < 6 weeks ago* exclude each other.
 * **Recommendation:** localised advice per level (`engine/messages.py`) in the response language (the UI's choice, or else the detected language), with a neutral review note if needed ("this result should be confirmed by a nurse"; a check alone sends nothing to staff, so it never promises that a nurse will review anything).
@@ -595,8 +610,8 @@ Pathway flags `MENTAL_HEALTH_CRISIS`, `STROKE_PATHWAY` and `SEPSIS_SCREEN` alway
 5. Builds the `Alert`:
    - title: `P1 IMMEDIATE · STROKE_PATHWAY`;
    - summary text;
-   - **details**: coded findings in English, age, pregnancy/postpartum, the patient's **name and phone** (from the appointment form), the **patient's original words**, language, score and rule IDs.
-6. **Atomic write:** the booking, its alert (with its first history event) and both audit entries are committed in **one database transaction**. Only after that commit is the alert pushed to dashboards and queued. A crash *before* the commit leaves nothing behind (no booking that claims staff were alerted without an alert). A crash *after* it leaves a `QUEUED` alert that start-up recovery dispatches. Both cases are tested (`TestBookingAlertAtomicity`). Earlier versions wrote these in three separate transactions; the review of this guide found that gap.
+   - **details**: coded findings in English, age, pregnancy/postpartum, any patient-detail `conflicts`, the patient's **name and phone** (from the appointment form), the **patient's original words**, language (plus `romanized` and `read_as`, the transliterated text, for Latin-letter input), score and rule IDs.
+6. **Atomic write:** `AlertService.prepare(alert)` adds the alert's first history event (`queued`) and returns its `alert.created` audit entry; `BookingRepository.add(booking, alert, audit)` then commits the booking, the alert with its history and both audit entries in **one database transaction**. Only after that commit does `AlertService.schedule(alert)` push the alert to dashboards and put it on the dispatch queue. A crash *before* the commit leaves nothing behind (no booking that claims staff were alerted without an alert). A crash *after* it leaves a `QUEUED` alert that start-up recovery dispatches. Both cases are tested (`TestBookingAlertAtomicity`). Earlier versions wrote these in three separate transactions; the review of this guide found that gap.
 
 ### 9.3 Alert service (`notifications.py`)
 
@@ -723,7 +738,8 @@ New history events are inserted in the same transaction. The audit log is append
 | GET | `/api/v1/alerts?status=`, `/alerts/{id}` | staff | Alert feed (open first, most urgent first) / one alert |
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user**; body `{note}` only |
 | GET | `/api/v1/events` | staff | Live stream (`text/event-stream`) |
-| GET, PATCH | `/api/v1/staff`, `/staff/{id}` | staff (PATCH: self or admin) | Roster / duty status |
+| GET | `/api/v1/staff?on_duty=` | staff | Roster |
+| PATCH | `/api/v1/staff/{id}` | staff (self) or admin | Duty status (`{"on_duty": true}` also retries unassigned alerts) |
 | POST, GET | `/api/v1/auth/login`, `/auth/me` | public (rate-limited) / token | Sign in → JWT; who am I |
 | GET | `/api/v1/ontology/concepts[/{sctid or key}]`, `/rules` | public | Knowledge base (transparency) |
 | GET | `/api/v1/stats` | staff | Counters since start-up |
@@ -764,7 +780,7 @@ If `frontend/dist/index.html` exists, `/assets/*` is served as static files. Any
 
 | Threat | Control | Where |
 |---|---|---|
-| Reading patient data without logging in | All staff endpoints need a JWT; public = triage + booking only | `deps.py` |
+| Reading patient data without logging in | All staff endpoints need a JWT. Public: triage, booking, request tracking (stage only, no personal or clinical details), login, the knowledge base and `/health`; none of them returns another patient's data | `deps.py` |
 | Impersonation (v1: `{"staff_id":"D-01"}`) | Acknowledger = the token's `staff_id`; extra body fields → 422 | `routers/alerts.py`, `schemas.py` |
 | Privilege escalation | Server-side role checks; clinicians may change only their own duty | `deps.py`, `routers/staff.py` |
 | Password theft | **scrypt** (N=2¹⁴, r=8, p=1, 16-byte random salt), constant-time compare | `core/security.py` |
@@ -786,7 +802,7 @@ All settings are environment variables (`app/core/config.py`; template in `.env.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TRIAGE_ENV` | `dev` | `dev` / `test` / `prod` (prod refuses unsafe settings) |
-| `TRIAGE_DATABASE_URL` | `sqlite+aiosqlite:///./triage.db` | or `postgresql+asyncpg://…` |
+| `TRIAGE_DATABASE_URL` | `sqlite+aiosqlite:///<repo>/triage.db` (absolute path to the repository root) | or `postgresql+asyncpg://…`; the Docker image uses `/srv/data/triage.db` |
 | `TRIAGE_JWT_SECRET` | random per process | required (≥ 32 chars) in prod |
 | `TRIAGE_JWT_TTL_MINUTES` | 480 | token lifetime (one shift) |
 | `TRIAGE_SEED_DEMO` / `TRIAGE_DEMO_PASSWORD` | true / `demo1234` | demo roster and accounts (dev only) |
@@ -807,12 +823,12 @@ All settings are environment variables (`app/core/config.py`; template in `.env.
 ## 14. Frontend
 
 ### Stack
-React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 6, **Material Plus** (Material Design 3 components on Base UI, themed from the logo colour), Tabler icons, and the Inter font bundled locally (no CDN, so the CSP stays strict). Tests use Vitest + Testing Library + jsdom.
+React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 6, **Material Plus** (Material Design 3 components on Base UI, re-themed in `brand.css`), Tabler icons, and the Inter, Noto Serif, Noto Serif Armenian and Noto Sans Armenian fonts bundled locally (no CDN, so the CSP stays strict). Tests use Vitest + Testing Library + jsdom.
 
 ### Pages
 | Route | Page | Who |
 |---|---|---|
-| `/` | **Symptom checker**, under a red emergency bar (tap-to-call 103 / 911): the headline and three numbered steps beside one form (text, examples, optional patient details) and one button, *Check urgency*. Below: example messages, the five urgency levels as a reference table, and a section for clinics. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
+| `/` | **Symptom checker**, under a red emergency bar (tap-to-call 103 / 911): the headline and three numbered steps beside one form (text, examples, optional patient details) and one button, *Check urgency*. Below: example messages, the five urgency levels as a reference table, and a section for clinics. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. A booking outcome shows the request's reference (`BKG-…`), remembered on that device; *Check my request* in the header opens a dialog that shows the request's stages by that reference (`POST /bookings/track`, refreshed every 20 s while it is still moving). No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
 | `/login` | Staff sign-in, plus demo accounts | staff |
 | `/staff` | **Alert queue**: live badge; summary tiles; views (Waiting / In progress / Mine / All). Waiting alerts sit in **priority lanes** (Critical → High → Normal), each saying what to do and how fast, and are **numbered** in the order to handle them (priority, then oldest first). Cards show only what is needed to act (who, phone, what to do, their words, one status line such as "Moved up to Dr. L. Sargsyan · reminded 2×"); codes and history are under *Details*. Side panel **Who gets alerts**: the on-call chain as steps 1 → 2 → 3 with who is on shift, a switch for your own shift, and the time limits | staff |
 | `/knowledge` | Concepts table (search, term language, acuity bars) and rules list | everyone |
@@ -825,8 +841,8 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 * **`api/sse.ts`**: a small spec-compliant parser (handles split chunks, multi-line data, comments, CRLF) plus a reconnect loop with exponential back-off (1 s → 30 s).
 
 ### Design and accessibility
-* Brand teal; urgency colours red/orange/yellow/green/blue are used only for priority. Light and dark mode follow the OS, with a manual toggle.
-* **Accessibility:** the main pages pass the automated **axe-core** checks (WCAG 2 A/AA rule set) run by the browser tests, in both colour schemes. That is the evidence; no manual screen-reader testing was done. Fixes made to pass:
+* A calm clinical look (`brand.css`): flat colour, a warm page background with white cards, serif headings. Brand blue (`#1f4ed8`) is for actions and links; red is kept for urgency (the emergency bar, P1, the headline's accent words). The urgency colours red/orange/yellow/green/blue are otherwise used only for priority. Light and dark mode follow the OS, with a manual toggle.
+* **Accessibility:** the main pages pass the automated **axe-core** checks [21] (WCAG 2 A/AA rule set [20]) run by the browser tests, in both colour schemes. That is the evidence; no manual screen-reader testing was done. Fixes made to pass:
   - darker "dimmed" text;
   - explicit badge colours (white on orange failed);
   - accessible names on controls;
@@ -834,7 +850,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
   - status colours (overdue, unassigned, handled) adapt to the colour scheme, and acknowledged alerts are muted by background, not by fading the text (opacity failed contrast); a dedicated test puts every alert state on screen before scanning;
   - no sideways scrolling from 360 to 1920 px.
 * The patient UI is translated into all 3 languages. The form follows the browser language; the result follows the language the symptoms were written in, including the modifier tags ("отдаёт · сильно"). Clinical advice comes already localised from the server.
-* **Header:** visitors see only the logo, "Shtap" and *Staff sign in*. Navigation, server status and the account menu appear once staff sign in. The knowledge base and the dark-mode toggle are in the footer.
+* **Header:** visitors see only the logo, "Shtap", *Check my request* and *Staff sign in*. Navigation, server status and the account menu appear once staff sign in. The knowledge base and the dark-mode toggle are in the footer.
 
 ### Dev vs prod
 * **Dev:** `npm run dev` on :5173, with the Vite proxy forwarding `/api` and `/health` to :8000.
@@ -849,19 +865,21 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 | Suite | Count | What it proves | Run |
 |---|---:|---|---|
 | `test_cross_lingual.py` | 254 | Every vignette (dev corpora) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev | `make test` |
-| `test_romanized.py` | 157 | Romanized Armenian / Russian: each of 62 inputs gives the native-script language, findings and priority; English (dev corpora) stays English; spelling gate, ties, short text; transliteration and pattern widening | |
+| `test_romanized.py` | 160 | Romanized Armenian / Russian: each of 62 inputs gives the native-script language, findings and priority; English (dev corpora) stays English; spelling gate, ties, short text; transliteration and pattern widening | |
 | `test_nlp.py` | 92 | Normaliser, language ID, negation (all scopes, pseudo, safety bias), proximity, modifiers, temperature, demographics, temporality, semantic guards | |
-| `test_api.py` | 37 | HTTP contract, auth, roles, rate limit, SPA fallback, prod config refusal, booking → alert → ack, SSE | |
-| `test_orchestration.py` | 33 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, event bus, bookings round-trip | |
-| `test_inference.py` | 27 | Scoring, burden cap, context cap, safety floors, demographic/comorbidity/temperature rules | |
+| `test_orchestration.py` | 44 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, event bus, booking interception, request progress by reference, **booking + alert atomicity** | |
+| `test_api.py` | 42 | HTTP contract, auth, roles, rate limit, SPA fallback, prod config refusal, booking → alert → ack, contact details reaching staff, request tracking by reference, patient details named by fired rules, SSE | |
+| `test_inference.py` | 35 | Scoring, burden cap, context cap, safety floors, demographic/comorbidity/temperature rules, demographics merge, **conflicting patient details** held for review | |
 | `test_knowledge_base.py` | 25 | Verhoeff, ontology↔lexicon↔rules integrity, fail-fast on broken YAML | |
+| `test_highlights.py` | 21 | Offsets survive normalisation on every corpus sentence; highlights for present / negated / past / approximate findings, Armenian proximity matches and romanized text, never overlapping; "nothing recognised" gives no verdict and no self-care advice | |
 | `test_security.py` | 17 | SQLi/XSS/template/null-byte/RTL/emoji input, oversized and malformed requests, CORS, `alg:none` JWT, privilege checks, no text in logs, **fuzzing with 4,500 random strings** | |
 | `test_transformer.py` | 7 | HuggingFace backend loads, cross-lingual similarity, polarity guard, same decisions (skipped if not installed) | |
-| `frontend/**/*.test.ts(x)` | 15 | SSE parser, error mapping, sort order, result card, login flow, **auth-on-reload regression** | `make test-frontend` |
-| `tests/e2e/` (Playwright) | 64 | Every page and flow in a **real browser**: all levels, examples, languages, booking outcomes, login/logout/roles, live alerts + toast, **real escalation**, nobody-on-duty, reconnect, two doctors, audit, knowledge base, mobile menu, no overflow at 6 widths, **axe accessibility** light/dark | `make e2e` |
+| **Backend total (pytest)** | **697** | | `make test` |
+| `frontend/**/*.test.ts(x)` (Vitest) | 22 | SSE parser, error mapping, sort order, result card, login flow, **auth-on-reload regression** | `make test-frontend` |
+| `tests/e2e/` (Playwright) | 96 | Every page and flow in a **real browser**: all levels, examples, languages (romanized input included), booking outcomes, request tracking, login/logout/roles, live alerts + toast, **real escalation**, nobody-on-duty, reconnect, two doctors, audit, knowledge base, mobile menu, no overflow at 6 widths, **axe accessibility** light/dark | `make e2e` |
 | `scripts/load_test.py` | — | 550 concurrent requests + 10 live dashboards: 0 errors, every alert delivered to every dashboard, 4 simultaneous acks → exactly one winner | `make load-test` |
 
-Coverage gate: **≥ 90% branch coverage** (currently ~95.8%). The full suite, browser tests and load test also passed against **Docker + PostgreSQL**.
+Coverage gate: **≥ 90% branch coverage** (currently 96.4%). The full suite, browser tests and load test also passed against **Docker + PostgreSQL**.
 
 ### Evaluation methodology (`scripts/evaluate.py`, `docs/evaluation.md`)
 * **Development corpus** (49 vignettes × 3 languages = 147 cases) was used for building and tuning, so 100% here measures *fit* only.
@@ -870,7 +888,7 @@ Coverage gate: **≥ 90% branch coverage** (currently ~95.8%). The full suite, b
   - checksum-guarded by a test;
   - **never** used for tuning;
   - deliberately **not** a pass/fail test, so nobody is tempted to tune to it.
-* **Metrics:** agreement with the reference level, with a **95% CI from resampling whole vignettes** (the three language versions of one vignette are not independent, so a per-input Wilson interval would be too narrow), **under-triage** (the safety-critical error), over-triage, **urgent sensitivity** (reference P1–P2), **linearly weighted Cohen's κ** (an ordinal scale) and cross-lingual invariance.
+* **Metrics:** agreement with the reference level, with a **95% CI from resampling whole vignettes** (a cluster bootstrap [22]: the three language versions of one vignette are not independent, so a per-input Wilson interval would be too narrow), **under-triage** (the safety-critical error), over-triage, **urgent sensitivity** (reference P1–P2), **linearly weighted Cohen's κ** [23] (an ordinal scale) and cross-lingual invariance.
 * **Comparisons:** a keyword baseline, the engine without the fuzzy layer (ablation), and the engine with HuggingFace.
 
 | Held-out: 25 vignettes × 3 = 75 inputs | Agree | 95% CI (vignette bootstrap) | Under | Over | Urgent P1/P2 flagged | κw |
@@ -894,7 +912,7 @@ Coverage gate: **≥ 90% branch coverage** (currently ~95.8%). The full suite, b
 | standard slot → **hold for nurse review** | 1 | Armenian «գոտկատեղս» (lower back) not in the lexicon, so nothing was recognised |
 | routine slot → **hold for nurse review** | 3 | "past history only": priority correct, but there's no current symptom, so the request is held by design |
 
-* **Backends:** the char-n-gram fallback changes no held-out result (the ablation is identical). The HuggingFace variant differs on 2 inputs, and both differences are false matches: back pain P5→P3, which happens to remove one under-triage, and a mild rash P5→P3. Its "one fewer under-triage" is therefore not a real improvement. Runtime: default p50 1.1 ms vs HuggingFace 5.6 ms, plus a ~470 MB model and a ~3 s load.
+* **Backends:** the char-n-gram fallback changes no held-out result (the ablation is identical). The HuggingFace variant differs on 2 inputs, and both differences are false matches: back pain P5→P3, which happens to remove one under-triage, and a mild rash P5→P3. Its "one fewer under-triage" is therefore not a real improvement. Runtime: the default engine takes about 1.3 ms p50 per input and the HuggingFace variant about 6–7 ms (about 5× slower), plus a ~470 MB model and a 3–5 s load; the exact figures of the last run are in `docs/evaluation.md` §6.
 * **Disputed labels** (kept as frozen and discussed separately): the MI self-report (labelled P1, but ESI puts suspected ACS at level 2, which is the engine's output) and the back/knee pain P4-vs-P5 boundary.
 * Full tables, every disagreement, environment and reproduction commands: [`docs/evaluation.md`](evaluation.md).
 
@@ -909,29 +927,42 @@ Coverage gate: **≥ 90% branch coverage** (currently ~95.8%). The full suite, b
 | `run` / `dev` | build + serve on :8000 / hot reload (:8000 + :5173) |
 | `test`, `test-frontend`, `coverage` | unit tests |
 | `lint`, `typecheck` | ruff + ESLint / mypy + tsc |
-| `e2e`, `load-test` | 64 browser tests / concurrency test (each starts its own server) |
+| `e2e`, `load-test` | 96 browser tests / concurrency test (each starts its own server) |
 | `evaluate` | regenerates `docs/evaluation.md` |
 | `check` / `check-all` | fast checks / **everything** |
 | `docker`, `compose` | single image / API + PostgreSQL |
+| `deploy` | build and run the public demo on the server (`deploy/ovh/deploy.sh`, below) |
+| `frontend`, `clean` | build the React app / remove build output, caches and the local DB |
 
-### CI (`.github/workflows/ci.yml`), on every push
+### CI (`.github/workflows/ci.yml`), on every push to `main` and every pull request
 1. **backend**: ruff, mypy, pytest with the coverage gate, evaluation report (uploaded as an artifact).
 2. **frontend**: ESLint, tsc, Vitest, build.
-3. **e2e**: Playwright browser tests and the load test.
+3. **e2e**: Playwright browser tests (96) and the load test.
 4. **docker**: image build.
 
 ### Docker
 * `Dockerfile` is multi-stage: `node:24-alpine` builds the SPA, then `python:3.13-slim` runs the app as a **non-root** user, with a health check and `--proxy-headers`.
 * `docker-compose.yml` adds PostgreSQL 17 with a volume and a health check. The port and test timers can be overridden with env vars (`SHTAP_PORT`, `TRIAGE_ACK_TIMEOUT_*`).
 
+### Public demo deployment (OVH)
+The demo is live at **https://shtap.doq.am**: one Docker container on an OVH VPS, behind nginx with a Let's Encrypt certificate. DNS is a Cloudflare A record in *DNS only* mode (not proxied), so TLS ends at nginx on the server. `make deploy` runs `deploy/ovh/deploy.sh`, which is safe to re-run:
+
+1. **Upload:** `rsync` the source to `/opt/shtap/src`, without `.git`, `.env*`, local databases, `node_modules`, caches and screenshots.
+2. **Secret:** on the first run, the JWT signing secret is generated **on the server** (`shtap.env`, mode 600) and never leaves it.
+3. **Build and replace:** build the image on the server and replace the `shtap` container. The container listens on `127.0.0.1` only, so nginx is the sole way in; the SQLite database lives in the `shtap-data` volume and survives redeploys. The script waits for `/health` before going on.
+4. **nginx and certificate, if missing:** install the site from `deploy/ovh/nginx-shtap.conf` (reverse proxy; the SSE location is unbuffered with a 1 h read timeout) and request a certificate of its own with `certbot --nginx` (HTTP → HTTPS redirect). Nothing else on the server is touched.
+5. **Check:** `GET https://shtap.doq.am/health` over HTTPS.
+
+The live site runs in **demo mode on purpose** (`TRIAGE_ENV=dev`, demo roster and the public demo accounts from §2), so the jury can sign in. A real deployment would set `TRIAGE_ENV=prod`, which refuses demo accounts and weak secrets (§12), and use PostgreSQL (`docker-compose.yml`).
+
 ---
 
 ## 17. Known limitations
 
-* **Clinical validity:** the reference labels were assigned by the author, not by clinicians, and both corpora were written by the same person. The evaluation therefore measures **agreement with author-assigned labels on held-out vignettes**, not clinical accuracy. A real validation needs clinician-labelled data with inter-rater agreement. Software of this kind would likely fall under medical-device regulation; no regulatory classification has been assessed for this prototype.
+* **Clinical validity:** the reference labels were assigned by the authors, not by clinicians, and all corpora were written by the authors themselves. The evaluation therefore measures **agreement with the authors' labels on held-out vignettes**, not clinical accuracy. A real validation needs clinician-labelled data with inter-rater agreement. Software of this kind would likely fall under medical-device regulation; no regulatory classification has been assessed for this prototype.
 * **Language coverage:**
-  - transliterated text ("bolit golova") isn't handled;
-  - some Russian case forms of age expressions are missed;
+  - romanized Armenian and Russian ("glukhs cavum e", "bolit golova") **are** handled (`app/nlp/romanized.py`, §7.2a), and all 62/62 development inputs get the native-script language, findings and priority. That is measured only on a development set the authors wrote while building it; there is no held-out romanized corpus, and real romanization varies more than these sentences;
+  - some Russian case forms of age expressions are missed (the one missed interception in the held-out set, §15);
   - hedging ("maybe a fever") is treated as present, which is conservative.
 * **Schema migrations:** the schema is created with `create_all`. Changing a model requires a fresh DB; production would use Alembic migrations.
 * **Single process:** the event bus, rate limiter and dispatch queue live in one process. The scaling path is Redis pub/sub or PostgreSQL LISTEN/NOTIFY, Redis, and a `SELECT … FOR UPDATE SKIP LOCKED` worker. All three sit behind interfaces already.
@@ -974,26 +1005,45 @@ Coverage gate: **≥ 90% branch coverage** (currently ~95.8%). The full suite, b
 
 ## 19. References
 
-Clinical and terminology sources informed the rules and vocabulary. They are **paraphrased, not reproduced**, and the thresholds and routing are Shtap's own (see §6.3).
+Clinical and terminology sources informed the rules and vocabulary. They are **paraphrased, not reproduced**, and the thresholds and routing are Shtap's own (see §6.3). Numbers in square brackets in the text refer to this list.
 
-1. SNOMED International. *SNOMED CT International Edition.* The 64-concept subset was curated by hand; the six concept IDs added in v2 were checked against public SNOMED CT browsers in December 2026, the rest by check digit only. Production use requires a licence and a pinned release with a terminology server.
-2. Chapman WW, Bridewell W, Hanbury P, Cooper GF, Buchanan BG. A simple algorithm for identifying negated findings and diseases in discharge summaries. *Journal of Biomedical Informatics* 2001;34(5):301–310. (NegEx)
-3. Reimers N, Gurevych I. Making monolingual sentence embeddings multilingual using knowledge distillation. *EMNLP* 2020. Model: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (Hugging Face).
-4. Manchester Triage Group. *Emergency Triage* (Manchester Triage System), 3rd ed. Wiley-Blackwell, 2014.
-5. Gilboy N, Tanabe P, Travers D, Rosenau AM. *Emergency Severity Index (ESI): A Triage Tool for Emergency Department Care, Version 4.* AHRQ, 2012 (updated 2020).
-6. NICE. *Sepsis: recognition, diagnosis and early management* (NG51), first published 2016.
-7. NICE. *Fever in under 5s: assessment and initial management* (NG143), first published 2019.
-8. NICE. *Head injury: assessment and early management* (CG176, since replaced by NG232).
-9. NICE. *Diarrhoea and vomiting caused by gastroenteritis in under 5s* (CG84), 2009.
-10. Kothari RU, Pancioli A, Liu T, Brott T, Broderick J. Cincinnati Prehospital Stroke Scale: reproducibility and validity. *Annals of Emergency Medicine* 1999;33(4):373–378. (Basis of the FAST / BE-FAST signs.)
-11. Cardona V et al. World Allergy Organization Anaphylaxis Guidance 2020. *World Allergy Organization Journal* 2020;13(10):100472.
-12. British Thoracic Society / SIGN. *British guideline on the management of asthma* (SIGN 158), 2019.
-13. Trinka E et al. A definition and classification of status epilepticus (ILAE Task Force). *Epilepsia* 2015;56(10):1515–1523.
-14. WHO. *WHO recommendations for the prevention and treatment of postpartum haemorrhage*, 2012.
-15. Verhoeff J. *Error Detecting Decimal Codes.* Mathematical Centre Tracts 29, Amsterdam, 1969. (SCTID check digit)
-16. W3C. *Web Content Accessibility Guidelines (WCAG) 2.1*, 2018; Deque Systems, *axe-core* 4.x rule set.
-17. Efron B, Tibshirani RJ. *An Introduction to the Bootstrap.* Chapman & Hall, 1993 (cluster bootstrap for the confidence intervals).
-18. Cohen J. Weighted kappa. *Psychological Bulletin* 1968;70(4):213–220.
+**Terminology**
+
+1. SNOMED International. SNOMED CT International Edition. London: SNOMED International. https://www.snomed.org/ (used in §6.1). The 64-concept subset was curated by hand; the six concept IDs added in v2 were checked against public SNOMED CT browsers in December 2026, the rest by check digit only. Production use requires a licence and a pinned release with a terminology server.
+
+**Clinical NLP**
+
+2. Chapman WW, Bridewell W, Hanbury P, Cooper GF, Buchanan BG. A simple algorithm for identifying negated findings and diseases in discharge summaries. J Biomed Inform 2001;34(5):301–310. (NegEx; §7.5)
+3. Harkema H, Dowling JN, Thornblade T, Chapman WW. ConText: an algorithm for determining negation, experiencer, and temporal status from clinical reports. J Biomed Inform 2009;42(5):839–851. (§7.5, §7.7)
+4. Reimers N, Gurevych I. Making monolingual sentence embeddings multilingual using knowledge distillation. In: Proceedings of EMNLP 2020. ACL; 2020:4512–4525. Model used: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (Hugging Face). (§7.6)
+
+**Triage scales**
+
+5. Manchester Triage Group; Mackway-Jones K, Marsden J, Windle J, editors. Emergency Triage. 3rd ed. Chichester: Wiley-Blackwell; 2014.
+6. Gilboy N, Tanabe P, Travers D, Rosenau AM. Emergency Severity Index (ESI): A Triage Tool for Emergency Department Care, Version 4. Implementation Handbook 2012 Edition. AHRQ Publication No. 12-0014. Rockville, MD: AHRQ; 2011.
+
+**Clinical guidelines and scores** (used in the rule rationales, §6.3)
+
+7. NICE. Sepsis: recognition, diagnosis and early management (NG51). London: NICE; 2016. https://www.nice.org.uk/guidance/ng51
+8. NICE. Fever in under 5s: assessment and initial management (NG143). London: NICE; 2019. https://www.nice.org.uk/guidance/ng143
+9. NICE. Head injury: assessment and early management (CG176), 2014; replaced by NG232, 2023. https://www.nice.org.uk/guidance/ng232
+10. NICE. Diarrhoea and vomiting caused by gastroenteritis in under 5s: diagnosis and management (CG84). London: NICE; 2009. https://www.nice.org.uk/guidance/cg84
+11. Byrne RA, Rossello X, Coughlan JJ, et al. 2023 ESC Guidelines for the management of acute coronary syndromes. Eur Heart J 2023;44(38):3720–3826.
+12. Kothari RU, Pancioli A, Liu T, Brott T, Broderick J. Cincinnati Prehospital Stroke Scale: reproducibility and validity. Ann Emerg Med 1999;33(4):373–378. (Basis of the FAST signs.)
+13. Aroor S, Singh R, Goldstein LB. BE-FAST (Balance, Eyes, Face, Arm, Speech, Time): reducing the proportion of strokes missed using the FAST mnemonic. Stroke 2017;48(2):479–481.
+14. Cardona V, Ansotegui IJ, Ebisawa M, et al. World Allergy Organization anaphylaxis guidance 2020. World Allergy Organ J 2020;13(10):100472.
+15. British Thoracic Society, SIGN. British guideline on the management of asthma (SIGN 158), 2019, revised 2024. Its acute-asthma section, which the rules use, remains current; diagnosis and chronic management are now covered by BTS/NICE/SIGN NG245 (2024). https://www.sign.ac.uk/our-guidelines/british-guideline-on-the-management-of-asthma/
+16. Trinka E, Cock H, Hesdorffer D, et al. A definition and classification of status epilepticus: report of the ILAE Task Force on Classification of Status Epilepticus. Epilepsia 2015;56(10):1515–1523.
+17. Blatchford O, Murray WR, Blatchford M. A risk score to predict need for treatment for upper-gastrointestinal haemorrhage. Lancet 2000;356(9238):1318–1321.
+18. World Health Organization. WHO recommendations for the prevention and treatment of postpartum haemorrhage. Geneva: WHO; 2012. https://www.who.int/publications/i/item/9789241548502
+
+**Methods and standards**
+
+19. Verhoeff J. Error Detecting Decimal Codes. Mathematical Centre Tracts 29. Amsterdam: Mathematisch Centrum; 1969. (SCTID check digit; §6.1)
+20. W3C. Web Content Accessibility Guidelines (WCAG) 2.1. W3C Recommendation; 2018. https://www.w3.org/TR/WCAG21/ (§14)
+21. Deque Systems. axe-core: accessibility engine for automated web UI testing, version 4.14. https://github.com/dequelabs/axe-core (rule set run by the browser tests; §14)
+22. Efron B, Tibshirani RJ. An Introduction to the Bootstrap. New York: Chapman & Hall; 1993. (Bootstrap confidence intervals, resampled here by vignette; §15)
+23. Cohen J. Weighted kappa: nominal scale agreement with provision for scaled disagreement or partial credit. Psychol Bull 1968;70(4):213–220. (§15)
 
 ---
 
