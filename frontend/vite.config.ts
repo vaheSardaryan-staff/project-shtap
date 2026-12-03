@@ -15,7 +15,26 @@ export default defineConfig({
   },
   // assetsInlineLimit 0: never turn small files (e.g. tiny font subsets) into data: URIs.
   // The server's Content-Security-Policy only allows fonts from 'self', so an inlined font would be blocked.
-  build: { outDir: "dist", sourcemap: true, assetsInlineLimit: 0 },
+  // manualChunks: libraries go into their own long-cached chunks, so no chunk exceeds Vite's 500 kB warning size.
+  // The chunks must not import each other in a cycle: "react" holds React and the router (including
+  // @remix-run/router) and imports nothing else; "ui" and "icons" import only "react".
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|@remix-run\/router)\//.test(id)) {
+            return "react";
+          }
+          if (id.includes("@tabler")) return "icons";
+          return "ui"; // Base UI, Material Plus and their helpers (floating-ui, lucide, use-sync-external-store)
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

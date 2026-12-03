@@ -47,7 +47,7 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: pip install -r requirements-dev.txt playwright && python -m playwright install --with-deps chromium
       - run: npm --prefix frontend ci && npm --prefix frontend run build
-      - name: Browser end-to-end tests (64)
+      - name: Browser end-to-end tests (96)
         run: python -m pytest -m e2e tests/e2e
       - name: Load test
         run: python -m scripts.load_test

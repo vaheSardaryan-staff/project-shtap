@@ -456,18 +456,20 @@ class TestBookingAlertAtomicity:
 async def test_schema_adds_columns_to_an_existing_database(tmp_path):
     """A database created before contact_name existed gains the column at start-up and keeps its rows."""
     import sqlite3
+    from contextlib import closing
 
     from app.persistence.db import Database
 
     path = tmp_path / "old.db"
-    with sqlite3.connect(path) as conn:
+    # sqlite3's own context manager only commits; closing() also closes the connection.
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE bookings (booking_id VARCHAR(32) PRIMARY KEY, patient_id VARCHAR(64))")
         conn.execute("INSERT INTO bookings VALUES ('BKG-1', 'P-1')")
     for _ in range(2):                                   # idempotent
         db = Database(f"sqlite+aiosqlite:///{path}")
         await db.create_schema()
         await db.dispose()
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(bookings)")}
         assert "contact_name" in columns
         assert conn.execute("SELECT patient_id FROM bookings").fetchall() == [("P-1",)]
