@@ -42,13 +42,13 @@ evaluate:           ## Writes docs/evaluation.md (dev + held-out corpora, baseli
 install-e2e:        ## Playwright + headless Chromium for browser tests
 	.venv/bin/pip install playwright && $(PY) -m playwright install chromium
 
-e2e: frontend       ## 92 browser tests on their own server (E2E_BASE_URL=... targets another stack)
+e2e: frontend       ## 96 browser tests on their own server (E2E_BASE_URL=... targets another stack)
 	$(PY) -m pytest -m e2e tests/e2e
 
 load-test:          ## 550 concurrent requests + 10 live dashboards on a throw-away server
 	$(PY) -m scripts.load_test
 
-check: lint typecheck coverage test-frontend   ## Fast checks (CI on every push)
+check: lint typecheck coverage test-frontend   ## Fast checks (the CI backend and frontend jobs)
 
 check-all: check e2e load-test   ## Everything, including browser and load tests
 

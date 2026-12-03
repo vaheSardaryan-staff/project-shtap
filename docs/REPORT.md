@@ -2,6 +2,15 @@
 
 **How well does Shtap preserve triage priority across Armenian, Russian and English, and where do its errors affect booking decisions?**
 
+| | |
+|---|---|
+| **Authors** | Vahe Sardaryan, Ani Hayrapetyan |
+| **Institution** | Université Française en Arménie (UFAR), Yerevan |
+| **Course** | Project S5 |
+| **Supervisor** | Varazdat Avetisyan, PhD |
+| **Date** | December 2026 |
+| **Code and live demo** | https://github.com/vaheSardaryan-staff/project-shtap · https://shtap.doq.am |
+
 *Course project report. The full technical guide is [HOW_IT_WORKS.md](HOW_IT_WORKS.md) (appendices); generated results are in [evaluation.md](evaluation.md).*
 
 ---
@@ -10,9 +19,9 @@
 
 Shtap reads short symptom descriptions written in Armenian, Russian or English. It maps them to SNOMED CT concepts, assigns an explainable priority from P1 (immediate) to P5 (non-urgent), and uses that priority to change the booking workflow: urgent requests are intercepted and on-duty staff are alerted through a priority queue with escalation.
 
-We evaluated it on a held-out set of 25 clinical vignettes, each written in all three languages (75 inputs), frozen before development of the version reported here. The prototype's priority **agreed with author-assigned reference levels on 61/75 inputs** (95% CI 66.7–94.7%, resampling whole vignettes). 23/25 vignettes received the same priority in all three languages, and 19/25 were classified correctly in all three. Of 36 inputs the reference marks as urgent (P1/P2), 35 were flagged P1/P2. In workflow terms, 3 of these were P1 cases routed as P2: the booking was still intercepted, but with a HIGH rather than a CRITICAL alert. One input (a Russian phrasing of an infant's age) was not intercepted. Overall, 58/75 requests received exactly the booking action their reference level implies. Four others were held for nurse review because no current symptom was recognised.
+We evaluated it on a held-out set of 25 clinical vignettes, each written in all three languages (75 inputs), frozen before development of the version reported here. The prototype's priority **agreed with author-assigned reference levels on 61/75 inputs** (95% CI 66.7–94.7%, resampling whole vignettes). 23/25 vignettes received the same priority in all three languages, and 19/25 were classified correctly in all three. Of 36 inputs the reference marks as urgent (P1/P2), 35 were flagged P1/P2. In workflow terms, 3 of these were P1 cases routed as P2: the booking was still intercepted, but with a HIGH rather than a CRITICAL alert. One input (a Russian phrasing of an infant's age) was not intercepted. Overall, 58/75 requests received exactly the booking action their reference level implies. Four others were held for nurse review because no current symptom was recognised. Armenian and Russian typed in Latin letters are also read: on 62 development inputs, each received the same priority as its native-script original.
 
-These figures measure agreement with labels assigned by the author on written vignettes. They are not a clinical validation.
+These figures measure agreement with labels assigned by the authors on written vignettes. They are not a clinical validation.
 
 ---
 
@@ -32,11 +41,21 @@ The question this report answers is:
 
 ---
 
-## 2. System in brief
+## 2. Related work
+
+**Triage scales.** Emergency departments prioritise patients with five-level scales such as the Manchester Triage System (MTS) [1] and the Emergency Severity Index (ESI) [2]. Both are applied by trained staff during a face-to-face assessment that includes vital signs. A systematic review of 66 studies covering 33 triage systems judged their ability to identify high- and low-urgency patients moderate to good, but highly variable [3]. Shtap borrows the five-level structure and the reasoning style of MTS and ESI, but it works before any contact, from a written description alone. Its levels are therefore not MTS or ESI levels.
+
+**Symptom checkers.** Online symptom checkers give patients triage advice from self-reported symptoms. An audit of 23 symptom checkers on 45 standardised patient vignettes found appropriate triage advice in 80% of emergent cases, 55% of non-emergent cases and 33% of self-care cases, and concluded that the advice is generally risk-averse [4]. That study evaluated against written vignettes with reference dispositions, which is the method used here (§6). Unlike those tools, Shtap does not leave the decision with the patient: its output changes what happens to a booking and alerts staff.
+
+**Clinical concept extraction.** Mapping free text to standard terminologies is a long-standing clinical NLP task. MetaMap [5] and cTAKES [6] map English clinical text to UMLS and SNOMED CT [7] concepts. NegEx [8] and its extension ConText [9] decide, from trigger terms and their scopes, whether a finding is negated, historical or about someone else. Shtap's negation and temporality steps follow this trigger-and-scope design, adapted to Armenian, Russian and English. These tools target English clinical notes. To our knowledge there is no comparable public tool and no labelled triage corpus for Armenian, which is why Shtap uses a hand-built trilingual lexicon (ADR-0001). Multilingual sentence embeddings [10, 11] are an alternative that needs no lexicon; §6.5 compares one as a fallback.
+
+---
+
+## 3. System in brief
 
 ```mermaid
 flowchart LR
-  T["Patient text<br/>hy · ru · en"] --> N["NLP<br/>normalise · language ID ·<br/>lexicon matchers · negation · temporality"]
+  T["Patient text<br/>hy · ru · en<br/>(also hy / ru in Latin letters)"] --> N["NLP<br/>normalise · language ID ·<br/>lexicon matchers · negation · temporality"]
   N --> F["SNOMED CT findings<br/>+ modifiers, age, pregnancy"]
   F --> I["Rule inference<br/>weights + 62 rules + safety floors"]
   I --> P["Priority P1–P5 + score breakdown<br/>+ review flag if uncertain"]
@@ -49,8 +68,8 @@ flowchart LR
   A & B & H & C --> Q[["Priority queue → on-duty clinician<br/>escalates if not acknowledged"]]
 ```
 
-* **Language understanding** is a deterministic, rule-based pipeline: morphological stems combined by phrase and order-free proximity matchers, NegEx-style negation adapted to three languages, past-history detection, and a fuzzy fallback for typos. An optional HuggingFace sentence-embedding fallback (`paraphrase-multilingual-MiniLM-L12-v2`) is implemented and compared in §5.5.
-* **Knowledge** lives in three versioned YAML files: a 64-concept SNOMED CT subset (codes validated by check digit), a trilingual lexicon, and 62 rules, each with a written rationale. The scoring scheme, thresholds and routing are **this project's design**, informed by the Manchester Triage System and ESI but not taken from them. They are not clinically validated.
+* **Language understanding** is a deterministic, rule-based pipeline: morphological stems combined by phrase and order-free proximity matchers, NegEx-style negation [8, 9] adapted to three languages, past-history detection, and a fuzzy fallback for typos. Text in Latin letters is also read as romanized Armenian and Russian, and the reading the lexicon understands best is kept. An optional HuggingFace sentence-embedding fallback (`paraphrase-multilingual-MiniLM-L12-v2` [10, 11]) is implemented and compared in §6.5.
+* **Knowledge** lives in three versioned YAML files: a 64-concept SNOMED CT subset [7] (codes validated by check digit), a trilingual lexicon, and 62 rules, each with a written rationale drawn from published clinical guidance [12–23]. The scoring scheme, thresholds and routing are **this project's design**, informed by MTS [1] and ESI [2] but not taken from them. They are not clinically validated.
 * **Uncertain input is never auto-booked.** If no symptom is recognised, extraction confidence is low, or an urgent result depends on a fuzzy match, a P3–P5 request is **held for a nurse** instead of receiving a slot. P1/P2 requests are intercepted regardless.
 * **Workflow**: a FastAPI backend with a database-backed alert queue, live dashboard updates (Server-Sent Events), escalation along an on-call chain, staff authentication and an audit trail.
 
@@ -58,7 +77,7 @@ Every decision is explainable: the response lists each SNOMED code with the pati
 
 ---
 
-## 3. Worked example: one booking request, end to end
+## 4. Worked example: one booking request, end to end
 
 Before the evaluation, here is one complete request as the system processes it.
 
@@ -70,7 +89,7 @@ Before the evaluation, here is one complete request as the system processes it.
 | Language | Armenian |
 | Findings | Chest pain **29857009** ← «կուրծքս ուժեղ ցավում» (*severe*, *radiating*); Excessive sweating **52613005** ← «քրտինք» |
 | Negated | Fever **386661006**, by «չունեմ» ("I don't have") |
-| Score | chest pain 60 + severe 14 + radiating 6 = 80; + burden 3.6; + rules: suspected ACS 12, radiating chest pain 8, chest pain with risk factors 6 → 109.6 → capped at **100** |
+| Score | chest pain 60 + severe 14 + radiating 6 = 80; + burden 3.6; + rules: suspected ACS 12, radiating chest pain 8, chest pain with risk factors 6 → 109.6 → capped at **100**. A fourth rule (chest pain in an adult aged 35 or over) sets a P2 floor and adds no points |
 | Priority | **P1** |
 | Routing | P1 → `EMERGENCY_INTERCEPT`: booking intercepted; patient told (in Armenian) to call 911 / 103; CRITICAL alert to the on-duty physician who speaks Armenian. The prototype does not trigger its low-confidence review flag for this input |
 
@@ -78,45 +97,48 @@ Every number above appears in the response the clinician sees.
 
 ---
 
-## 4. Method
+## 5. Method
 
-### 4.1 Data
+### 5.1 Data
 
 | Corpus | Vignettes | Inputs | Used for |
 |---|---:|---:|---|
 | Development | 49 | 147 | building and tuning the lexicon and rules |
+| Romanized (development) | 31 | 62 | building the Latin-letter reader (Armenian and Russian) |
 | **Held-out** | **25** | **75** | evaluation only |
 
 The held-out vignettes cover all five levels (P1: 5, P2: 7, P3: 5, P4: 4, P5: 4 vignettes) and were written, translated and **frozen before** any of the changes reported here. A test fails if the file changes (SHA-256). Another test checks that no held-out sentence appears in the development data. The held-out set is deliberately not a pass/fail test, so there was no pressure to tune against it.
 
-### 4.2 Reference labels
+All vignettes were written by the authors. No real patient messages were used (see Statements).
 
-The **author** assigned each vignette a reference level using Manchester Triage System and ESI reasoning. There is one rater, and no clinician review. This is the main limitation (§7): all results are **agreement with author-assigned labels**.
+### 5.2 Reference labels
 
-### 4.3 Metrics
+The **authors** assigned each vignette a reference level using Manchester Triage System [1] and ESI [2] reasoning. No independent rater or clinician reviewed the labels, so no inter-rater agreement can be reported. This is the main limitation (§8): all results are **agreement with author-assigned labels**.
+
+### 5.3 Metrics
 
 * **Agreement:** the predicted level equals the reference. Some development vignettes specify "at least P*n*"; the held-out set does not.
 * **Under-triage** (predicted less urgent) and **over-triage**.
 * **Urgent flagging:** reference P1/P2 inputs predicted P1/P2, reported with its numerator and denominator.
-* **Linearly weighted Cohen's κ**, because the scale is ordinal.
+* **Linearly weighted Cohen's κ** [24], because the scale is ordinal.
 * **Cross-language consistency:** vignettes with the same predicted level in all three languages.
 * **Workflow consequence** of each disagreement: whether the booking is still intercepted, and with which alert priority.
 
-**Confidence intervals.** The three versions of a vignette are not independent, so a per-input interval would be too narrow. All intervals are 95% percentile intervals from a **cluster bootstrap over vignettes** (10,000 rounds, fixed seed).
+**Confidence intervals.** The three versions of a vignette are not independent, so a per-input interval would be too narrow. All intervals are 95% percentile intervals from a **cluster bootstrap over vignettes** [25] (10,000 rounds, fixed seed).
 
-### 4.4 Systems compared
+### 5.4 Systems compared
 
-The default engine; the same engine **without any fuzzy fallback** (ablation); the engine with the **HuggingFace** fallback (its similarity threshold was tuned on the development corpus only); and a **keyword baseline** (substring matching of concept names, no negation, no rules). Version 1 of the project, measured on the same frozen set before this work, is reported for reference.
+The default engine; the same engine **without any fuzzy fallback** (ablation); the engine with the **HuggingFace** fallback (its similarity threshold was tuned on the development corpus only); and a **keyword baseline** (substring matching of concept names, no negation, no rules). Version 1 of the project (commit `dd5897b`), measured on the same frozen set before this work, is reported for reference.
 
-### 4.5 Reproducibility
+### 5.5 Reproducibility
 
-`make evaluate` regenerates every table in §5 from the code (`scripts/evaluate.py` → `docs/evaluation.md`). That file records the commit, Python version, hardware and the exact commands. The numbers below come from an Apple M5 laptop, Python 3.13.
+`make evaluate` regenerates every table in §6 from the code (`scripts/evaluate.py` → `docs/evaluation.md`). That file records the commit, Python version, hardware and the exact commands. The numbers below come from an Apple M5 laptop, Python 3.13. The accuracy figures are deterministic; per-call timings vary slightly from run to run.
 
 ---
 
-## 5. Results
+## 6. Results
 
-### 5.1 Overall (held-out, 75 inputs)
+### 6.1 Overall (held-out, 75 inputs)
 
 | System | Agree | 95% CI | Under | Over | Urgent flagged | κw |
 |---|---:|---:|---:|---:|---:|---:|
@@ -128,7 +150,7 @@ The default engine; the same engine **without any fuzzy fallback** (ablation); t
 
 On the development corpus, the default engine agrees on 147/147 inputs. That measures fit to data used for tuning, not generalisation.
 
-### 5.2 Across languages
+### 6.2 Across languages
 
 | Language | Agree | Under | Over |
 |---|---:|---:|---:|
@@ -141,7 +163,7 @@ On the development corpus, the default engine agrees on 147/147 inputs. That mea
 
 Priority is therefore largely preserved across languages. Most errors are shared by all three versions of a vignette (a knowledge gap or a disputed label), not introduced by one language.
 
-### 5.3 Confusion matrix
+### 6.3 Confusion matrix
 
 Rows = reference, columns = predicted (default engine):
 
@@ -153,9 +175,9 @@ Rows = reference, columns = predicted (default engine):
 | **P4** | 0 | 0 | 0 | **6** | 6 |
 | **P5** | 0 | 0 | 0 | 0 | **12** |
 
-### 5.4 What happened to the bookings
+### 6.4 What happened to the bookings
 
-§5.3 compares *priorities*. This section reports the routing **action the router actually took** for each input. That includes nurse-review holds, which a priority alone doesn't show. Each action is compared with the action the reference level implies.
+§6.3 compares *priorities*. This section reports the routing **action the router actually took** for each input. That includes nurse-review holds, which a priority alone doesn't show. Each action is compared with the action the reference level implies.
 
 **58/75** inputs received exactly the action their reference level implies. The other 17:
 
@@ -176,21 +198,35 @@ Reading the table for safety:
 
 The missed interception is the most important finding for safety. The fix is local (an age pattern for the Russian genitive). It is reported here, not silently fixed, because the held-out set is not used for tuning.
 
-**Disputed reference labels** (kept as frozen, discussed here). The self-reported heart attack was labelled P1, but ESI v4 places suspected acute coronary syndrome at level 2, which is the engine's output. The back and knee pain P4-vs-P5 boundary is a judgement call. If those labels were revised, the headline number would change, which is why the labels were not edited.
+**Disputed reference labels** (kept as frozen, discussed here). The self-reported heart attack was labelled P1, but ESI v4 [2] places suspected acute coronary syndrome at level 2, which is the engine's output. The back and knee pain P4-vs-P5 boundary is a judgement call. If those labels were revised, the headline number would change, which is why the labels were not edited.
 
-### 5.5 Default backend: evidence
+### 6.5 Default backend: evidence
 
 | | Agree | Differs from default on | Per-call time (p50 / p95) | Setup |
 |---|---:|---|---:|---|
-| Default (char-n-gram fallback) | 61/75 | — | 1.1 / 4.1 ms | pure Python |
-| No fuzzy fallback | 61/75 | 0 inputs | 0.5 / 0.8 ms | pure Python |
-| HuggingFace MiniLM fallback | 60/75 | 2 inputs, both false matches | 5.6 / 11.3 ms | PyTorch + ~470 MB model, ~3 s load |
+| Default (char-n-gram fallback) | 61/75 | — | ≈ 1.3 / 4.5 ms | pure Python |
+| No fuzzy fallback | 61/75 | 0 inputs | ≈ 0.6 / 1.0 ms | pure Python |
+| HuggingFace MiniLM fallback | 60/75 | 2 inputs, both false matches | ≈ 6–7 / 13–15 ms | PyTorch + ~470 MB model, 3–5 s load |
+
+Timings are rounded across runs; the exact values of the last run are in [evaluation.md](evaluation.md) §6.
 
 On held-out data the lexicon does the work: removing the fuzzy fallback changes nothing. The HuggingFace variant's one fewer under-triage comes from a false match that pushed back pain from P5 to P3 (also wrong). It also adds a false alarm on a mild rash. The default stays the regex-semantic engine with the char-n-gram fallback. It agrees on one more input (61/75 vs 60/75, within noise; the variant that ties the default is the no-fuzzy ablation), has no false matches here, is about 5× faster, needs no model, and handles typos the embedding model misses (tested).
 
-### 5.6 System-level checks
+### 6.6 Romanized input
 
-Measured on one uvicorn process with SQLite, client and server on the same laptop:
+Patients often type Armenian and Russian in Latin letters ("glukhs cavum e", "bolit golova"). Shtap reads Latin text both as English and as romanized Armenian and Russian, and keeps the reading the lexicon understands best ([HOW_IT_WORKS.md](HOW_IT_WORKS.md) §7.2a).
+
+| Check (romanized development corpus) | Result |
+|---|---:|
+| Read in the right language | 62/62 |
+| Same priority as the native-script original | 62/62 |
+| English inputs still read as English (all three corpora, held-out included) | 74/74 |
+
+These sentences were written while the reader was being built, so this measures fit, not generalisation. There is no held-out romanized corpus.
+
+### 6.7 System-level checks
+
+Measured on one uvicorn process with SQLite, client and server on the same laptop (`scripts/load_test.py`):
 
 | Check | Result |
 |---|---|
@@ -198,11 +234,11 @@ Measured on one uvicorn process with SQLite, client and server on the same lapto
 | Booking request → alert visible on a live dashboard (under that load) | p50 ≈ 0.1 s, p95 ≈ 0.55 s |
 | 100 urgent bookings with 10 dashboards connected | every alert delivered to every dashboard |
 | 4 clinicians acknowledge the same alert simultaneously | exactly one acknowledgement recorded |
-| Server restart with an emergency alert pending (Docker + PostgreSQL) | alert recovered and escalated on schedule |
+| Server restart with an emergency alert pending (Docker + PostgreSQL, checked manually) | alert recovered and escalated on schedule |
 
 ---
 
-## 6. Reliability of the workflow
+## 7. Reliability of the workflow
 
 Classification is only useful if the action it triggers happens. Three engineering properties support that, each covered by an automated test:
 
@@ -212,25 +248,61 @@ Classification is only useful if the action it triggers happens. Three engineeri
 
 ---
 
-## 7. Limitations and threats to validity
+## 8. Limitations and threats to validity
 
-* **Single-author labels and corpora.** All reference levels and both corpora were written by the author. The results are agreement with those labels. Clinician labelling with inter-rater agreement is the necessary next step.
+* **Author-assigned labels and corpora.** All reference levels and both corpora were written by the two authors, and no independent rater or clinician reviewed them. The results are agreement with those labels. Clinician labelling with inter-rater agreement is the necessary next step.
 * **Small held-out set.** With 25 vignettes the intervals are wide (≈ ±14 points), and differences of one or two inputs between systems are within noise.
-* **Written vignettes, not real messages.** Real messages are longer, noisier and often transliterated ("bolit golova"), which is not handled.
+* **Written vignettes, not real messages.** Real messages are longer and noisier. Romanized input is handled, but it was measured only on a development set written by the authors (§6.6), and real romanization varies more.
 * **Design choices, not clinical standards.** The thresholds, weights, routing table and acknowledgement deadlines are the project's own and are demo settings.
 * **Regulatory status.** Software that influences care decisions would likely be regulated as a medical device; this prototype has not been assessed for that.
 
 ---
 
-## 8. Conclusion
+## 9. Conclusion
 
 On held-out vignettes, Shtap's priority agreed with author-assigned reference levels on 61 of 75 inputs, and it was consistent across Armenian, Russian and English for 23 of 25 vignettes. Errors rarely changed the booking workflow in a dangerous direction. 58 of 75 requests received exactly the booking action their reference level implies. Of 36 reference-urgent inputs, one lost its interception and three kept it with a lower alert priority. Four requests with no recognised current symptom were held for a nurse rather than booked. The one missed interception is a parsing gap that can be fixed. The system's main contribution is the end-to-end workflow: an explainable multilingual classification that reliably changes what happens to a booking and who is alerted, including when no one responds. Its clinical value remains unproven until it is tested against independent clinician labels.
 
 ---
 
+## Statements
+
+**Author contributions.** Both authors contributed equally to the design, implementation, corpora, reference labels and evaluation.
+
+**Data and ethics.** No real patient data was collected or used, and no human participants were involved. Every vignette in the development, romanized and held-out corpora was written by the authors. The public demo at https://shtap.doq.am uses shared demo accounts and must not be used with real patient information.
+
+**Code and data availability.** The code, all corpora and the evaluation script are in the repository (https://github.com/vaheSardaryan-staff/project-shtap). `make evaluate` regenerates every result table.
+
+**Licence.** The code is released under the MIT licence. SNOMED CT® is a registered trademark of SNOMED International; the SNOMED CT content in the repository is not covered by the MIT licence.
+
+---
+
 ## References
 
-Full list with editions: [HOW_IT_WORKS.md §19](HOW_IT_WORKS.md#19-references). Key sources: SNOMED CT International Edition; Chapman et al., NegEx (J Biomed Inform 2001); Reimers & Gurevych, multilingual sentence embeddings (EMNLP 2020) and the `paraphrase-multilingual-MiniLM-L12-v2` model; Manchester Triage System, 3rd ed. (2014); ESI v4 (AHRQ); NICE NG51, NG143, CG176/NG232, CG84; Kothari et al., Cincinnati Prehospital Stroke Scale (1999); WAO Anaphylaxis Guidance (2020); SIGN 158 asthma (2019); ILAE status epilepticus definition (Trinka et al. 2015); WHO PPH recommendations (2012); Efron & Tibshirani (1993), bootstrap; Cohen (1968), weighted kappa.
+1. Manchester Triage Group. *Emergency Triage* (Manchester Triage System). 3rd ed. Chichester: Wiley-Blackwell; 2014.
+2. Gilboy N, Tanabe P, Travers D, Rosenau AM. *Emergency Severity Index (ESI): A Triage Tool for Emergency Department Care, Version 4. Implementation Handbook 2012 Edition.* AHRQ Publication No. 12-0014. Rockville, MD: Agency for Healthcare Research and Quality; 2011.
+3. Zachariasse JM, van der Hagen V, Seiger N, et al. Performance of triage systems in emergency care: a systematic review and meta-analysis. *BMJ Open* 2019;9(5):e026471.
+4. Semigran HL, Linder JA, Gidengil C, Mehrotra A. Evaluation of symptom checkers for self diagnosis and triage: audit study. *BMJ* 2015;351:h3480.
+5. Aronson AR. Effective mapping of biomedical text to the UMLS Metathesaurus: the MetaMap program. *Proc AMIA Symp* 2001:17–21.
+6. Savova GK, Masanz JJ, Ogren PV, et al. Mayo clinical Text Analysis and Knowledge Extraction System (cTAKES): architecture, component evaluation and applications. *J Am Med Inform Assoc* 2010;17(5):507–513.
+7. SNOMED International. *SNOMED CT International Edition.* https://www.snomed.org
+8. Chapman WW, Bridewell W, Hanbury P, Cooper GF, Buchanan BG. A simple algorithm for identifying negated findings and diseases in discharge summaries. *J Biomed Inform* 2001;34(5):301–310.
+9. Harkema H, Dowling JN, Thornblade T, Chapman WW. ConText: an algorithm for determining negation, experiencer, and temporal status from clinical reports. *J Biomed Inform* 2009;42(5):839–851.
+10. Reimers N, Gurevych I. Making monolingual sentence embeddings multilingual using knowledge distillation. In: *Proceedings of EMNLP 2020.* ACL; 2020:4512–4525. Model: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
+11. Wang W, Wei F, Dong L, Bao H, Yang N, Zhou M. MiniLM: deep self-attention distillation for task-agnostic compression of pre-trained transformers. In: *Advances in Neural Information Processing Systems 33 (NeurIPS 2020).* 2020.
+12. Kothari RU, Pancioli A, Liu T, Brott T, Broderick J. Cincinnati Prehospital Stroke Scale: reproducibility and validity. *Ann Emerg Med* 1999;33(4):373–378.
+13. Aroor S, Singh R, Goldstein LB. BE-FAST (Balance, Eyes, Face, Arm, Speech, Time): reducing the proportion of strokes missed using the FAST mnemonic. *Stroke* 2017;48(2):479–481.
+14. Byrne RA, Rossello X, Coughlan JJ, et al. 2023 ESC Guidelines for the management of acute coronary syndromes. *Eur Heart J* 2023;44(38):3720–3826.
+15. Blatchford O, Murray WR, Blatchford M. A risk score to predict need for treatment for upper-gastrointestinal haemorrhage. *Lancet* 2000;356(9238):1318–1321.
+16. National Institute for Health and Care Excellence. *Sepsis: recognition, diagnosis and early management* (NG51). London: NICE; 2016.
+17. National Institute for Health and Care Excellence. *Fever in under 5s: assessment and initial management* (NG143). London: NICE; 2019.
+18. National Institute for Health and Care Excellence. *Head injury: assessment and early management* (CG176). London: NICE; 2014. Replaced by NG232 (2023).
+19. National Institute for Health and Care Excellence. *Diarrhoea and vomiting caused by gastroenteritis in under 5s: diagnosis and management* (CG84). London: NICE; 2009.
+20. Cardona V, Ansotegui IJ, Ebisawa M, et al. World Allergy Organization anaphylaxis guidance 2020. *World Allergy Organ J* 2020;13(10):100472.
+21. British Thoracic Society, Scottish Intercollegiate Guidelines Network. *British guideline on the management of asthma* (SIGN 158). Edinburgh: SIGN; 2019, revised 2024. Its acute-asthma section, which the rules use, remains current; diagnosis and chronic management are now covered by BTS/NICE/SIGN NG245 (2024).
+22. Trinka E, Cock H, Hesdorffer D, et al. A definition and classification of status epilepticus: report of the ILAE Task Force on Classification of Status Epilepticus. *Epilepsia* 2015;56(10):1515–1523.
+23. World Health Organization. *WHO recommendations for the prevention and treatment of postpartum haemorrhage.* Geneva: WHO; 2012.
+24. Cohen J. Weighted kappa: nominal scale agreement with provision for scaled disagreement or partial credit. *Psychol Bull* 1968;70(4):213–220.
+25. Efron B, Tibshirani RJ. *An Introduction to the Bootstrap.* New York: Chapman & Hall; 1993.
 
 ## Appendices (in the technical guide)
 

@@ -2,6 +2,8 @@
 
 > *Shtap* (Armenian **շտապ**, "urgent", as in *շտապ օգնություն*, ambulance) reads symptoms in Armenian, Russian and English, and makes sure urgent ones never wait in the queue.
 
+**Authors:** Vahe Sardaryan and Ani Hayrapetyan · Project S5, Université Française en Arménie (UFAR), 2026 · Supervisor: Varazdat Avetisyan, PhD
+
 **Live demo: [shtap.doq.am](https://shtap.doq.am)** · staff sign-in `dr.grigoryan` / `demo1234`
 
 A clinical decision-support system that reads free-text symptom descriptions in **Armenian, Russian or English** (also Armenian and Russian typed in Latin letters), maps them to **SNOMED CT** concepts, assigns an explainable **5-level priority**, and runs an **automated priority router**: urgent appointment requests are intercepted and on-duty staff are alerted in real time, with escalation up the on-call chain.
@@ -29,13 +31,13 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 | **Backend** | Python 3.13 · FastAPI · SQLAlchemy 2 (async) · SQLite / PostgreSQL · JWT auth · Server-Sent Events |
 | **Frontend** | React 19 · TypeScript (strict) · Vite · **Material Plus** (Material Design 3 components on Base UI; theme generated from the logo colour) · Tabler icons · Vitest + Testing Library · Playwright E2E |
 | **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback: char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** (installed, tested and evaluated) |
-| **Quality** | 687 backend + 22 frontend + 92 browser (Playwright, incl. WCAG 2 AA scans) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every push |
+| **Quality** | 697 backend + 22 frontend + 96 browser (Playwright, incl. WCAG 2 AA scans) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
 | **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels (v1: 32/75; keyword baseline: 17/75); 35/36 reference-urgent inputs flagged P1/P2. See [docs/evaluation.md](docs/evaluation.md) |
 | **Hosting** | **OVH** VPS (Docker container behind nginx, Let's Encrypt HTTPS) · DNS on **Cloudflare** · one-command deploy (`make deploy`); live at https://shtap.doq.am |
 
 > 📖 **Academic report: [docs/REPORT.md](docs/REPORT.md)** · **Full technical guide: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)**
 
-> **Not a medical device.** A research prototype; reference levels were assigned by the author, not by clinicians. See [Limitations](#limitations).
+> **Not a medical device.** A research prototype; reference levels were assigned by the authors, not by clinicians. See [Limitations](#limitations).
 
 ---
 
@@ -75,7 +77,7 @@ Demo accounts (seeded in dev only, refused in prod): `nurse.hakobyan`, `nurse.iv
 4. Press **Check my request** in the patient tab: the request is *with the clinic team*. Press **I'm handling this** on the dashboard, then **Refresh**: *a clinician has picked up your request*.
 5. Sign in as `admin` and open **Audit log** to see the whole trail.
 
-Other commands: `make e2e` (92 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (everything CI runs) · `make evaluate` · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
+Other commands: `make e2e` (96 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (everything CI runs) · `make evaluate` · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
 
 ## Deployment
 
@@ -134,9 +136,10 @@ app/
 frontend/src/     api client + SSE parser · auth · pages (landing + checker, alert queue, audit, knowledge)
                   components (result, highlights, request tracker, alert card, on-call chain) · i18n (hy/ru/en) · tests
 tests/            unit, integration (real SQLite), HTTP contract, cross-lingual and romanized corpora, e2e/ (Playwright)
-scripts/          evaluate.py (report + baseline), demo.py (CLI)
+scripts/          evaluate.py (report + baseline), load_test.py, demo.py (CLI), e2e_demo.py (browser walk-through)
 deploy/ovh/       one-command deploy: deploy.sh, nginx site template
 docs/             academic report, technical guide, architecture, ADRs, evaluation report, defence guide, screenshots
+LICENSE           MIT (code); SNOMED CT content excluded
 ```
 
 ## How a request flows
@@ -180,9 +183,9 @@ docs/             academic report, technical guide, architecture, ADRs, evaluati
 | v1 (before this work) | 32/75 | — | 38 | — | — |
 | Keyword baseline | 17/75 | 10.7–36.0% | 53 | 11/36 | 0.15 |
 
-These are agreement rates with labels assigned by the author, not clinical accuracy.
+These are agreement rates with labels assigned by the authors, not clinical accuracy.
 
-**Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 74 English inputs still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (report §7).
+**Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 74 English inputs still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (evaluation report §7).
 
 ## Configuration
 
@@ -190,9 +193,15 @@ All settings are environment variables. See [.env.example](.env.example). With `
 
 ## Limitations
 
-* **Clinical validity**: reference levels come from the author's MTS/ESI reasoning, and the held-out set was written by the same person. Clinician-labelled data with inter-rater agreement is required before any clinical claim. Software of this kind would likely fall under medical-device regulation; no classification has been assessed.
-* **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the author (evaluation report §7); unusual spellings can still be missed. Some Russian case forms of age expressions are missed too (see the error analysis in the evaluation report).
+* **Clinical validity**: reference levels come from the authors' MTS/ESI reasoning, and the held-out set was written by the same people. Clinician-labelled data with inter-rater agreement is required before any clinical claim. Software of this kind would likely fall under medical-device regulation; no classification has been assessed.
+* **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the authors (evaluation report §7); unusual spellings can still be missed. Some Russian case forms of age expressions are missed too (see the error analysis in the evaluation report).
 * **Follow-up**: Shtap records that a clinician picked a request up, not whether the patient was reached or seen; the patient's status page says so. The acknowledgement time limits are demo defaults, not clinically validated.
 * **Scale**: one API process. The event bus, rate limiter and alert queue are in-process. The interfaces are designed so they can be replaced with Redis or PostgreSQL LISTEN/NOTIFY ([ADR-0004](docs/adr/0004-live-updates-sse.md)).
 * **SNOMED CT**: a hand-curated subset of 64 concepts. Production use needs a licence and a terminology server (FHIR `$lookup`).
 * **Schema migrations** use `create_all`. Alembic would be added before the first production deployment.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE), © 2026 Vahe Sardaryan and Ani Hayrapetyan.
+
+`app/knowledge/data/snomed_ct_subset.yaml` contains a small hand-curated set of SNOMED CT® concept identifiers and descriptions. SNOMED CT® is a registered trademark of SNOMED International. That content is not covered by the MIT licence: its use is governed by the SNOMED CT Affiliate Licence Agreement, and any use beyond this academic prototype needs a SNOMED CT licence.
