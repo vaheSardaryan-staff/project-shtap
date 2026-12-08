@@ -1,30 +1,25 @@
 import { IconArrowRight, IconCodeCircle2, IconLanguage, IconListCheck, IconRoute, IconScale } from "@tabler/icons-react";
 import { Fragment } from "react";
-import type { BookingResponse, TriageResponse } from "../api/types";
+import type { BookingResponse, Lang, TriageResponse } from "../api/types";
+import { findingCount, LANGUAGE_NAME, LATIN_LETTERS, MIXED, REASONING, ROUTE_TEXT } from "../i18n/reasoning";
 
-const ROUTE_LABEL: Record<string, string> = {
-  EMERGENCY_INTERCEPT: "Intercepted", CLINICIAN_CALLBACK: "Call-back", NURSE_REVIEW: "Nurse review",
-  FAST_TRACK: "Fast-track", STANDARD_BOOKING: "Booked", ROUTINE_BOOKING: "Booked",
-};
-
-const LANG = { hy: "Armenian", ru: "Russian", en: "English", unknown: "Unknown" } as Record<string, string>;
-
-export function languageLabel(l: TriageResponse["language"]): string {
-  const name = LANG[l.detected] ?? l.detected;
-  return l.romanized ? `${name} (Latin letters)` : l.mixed ? `${name} (mixed)` : name;
+export function languageLabel(l: TriageResponse["language"], lang: Lang = "en"): string {
+  const name = LANGUAGE_NAME[l.detected]?.[lang] ?? l.detected;
+  return l.romanized ? `${name} (${LATIN_LETTERS[lang]})` : l.mixed ? `${name} (${MIXED[lang]})` : name;
 }
 
 /** The assignment's pipeline, made visible for one request. */
-export function PipelineSteps({ result, booking }: { result: TriageResponse; booking?: BookingResponse | null }) {
+export function PipelineSteps({ result, booking, lang = "en" }: { result: TriageResponse; booking?: BookingResponse | null; lang?: Lang }) {
+  const action = booking?.routing.action;
   const steps = [
-    { icon: IconLanguage, label: "Language", value: languageLabel(result.language) },
-    { icon: IconCodeCircle2, label: "SNOMED CT", value: `${result.findings.length} finding${result.findings.length === 1 ? "" : "s"}` },
-    { icon: IconListCheck, label: "Rules fired", value: String(result.fired_rules.length) },
-    { icon: IconScale, label: "Priority", value: `P${result.priority.level} · ${result.priority.score}` },
-    { icon: IconRoute, label: "Routing", value: booking ? ROUTE_LABEL[booking.routing.action] ?? booking.routing.action : "Not booked" },
+    { icon: IconLanguage, label: REASONING.language[lang], value: languageLabel(result.language, lang) },
+    { icon: IconCodeCircle2, label: "SNOMED CT", value: findingCount(result.findings.length, lang) },
+    { icon: IconListCheck, label: REASONING.rulesFired[lang], value: String(result.fired_rules.length) },
+    { icon: IconScale, label: REASONING.priority[lang], value: `P${result.priority.level} · ${result.priority.score}` },
+    { icon: IconRoute, label: REASONING.routing[lang], value: action ? ROUTE_TEXT[action]?.[lang] ?? action : REASONING.notBooked[lang] },
   ];
   return (
-    <div className="pipeline" role="group" aria-label="Processing pipeline">
+    <div className="pipeline" role="group" aria-label={REASONING.pipeline[lang]}>
       {steps.map((s, i) => (
         <Fragment key={s.label}>
           {i > 0 && <IconArrowRight size={14} className="pipeline-arrow" aria-hidden />}

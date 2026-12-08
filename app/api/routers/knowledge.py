@@ -14,11 +14,13 @@ router = APIRouter(tags=["knowledge base"])
 @router.get("/ontology/concepts", summary="SNOMED CT concepts known to the classifier")
 async def list_concepts(lang: str = "en", svc: Services = Depends(get_services)) -> List[Dict[str, Any]]:
     weights = svc.kb.rules.concept_weights
+    onto = svc.kb.ontology
     return [
         {"sctid": c.sctid, "key": c.key, "fsn": c.fsn, "semantic_tag": c.semantic_tag,
          "body_system": c.body_system, "term": c.term(lang), "terms": c.terms,
-         "acuity_weight": weights[c.key]}
-        for c in svc.kb.ontology.concepts
+         "acuity_weight": weights[c.key],
+         "is_a": [{"sctid": s, "term": t} for s, t in onto.parents(c.key)] if onto.hierarchy else []}
+        for c in onto.concepts
     ]
 
 
@@ -29,10 +31,18 @@ async def get_concept(ref: str, svc: Services = Depends(get_services)) -> Dict[s
         raise HTTPException(404, "concept not found")
     matchers = [m.description for m in svc.kb.lexicon.matchers if m.concept_key == concept.key]
     rules = [r.id for r in svc.kb.rules.rules if concept.key in r.when.referenced_concepts()]
+    onto = svc.kb.ontology
+    hierarchy: Dict[str, Any] = {}
+    if onto.hierarchy:
+        hierarchy = {
+            "edition": onto.hierarchy.edition,
+            "is_a": [{"sctid": s, "term": t} for s, t in onto.parents(concept.key)],
+            "ancestors": [{"sctid": s, "term": onto.name(s)} for s in onto.ancestors(concept.key)],
+        }
     return {"sctid": concept.sctid, "key": concept.key, "fsn": concept.fsn,
             "body_system": concept.body_system, "terms": concept.terms,
             "acuity_weight": svc.kb.rules.concept_weights[concept.key],
-            "lexicon_matchers": matchers, "referenced_by_rules": rules}
+            "lexicon_matchers": matchers, "referenced_by_rules": rules, **hierarchy}
 
 
 @router.get("/rules", summary="Inference rule tables (transparency)")
@@ -44,6 +54,7 @@ async def list_rules(svc: Services = Depends(get_services)) -> Dict[str, Any]:
         "modifier_adjustments": rb.modifier_adjustments,
         "rules": [{"id": r.id, "title": r.title, "category": r.category,
                    "add": r.then.add, "floor": r.then.floor, "flags": list(r.then.flags),
-                   "concepts": r.when.referenced_concepts(), "rationale": r.rationale}
+                   "concepts": r.when.referenced_concepts(), "snomed_constraints": list(r.when.constraints),
+                   "rationale": r.rationale}
                   for r in rb.rules],
     }

@@ -1,0 +1,1374 @@
+# ---------------------------------------------------------------------------
+# SNOMED CT IS-A hierarchy for the triage subset. GENERATED, do not edit.
+# ---------------------------------------------------------------------------
+# Written by `python -m scripts.snomed_sync` from a FHIR R4 terminology server
+# (CodeSystem/$lookup + ValueSet/$expand with ECL `>> sctid`). For every
+# concept in snomed_ct_subset.yaml it records the Fully Specified Name in the
+# release (a test requires it to equal the subset's), its direct parents and
+# its transitive ancestors up to 138875005 |SNOMED CT Concept|. `names` holds
+# the preferred term of every ancestor. Re-run the script to move to a new
+# edition; `--check` reports drift without writing.
+#
+# SNOMED CT is licensed by SNOMED International; see snomed_ct_subset.yaml.
+# ---------------------------------------------------------------------------
+edition: http://snomed.info/sct/900000000000207008/version/20260701
+source: https://tx.fhir.org/r4
+retrieved: '2026-12-09'
+concepts:
+  '29857009':
+    fsn: Chest pain (finding)
+    parents:
+    - '298705000'
+    - '301366005'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '298705000'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '609623002'
+    - '699697007'
+  '80313002':
+    fsn: Palpitations (finding)
+    parents:
+    - '366182005'
+    ancestors:
+    - '106063007'
+    - '138875005'
+    - '298705000'
+    - '301095005'
+    - '301296002'
+    - '302292003'
+    - '366182005'
+    - '404684003'
+    - '406123005'
+    - '609623002'
+  '102572006':
+    fsn: Edema of lower extremity (finding)
+    parents:
+    - '116312005'
+    - '424372002'
+    ancestors:
+    - '116312005'
+    - '138875005'
+    - '267038008'
+    - '302293008'
+    - '404684003'
+    - '424372002'
+  '10601006':
+    fsn: Pain in lower limb (finding)
+    parents:
+    - '713314006'
+    - '90834002'
+    ancestors:
+    - '22253000'
+    - '90834002'
+    - '102957003'
+    - '106147001'
+    - '116312005'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '302293008'
+    - '404684003'
+    - '699697007'
+    - '713314006'
+  '52613005':
+    fsn: Excessive sweating (finding)
+    parents:
+    - '415690000'
+    ancestors:
+    - '106076001'
+    - '106077005'
+    - '118228005'
+    - '138875005'
+    - '248402002'
+    - '297978007'
+    - '404684003'
+    - '415531008'
+    - '415690000'
+  '267036007':
+    fsn: Dyspnea (finding)
+    parents:
+    - '230145002'
+    ancestors:
+    - '106048009'
+    - '138875005'
+    - '230145002'
+    - '301282008'
+    - '366139009'
+    - '404684003'
+  '87317003':
+    fsn: Respiratory arrest (disorder)
+    parents:
+    - '409622000'
+    ancestors:
+    - '50043002'
+    - '64572001'
+    - '106048009'
+    - '138875005'
+    - '362965005'
+    - '404684003'
+    - '409622000'
+    - '409623005'
+  '49727002':
+    fsn: Cough (finding)
+    parents:
+    - '365852007'
+    ancestors:
+    - '106048009'
+    - '118228005'
+    - '138875005'
+    - '301282008'
+    - '365852007'
+    - '404684003'
+  '66857006':
+    fsn: Hemoptysis (finding)
+    parents:
+    - '131148009'
+    - '49727002'
+    ancestors:
+    - '49727002'
+    - '106048009'
+    - '118228005'
+    - '131148009'
+    - '138875005'
+    - '301282008'
+    - '365852007'
+    - '404684003'
+  '56018004':
+    fsn: Wheezing (finding)
+    parents:
+    - '301285005'
+    ancestors:
+    - '106048009'
+    - '106051002'
+    - '138875005'
+    - '301282008'
+    - '301285005'
+    - '404684003'
+  '3415004':
+    fsn: Cyanosis (finding)
+    parents:
+    - '415531008'
+    - '47415006'
+    ancestors:
+    - '47415006'
+    - '107650008'
+    - '138875005'
+    - '404684003'
+    - '415531008'
+  '162397003':
+    fsn: Pain in throat (finding)
+    parents:
+    - '301186004'
+    - '301355003'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106048009'
+    - '106147001'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '297268004'
+    - '301186004'
+    - '301355003'
+    - '404684003'
+    - '699697007'
+  '64531003':
+    fsn: Nasal discharge (finding)
+    parents:
+    - '118237005'
+    ancestors:
+    - '118237005'
+    - '138875005'
+    - '297268004'
+    - '298364001'
+    - '301310005'
+    - '404684003'
+    - '406122000'
+  '68235000':
+    fsn: Nasal congestion (finding)
+    parents:
+    - '249342004'
+    ancestors:
+    - '106048009'
+    - '118237005'
+    - '138875005'
+    - '249342004'
+    - '297268004'
+    - '298364001'
+    - '301186004'
+    - '301310005'
+    - '404684003'
+    - '406122000'
+  '301354004':
+    fsn: Pain of ear (finding)
+    parents:
+    - '247234006'
+    - '279001004'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '118236001'
+    - '138875005'
+    - '247234006'
+    - '276435006'
+    - '279001004'
+    - '297268004'
+    - '298364001'
+    - '404684003'
+    - '406122000'
+    - '699697007'
+  '40739000':
+    fsn: Dysphagia (disorder)
+    parents:
+    - '50410009'
+    ancestors:
+    - '50410009'
+    - '53619000'
+    - '64572001'
+    - '84410009'
+    - '138875005'
+    - '362965005'
+    - '386617003'
+    - '404684003'
+  '25064002':
+    fsn: Headache (finding)
+    parents:
+    - '279001004'
+    - '406122000'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '404684003'
+    - '406122000'
+    - '699697007'
+  '404640003':
+    fsn: Dizziness (finding)
+    parents:
+    - '102957003'
+    ancestors:
+    - '102957003'
+    - '138875005'
+    - '404684003'
+  '271594007':
+    fsn: Syncope (finding)
+    parents:
+    - '21762000'
+    - '299718000'
+    - '419045004'
+    ancestors:
+    - '3006004'
+    - '21762000'
+    - '36456004'
+    - '106167005'
+    - '118228005'
+    - '138875005'
+    - '246556002'
+    - '299718000'
+    - '365929007'
+    - '365931003'
+    - '384821006'
+    - '404684003'
+    - '406122000'
+    - '419045004'
+    - '443371007'
+    - '154091000119106'
+  '419045004':
+    fsn: Loss of consciousness (finding)
+    parents:
+    - '443371007'
+    ancestors:
+    - '3006004'
+    - '36456004'
+    - '106167005'
+    - '138875005'
+    - '365929007'
+    - '365931003'
+    - '384821006'
+    - '404684003'
+    - '443371007'
+  '91175000':
+    fsn: Seizure (finding)
+    parents:
+    - '299718000'
+    - '313287004'
+    ancestors:
+    - '102957003'
+    - '138875005'
+    - '246556002'
+    - '299718000'
+    - '313287004'
+    - '404684003'
+    - '406122000'
+  '20022000':
+    fsn: Hemiparesis (disorder)
+    parents:
+    - '23853001'
+    - '609557004'
+    ancestors:
+    - '23853001'
+    - '29426003'
+    - '44695005'
+    - '52559000'
+    - '60342002'
+    - '64572001'
+    - '102957003'
+    - '106145009'
+    - '118940003'
+    - '138875005'
+    - '246556002'
+    - '298325004'
+    - '362965005'
+    - '404684003'
+    - '609557004'
+  '95666008':
+    fsn: Weakness of face muscles (finding)
+    parents:
+    - '26544005'
+    - '301310005'
+    ancestors:
+    - '26544005'
+    - '106028002'
+    - '106030000'
+    - '138875005'
+    - '248402002'
+    - '271708004'
+    - '298364001'
+    - '301310005'
+    - '404684003'
+    - '406122000'
+  '8011004':
+    fsn: Dysarthria (finding)
+    parents:
+    - '102957003'
+    - '29164008'
+    ancestors:
+    - '29164008'
+    - '102957003'
+    - '106132005'
+    - '138875005'
+    - '404684003'
+  '286933003':
+    fsn: Confusional state (disorder)
+    parents:
+    - '111479008'
+    ancestors:
+    - '23853001'
+    - '64572001'
+    - '74732009'
+    - '81308009'
+    - '111479008'
+    - '118934005'
+    - '118940003'
+    - '138875005'
+    - '246556002'
+    - '299718000'
+    - '362965005'
+    - '404684003'
+    - '406122000'
+  '271782001':
+    fsn: Drowsy (finding)
+    parents:
+    - '106168000'
+    - '118228005'
+    - '3006004'
+    - '365930002'
+    ancestors:
+    - '3006004'
+    - '36456004'
+    - '106167005'
+    - '106168000'
+    - '118228005'
+    - '138875005'
+    - '365929007'
+    - '365930002'
+    - '365931003'
+    - '384821006'
+    - '404684003'
+  '161882006':
+    fsn: Stiff neck (finding)
+    parents:
+    - '271587009'
+    - '298378000'
+    ancestors:
+    - '138875005'
+    - '271587009'
+    - '298325004'
+    - '298378000'
+    - '404684003'
+  '409668002':
+    fsn: Photophobia (finding)
+    parents:
+    - '246622003'
+    - '41652007'
+    ancestors:
+    - '22253000'
+    - '41652007'
+    - '102957003'
+    - '106147001'
+    - '118235002'
+    - '138875005'
+    - '246622003'
+    - '246915008'
+    - '276435006'
+    - '279001004'
+    - '298364001'
+    - '301910004'
+    - '301978000'
+    - '308923001'
+    - '366062008'
+    - '404684003'
+    - '406122000'
+    - '418799008'
+    - '699697007'
+  '44077006':
+    fsn: Numbness (finding)
+    parents:
+    - '33653009'
+    - '373930000'
+    ancestors:
+    - '33653009'
+    - '102957003'
+    - '106147001'
+    - '118228005'
+    - '138875005'
+    - '271712005'
+    - '276435006'
+    - '373930000'
+    - '404684003'
+  '397540003':
+    fsn: Visual impairment (disorder)
+    parents:
+    - '118228005'
+    - '128127008'
+    ancestors:
+    - '64572001'
+    - '118228005'
+    - '118235002'
+    - '128127008'
+    - '138875005'
+    - '362965005'
+    - '404684003'
+  '21522001':
+    fsn: Abdominal pain (finding)
+    parents:
+    - '247330004'
+    - '301366005'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '138875005'
+    - '247330004'
+    - '276435006'
+    - '279001004'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '609624008'
+    - '699697007'
+    - '822987005'
+  '422587007':
+    fsn: Nausea (finding)
+    parents:
+    - '386618008'
+    ancestors:
+    - '138875005'
+    - '386617003'
+    - '386618008'
+    - '404684003'
+  '422400008':
+    fsn: Vomiting (disorder)
+    parents:
+    - '119292006'
+    - '300359004'
+    ancestors:
+    - '53619000'
+    - '64572001'
+    - '84410009'
+    - '118228005'
+    - '119292006'
+    - '138875005'
+    - '300358007'
+    - '300359004'
+    - '362965005'
+    - '386617003'
+    - '386618008'
+    - '404684003'
+  '62315008':
+    fsn: Diarrhea (finding)
+    parents:
+    - '386617003'
+    ancestors:
+    - '138875005'
+    - '386617003'
+    - '404684003'
+  '14760008':
+    fsn: Constipation (finding)
+    parents:
+    - '88111009'
+    ancestors:
+    - '88111009'
+    - '138875005'
+    - '249561001'
+    - '249562008'
+    - '300373008'
+    - '302292003'
+    - '366256008'
+    - '386617003'
+    - '386618008'
+    - '404684003'
+    - '406123005'
+    - '609624008'
+    - '822987005'
+  '8765009':
+    fsn: Hematemesis (disorder)
+    parents:
+    - '37372002'
+    - '422400008'
+    ancestors:
+    - '37372002'
+    - '50410009'
+    - '53619000'
+    - '64572001'
+    - '74474003'
+    - '84410009'
+    - '118228005'
+    - '119291004'
+    - '119292006'
+    - '131148009'
+    - '138875005'
+    - '300358007'
+    - '300359004'
+    - '362965005'
+    - '386617003'
+    - '386618008'
+    - '404684003'
+    - '422400008'
+    - '788951001'
+  '2901004':
+    fsn: Melena (disorder)
+    parents:
+    - '53619000'
+    ancestors:
+    - '53619000'
+    - '64572001'
+    - '138875005'
+    - '362965005'
+    - '386617003'
+    - '404684003'
+  '405729008':
+    fsn: Hematochezia (finding)
+    parents:
+    - '131148009'
+    - '249612005'
+    ancestors:
+    - '131148009'
+    - '138875005'
+    - '249612005'
+    - '404684003'
+  '34095006':
+    fsn: Dehydration (disorder)
+    parents:
+    - '1860003'
+    ancestors:
+    - '1860003'
+    - '64572001'
+    - '75934005'
+    - '76314005'
+    - '138875005'
+    - '404684003'
+  '386661006':
+    fsn: Fever (finding)
+    parents:
+    - '50177009'
+    ancestors:
+    - '50177009'
+    - '105723007'
+    - '118227000'
+    - '123979008'
+    - '138875005'
+    - '301343009'
+    - '404684003'
+  '43724002':
+    fsn: Chill (finding)
+    parents:
+    - '248456009'
+    ancestors:
+    - '138875005'
+    - '248456009'
+    - '301343009'
+    - '404684003'
+  '84229001':
+    fsn: Fatigue (finding)
+    parents:
+    - '105721009'
+    - '359752005'
+    ancestors:
+    - '105721009'
+    - '106089007'
+    - '138875005'
+    - '359752005'
+    - '404684003'
+  '68962001':
+    fsn: Muscle pain (finding)
+    parents:
+    - '279069000'
+    - '298287007'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106028002'
+    - '106030000'
+    - '106147001'
+    - '138875005'
+    - '248402002'
+    - '276435006'
+    - '279001004'
+    - '279069000'
+    - '298287007'
+    - '404684003'
+    - '699697007'
+  '161891005':
+    fsn: Backache (finding)
+    parents:
+    - '301366005'
+    - '414252009'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '414252009'
+    - '699697007'
+  '57676002':
+    fsn: Pain of joint (finding)
+    parents:
+    - '279069000'
+    - '298249004'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106028002'
+    - '106147001'
+    - '118952005'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '279069000'
+    - '298249004'
+    - '404684003'
+    - '699697007'
+  '87866006':
+    fsn: Trismus (finding)
+    parents:
+    - '106028002'
+    - '106030000'
+    - '248402002'
+    - '298364001'
+    - '52559000'
+    ancestors:
+    - '52559000'
+    - '102957003'
+    - '106028002'
+    - '106030000'
+    - '106145009'
+    - '138875005'
+    - '248402002'
+    - '298325004'
+    - '298364001'
+    - '404684003'
+    - '406122000'
+  '27355003':
+    fsn: Toothache (finding)
+    parents:
+    - '1290337007'
+    - '274667000'
+    - '300234006'
+    ancestors:
+    - '22253000'
+    - '102616008'
+    - '102957003'
+    - '106147001'
+    - '116337000'
+    - '138875005'
+    - '274667000'
+    - '276435006'
+    - '278544002'
+    - '279001004'
+    - '298364001'
+    - '300234006'
+    - '301362007'
+    - '386617003'
+    - '404684003'
+    - '406122000'
+    - '423066003'
+    - '699697007'
+    - '1290337007'
+  '271807003':
+    fsn: Eruption of skin (disorder)
+    parents:
+    - '95324001'
+    ancestors:
+    - '19660004'
+    - '64572001'
+    - '80659006'
+    - '95320005'
+    - '95324001'
+    - '106076001'
+    - '106077005'
+    - '128598002'
+    - '138875005'
+    - '239953001'
+    - '247440002'
+    - '248402002'
+    - '362965005'
+    - '404684003'
+    - '415531008'
+    - '714974000'
+  '247441003':
+    fsn: Erythema (finding)
+    parents:
+    - '404684003'
+    ancestors:
+    - '138875005'
+    - '404684003'
+  '41291007':
+    fsn: Angioedema (disorder)
+    parents:
+    - '404177007'
+    ancestors:
+    - '64572001'
+    - '118654009'
+    - '138875005'
+    - '267038008'
+    - '404177007'
+    - '404684003'
+  '39579001':
+    fsn: Anaphylaxis (disorder)
+    parents:
+    - '241929008'
+    - '56019007'
+    ancestors:
+    - '2704003'
+    - '56019007'
+    - '64572001'
+    - '138875005'
+    - '241929008'
+    - '281647001'
+    - '404684003'
+    - '414029004'
+    - '419076005'
+    - '421961002'
+    - '473010000'
+    - '473011001'
+  '131148009':
+    fsn: Bleeding (finding)
+    parents:
+    - '404684003'
+    ancestors:
+    - '138875005'
+    - '404684003'
+  '289530006':
+    fsn: Bleeding from vagina (finding)
+    parents:
+    - '131148009'
+    - '248870002'
+    ancestors:
+    - '118238000'
+    - '131148009'
+    - '138875005'
+    - '248842004'
+    - '248870002'
+    - '300479008'
+    - '302292003'
+    - '404684003'
+    - '609625009'
+    - '609626005'
+    - '822987005'
+  '49650001':
+    fsn: Dysuria (finding)
+    parents:
+    - '106100005'
+    - '247382002'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106098005'
+    - '106100005'
+    - '106147001'
+    - '118238000'
+    - '138875005'
+    - '247382002'
+    - '249273002'
+    - '276435006'
+    - '279001004'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '699697007'
+    - '822987005'
+  '417746004':
+    fsn: Traumatic injury (disorder)
+    parents:
+    - '417163006'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '404684003'
+    - '417163006'
+  '82271004':
+    fsn: Injury of head (disorder)
+    parents:
+    - '118934005'
+    - '897601009'
+    ancestors:
+    - '64572001'
+    - '118934005'
+    - '138875005'
+    - '404684003'
+    - '406122000'
+    - '417163006'
+    - '897601009'
+  '125666000':
+    fsn: Burn (disorder)
+    parents:
+    - '417746004'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '404684003'
+    - '417163006'
+    - '417746004'
+  '75478009':
+    fsn: Poisoning (disorder)
+    parents:
+    - '1149322001'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '404684003'
+    - '1149322001'
+  '6471006':
+    fsn: Suicidal thoughts (finding)
+    parents:
+    - '102911000'
+    ancestors:
+    - '26628009'
+    - '55956009'
+    - '83507006'
+    - '102911000'
+    - '118228005'
+    - '138875005'
+    - '162314006'
+    - '247619007'
+    - '285261008'
+    - '373930000'
+    - '404684003'
+  '48694002':
+    fsn: Anxiety (finding)
+    parents:
+    - '106126000'
+    ancestors:
+    - '36456004'
+    - '106126000'
+    - '138875005'
+    - '384821006'
+    - '404684003'
+  '193462001':
+    fsn: Insomnia (disorder)
+    parents:
+    - '194437008'
+    - '44186003'
+    ancestors:
+    - '39898005'
+    - '44186003'
+    - '64572001'
+    - '106168000'
+    - '138875005'
+    - '194437008'
+    - '404684003'
+  '22298006':
+    fsn: Myocardial infarction (disorder)
+    parents:
+    - '251061000'
+    - '414545008'
+    ancestors:
+    - '48125009'
+    - '49483002'
+    - '49601007'
+    - '56265001'
+    - '57809008'
+    - '64572001'
+    - '86175003'
+    - '105612003'
+    - '106063007'
+    - '118946009'
+    - '128121009'
+    - '128599005'
+    - '138875005'
+    - '251052000'
+    - '251061000'
+    - '262525000'
+    - '282728007'
+    - '298705000'
+    - '301095005'
+    - '301122000'
+    - '301296002'
+    - '302292003'
+    - '362965005'
+    - '404684003'
+    - '406123005'
+    - '414545008'
+    - '417163006'
+    - '609410002'
+    - '609622007'
+    - '609623002'
+    - '733217006'
+  '230690007':
+    fsn: Cerebrovascular accident (disorder)
+    parents:
+    - '127294003'
+    - '282728007'
+    - '301766008'
+    - '62914000'
+    ancestors:
+    - '23853001'
+    - '49601007'
+    - '62914000'
+    - '64572001'
+    - '81308009'
+    - '82271004'
+    - '106063007'
+    - '118934005'
+    - '118940003'
+    - '127294003'
+    - '127296001'
+    - '128126004'
+    - '128239009'
+    - '138875005'
+    - '246556002'
+    - '282728007'
+    - '299718000'
+    - '299735001'
+    - '301766008'
+    - '362965005'
+    - '404684003'
+    - '406122000'
+    - '417163006'
+    - '897601009'
+  '249489001':
+    fsn: Choking (finding)
+    parents:
+    - '116338005'
+    ancestors:
+    - '106048009'
+    - '116338005'
+    - '138875005'
+    - '297268004'
+    - '301186004'
+    - '386617003'
+    - '404684003'
+  '247355005':
+    fsn: Pain in flank (finding)
+    parents:
+    - '301366005'
+    - '822987005'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '138875005'
+    - '276435006'
+    - '279001004'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '699697007'
+    - '822987005'
+  '34436003':
+    fsn: Blood in urine (finding)
+    parents:
+    - '301830001'
+    ancestors:
+    - '138875005'
+    - '301830001'
+    - '404684003'
+  '76067001':
+    fsn: Sneezing (finding)
+    parents:
+    - '249342004'
+    - '365852007'
+    ancestors:
+    - '106048009'
+    - '118228005'
+    - '118237005'
+    - '138875005'
+    - '249342004'
+    - '297268004'
+    - '298364001'
+    - '301186004'
+    - '301282008'
+    - '301310005'
+    - '365852007'
+    - '404684003'
+    - '406122000'
+  '73211009':
+    fsn: Diabetes mellitus (disorder)
+    parents:
+    - '126877002'
+    - '362969004'
+    ancestors:
+    - '20957000'
+    - '64572001'
+    - '75934005'
+    - '126877002'
+    - '138875005'
+    - '362965005'
+    - '362969004'
+    - '404684003'
+  '38341003':
+    fsn: Hypertensive disorder, systemic arterial (disorder)
+    parents:
+    - '366157005'
+    - '49601007'
+    ancestors:
+    - '49601007'
+    - '64572001'
+    - '106063007'
+    - '138875005'
+    - '362965005'
+    - '366157005'
+    - '404684003'
+  '56265001':
+    fsn: Heart disease (disorder)
+    parents:
+    - '301095005'
+    - '49483002'
+    - '49601007'
+    ancestors:
+    - '49483002'
+    - '49601007'
+    - '64572001'
+    - '106063007'
+    - '118946009'
+    - '128121009'
+    - '138875005'
+    - '298705000'
+    - '301095005'
+    - '301296002'
+    - '302292003'
+    - '362965005'
+    - '404684003'
+    - '406123005'
+    - '609622007'
+    - '609623002'
+  '195967001':
+    fsn: Asthma (disorder)
+    parents:
+    - '50043002'
+    ancestors:
+    - '50043002'
+    - '64572001'
+    - '106048009'
+    - '138875005'
+    - '362965005'
+    - '404684003'
+  '13645005':
+    fsn: Chronic obstructive pulmonary disease (disorder)
+    parents:
+    - '17097001'
+    - '233776003'
+    ancestors:
+    - '17097001'
+    - '27624003'
+    - '50043002'
+    - '64572001'
+    - '106048009'
+    - '128272009'
+    - '138875005'
+    - '233776003'
+    - '301226008'
+    - '301227004'
+    - '362965005'
+    - '404684003'
+  '234532001':
+    fsn: Immunodeficiency disorder (disorder)
+    parents:
+    - '414029004'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '404684003'
+    - '414029004'
+  '77386006':
+    fsn: Pregnancy (finding)
+    parents:
+    - '118185001'
+    ancestors:
+    - '118185001'
+    - '138875005'
+    - '248982007'
+    - '404684003'
+  '404684003':
+    fsn: Clinical finding (finding)
+    parents:
+    - '138875005'
+    ancestors:
+    - '138875005'
+names:
+  '1860003': Fluid volume disorder
+  '2704003': Acute disease
+  '3006004': Disturbance of consciousness
+  '17097001': Chronic disease of respiratory system
+  '19660004': Disorder of soft tissue
+  '20957000': Disorder of carbohydrate metabolism
+  '21762000': Decreased vascular flow
+  '22253000': Pain
+  '23853001': Disorder of the central nervous system
+  '26544005': Muscle weakness
+  '26628009': Disturbance in thinking
+  '27624003': Chronic disease
+  '29164008': Disturbance in speech
+  '29426003': Paralytic syndrome
+  '33653009': Absence of sensation
+  '36456004': Mental state finding
+  '37372002': Upper gastrointestinal bleeding
+  '39898005': Sleep disorder
+  '41652007': Pain in eye
+  '44186003': Dyssomnia
+  '44695005': Paralysis
+  '47415006': Abnormal color
+  '48125009': Injury of trunk
+  '49483002': Disorder of mediastinum
+  '49601007': Disorder of cardiovascular system
+  '49727002': Cough
+  '50043002': Disorder of respiratory system
+  '50177009': Body temperature above reference range
+  '50410009': Disorder of upper digestive tract
+  '52559000': Motor dysfunction
+  '53619000': Disorder of digestive system
+  '55956009': Disturbance in content of thought
+  '56019007': Systemic disease
+  '56265001': Heart disease
+  '57809008': Myocardial disease
+  '60342002': Movement disorder
+  '62914000': Cerebrovascular disease
+  '64572001': Disease
+  '74474003': Gastrointestinal hemorrhage
+  '74732009': Mental disorder
+  '75934005': Metabolic disease
+  '76314005': Disorder of fluid AND/OR electrolyte
+  '80659006': Disorder of skin and/or subcutaneous tissue
+  '81308009': Disorder of brain
+  '82271004': Injury of head
+  '83507006': Finding of thought content
+  '84410009': Disorder of digestive tract
+  '86175003': Injury of heart
+  '88111009': Altered bowel function
+  '90834002': Pain in limb
+  '95320005': Disorder of skin
+  '95324001': Skin lesion
+  '102616008': Painful mouth
+  '102911000': Thoughts of self harm
+  '102957003': Neurological finding
+  '105612003': Injury of internal organ
+  '105721009': General problem AND/OR complaint
+  '105723007': Body temperature finding
+  '106028002': Musculoskeletal finding
+  '106030000': Muscle finding
+  '106048009': Respiratory finding
+  '106051002': Finding related to respiratory sounds
+  '106063007': Cardiovascular finding
+  '106076001': Skin finding
+  '106077005': Integumentary system finding
+  '106089007': Metabolic finding
+  '106098005': Urinary system finding
+  '106100005': Lower urinary tract finding
+  '106126000': Emotional state finding
+  '106132005': Speech finding
+  '106145009': Motor nervous system finding
+  '106147001': Sensory nervous system finding
+  '106167005': Consciousness related finding
+  '106168000': Finding related to sleep
+  '107650008': Color finding
+  '111479008': Organic mental disorder
+  '116312005': Finding of lower limb
+  '116337000': Oral cavity finding
+  '116338005': Finding of pharynx
+  '118185001': Finding related to pregnancy
+  '118227000': Vital signs finding
+  '118228005': Functional finding
+  '118235002': Eye / vision finding
+  '118236001': Ear and auditory finding
+  '118237005': Nose finding
+  '118238000': Urogenital finding
+  '118654009': Disorder characterized by edema
+  '118934005': Disorder of head
+  '118940003': Disorder of nervous system
+  '118946009': Disorder of thorax
+  '118952005': Joint finding
+  '119291004': Disorder of upper gastrointestinal tract
+  '119292006': Disorder of gastrointestinal tract
+  '123979008': Abnormal body temperature
+  '126877002': Disorder of glucose metabolism
+  '127294003': Traumatic or nontraumatic brain injury
+  '127296001': Intracranial injury
+  '128121009': Disorder of trunk
+  '128126004': Injury of central nervous system
+  '128127008': Visual system disorder
+  '128239009': Injury of nervous system
+  '128272009': Disorder of lower respiratory system
+  '128598002': Disorder of integument
+  '128599005': Structural disorder of heart
+  '131148009': Bleeding
+  '138875005': SNOMED CT Concept
+  '162314006': Harmful thoughts
+  '194437008': Disorders of initiating and maintaining sleep
+  '230145002': Difficulty breathing
+  '233776003': Tracheobronchial disorder
+  '239953001': Lesion of soft tissue
+  '241929008': Acute allergic reaction
+  '246556002': Central nervous system finding
+  '246622003': Eyes sensitive to light
+  '246915008': Globe finding
+  '247234006': Ear finding
+  '247330004': Finding of sensation of abdomen
+  '247382002': Urinary tract pain
+  '247440002': Skin or mucosa lesion
+  '247619007': Thought finding
+  '248402002': General finding of soft tissue
+  '248456009': Shivering or rigors
+  '248842004': Female genitalia finding
+  '248870002': Vagina finding
+  '248982007': Pregnancy, childbirth and puerperium finding
+  '249273002': Finding of urinary tract proper
+  '249342004': Nasal airway finding
+  '249561001': Abdominal organ finding
+  '249562008': Bowel finding
+  '249612005': Stool finding
+  '251052000': Myocardial finding
+  '251061000': Myocardial necrosis
+  '262525000': Chest injury
+  '267038008': Edema
+  '271587009': Stiffness
+  '271708004': Finding of power of skeletal muscle
+  '271712005': Observation of sensation
+  '274667000': Jaw pain
+  '276435006': Pain / sensation finding
+  '278544002': Tooth finding
+  '279001004': Pain finding at anatomical site
+  '279069000': Musculoskeletal pain
+  '281647001': Adverse reaction
+  '282728007': Cardiovascular injury
+  '285261008': Dangerous and harmful thoughts
+  '297268004': Ear, nose and throat finding
+  '297978007': Finding of sweating
+  '298249004': Finding of sensation of joint
+  '298287007': Finding of sensation of skeletal muscle
+  '298325004': Finding of movement
+  '298364001': Finding of head region
+  '298378000': Finding of neck region
+  '298705000': Finding of region of thorax
+  '299718000': Finding of brain
+  '299735001': Neurological lesion
+  '300234006': Finding of sensation of tooth
+  '300358007': Functional finding of gastrointestinal tract
+  '300359004': Finding of vomiting
+  '300373008': Finding of defecation
+  '300479008': Genital finding
+  '301095005': Cardiac finding
+  '301122000': Myocardial lesion
+  '301186004': Upper respiratory tract finding
+  '301226008': Lower respiratory tract finding
+  '301227004': Tracheobronchial finding
+  '301282008': Finding of respiration
+  '301285005': Finding of sound of breathing
+  '301296002': Mediastinal finding
+  '301310005': Finding of face
+  '301343009': Temperature-associated finding
+  '301355003': Pain of respiratory structure
+  '301362007': Pain of digestive structure
+  '301366005': Pain of truncal structure
+  '301766008': Lesion of brain
+  '301830001': Urine finding
+  '301910004': Finding of sensation of eye
+  '301978000': Finding of vision of eye
+  '302292003': Finding of trunk structure
+  '302293008': Finding of limb structure
+  '308923001': Eye symptom
+  '313287004': Seizure related finding
+  '359752005': Energy and stamina finding
+  '362965005': Disorder of body system
+  '362969004': Disorder of endocrine system
+  '365852007': Finding of respiratory function
+  '365929007': Consciousness and/or awareness finding
+  '365930002': Wakefulness finding
+  '365931003': Level of consciousness - finding
+  '366062008': General reaction to light - finding
+  '366139009': Ease of respiration - finding
+  '366157005': Cardiovascular measurement - finding
+  '366182005': Finding related to awareness of heart beat
+  '366256008': Finding of bowel action
+  '373930000': Cognitive function finding
+  '384821006': Mental state, behavior and/or psychosocial function finding
+  '386617003': Digestive system finding
+  '386618008': Gastrointestinal tract finding
+  '404177007': Angioedema and/or urticaria
+  '404684003': Clinical finding
+  '406122000': Head finding
+  '406123005': Viscus structure finding
+  '409622000': Respiratory failure
+  '409623005': Respiratory insufficiency
+  '414029004': Disorder of immune function
+  '414252009': Finding of back
+  '414545008': Ischemic heart disease
+  '415531008': Skin AND/OR mucosa finding
+  '415690000': Sweating
+  '417163006': Traumatic or non-traumatic injury
+  '417746004': Traumatic injury
+  '418799008': Finding reported by subject or history provider
+  '419045004': Loss of consciousness
+  '419076005': Allergic reaction
+  '421961002': Hypersensitivity reaction
+  '422400008': Vomiting
+  '423066003': Finding of mouth region
+  '424372002': Edema of extremity
+  '443371007': Decreased level of consciousness
+  '473010000': Hypersensitivity condition
+  '473011001': Allergic condition
+  '609410002': Necrosis of anatomical site
+  '609557004': Paralytic syndrome on one side of the body
+  '609622007': Disorder of thoracic segment of trunk
+  '609623002': Finding of upper trunk
+  '609624008': Finding of abdomen
+  '609625009': Finding of pelvic region of trunk
+  '609626005': Finding of pelvis
+  '699697007': Finding of sensation by site
+  '713314006': Finding of sensation of lower limb
+  '714974000': Lesion of skin and/or skin-associated mucous membrane
+  '733217006': Injury of intrathoracic organ
+  '788951001': Hemorrhage of digestive system
+  '822987005': Finding of abdominopelvic segment of trunk
+  '897601009': Injury of head and/or neck
+  '1149322001': Intoxication
+  '1290337007': Pain of region of internal part of mouth
+  '154091000119106': Decline in functional status

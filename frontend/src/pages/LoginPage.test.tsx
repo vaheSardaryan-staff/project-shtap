@@ -46,4 +46,17 @@ describe("LoginPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid username or password");
   });
+
+  it("clears the last error when a demo account is picked", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "invalid username or password" }), { status: 401 })));
+    renderLogin();
+    await userEvent.type(screen.getByLabelText(/Username/), "x");
+    await userEvent.type(screen.getByLabelText(/Password/), "y");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "nurse.hakobyan" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Username/)).toHaveValue("nurse.hakobyan");
+  });
 });

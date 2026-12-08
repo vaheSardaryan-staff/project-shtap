@@ -9,6 +9,8 @@ import {
   CHECK_URGENT_FACTS, CONDITION_LABEL, CONFLICT_TEXT, DETAIL_TEXT, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t,
   UNDETERMINED, URGENT_CHECK,
 } from "../i18n/patient";
+import { formatAge } from "../i18n/age";
+import { REASONING } from "../i18n/reasoning";
 import { TRACK } from "../i18n/track";
 import { FindingList } from "./FindingList";
 import { HighlightedText } from "./HighlightedText";
@@ -101,7 +103,7 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
   const d = result.demographics;
   // Patient details, as the patient gave them (form or text), and which of them a rule actually used.
   const given = [
-    d.age_years != null && `${RESULT_TEXT.ageValue[lang]} ${d.age_years}`,
+    d.age_years != null && `${RESULT_TEXT.ageValue[lang]} ${formatAge(d.age_years, lang, "bare")}`,
     d.sex && t(d.sex === "male" ? "male" : "female", lang),
     d.pregnant && t("pregnant", lang),
     d.postpartum && t("postpartum", lang),
@@ -109,7 +111,8 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
     result.vitals.temperature_c != null && `${RESULT_TEXT.temperatureValue[lang]} ${result.vitals.temperature_c} °C`,
   ].filter(Boolean) as string[];
   const used = [...new Set(result.fired_rules.flatMap((r) => r.patient_factors ?? []))];
-  const conflicts = (d.conflicts ?? []).map((c) => (CONFLICT_TEXT[c]?.[lang] ?? c).replace("{age}", String(d.age_years ?? "")));
+  const conflicts = (d.conflicts ?? []).map((c) => (CONFLICT_TEXT[c]?.[lang] ?? c)
+    .replace("{age}", d.age_years != null ? formatAge(d.age_years, lang, "bare") : ""));
   const slot = booking?.appointment
     ? new Date(booking.appointment.slot_start).toLocaleString(LOCALE[lang], {
       weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -206,18 +209,18 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
         <MPAccordionItem value="how" startIcon={<IconListDetails size={18} />} title={RESULT_TEXT.howDecided[lang]}>
           <div className="stack" style={{ ["--gap" as string]: "16px" }}>
             {notUnderstood ? (
-              <p className="small">{RESULT_TEXT.score[lang]}: <b>not assessed</b> (no symptoms recognised)</p>
+              <p className="small">{RESULT_TEXT.score[lang]}: <b>{REASONING.notAssessed[lang]}</b> {REASONING.noSymptoms[lang]}</p>
             ) : (
               <p className="small">
-                {onHold ? "Provisional score" : RESULT_TEXT.score[lang]}: <b>{p.score}</b> / 100 · P{p.level} {p.label}
-                {onHold && " (not confirmed: held for nurse review)"}
+                {onHold ? REASONING.provisionalScore[lang] : RESULT_TEXT.score[lang]}: <b>{p.score}</b> / 100 · P{p.level} {level.title[lang]}
+                {onHold && REASONING.notConfirmed[lang]}
               </p>
             )}
-            <PipelineSteps result={result} booking={booking} />
+            <PipelineSteps result={result} booking={booking} lang={lang} />
             <div className="row" style={{ ["--gap" as string]: "16px" }}>
-              <span className="xs muted">Processed in {result.processing_ms} ms</span>
+              <span className="xs muted">{REASONING.processed[lang].replace("{ms}", String(result.processing_ms))}</span>
             </div>
-            <ReasoningPanel result={result} />
+            <ReasoningPanel result={result} lang={lang} />
           </div>
         </MPAccordionItem>
       </MPAccordion>

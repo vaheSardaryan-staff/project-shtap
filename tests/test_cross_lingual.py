@@ -83,6 +83,11 @@ def test_heldout_corpus_is_frozen():
     assert digest == HELDOUT_SHA256, "heldout_cases.yaml changed: add a new versioned file instead"
 
 
+def test_scenario_ids_are_unique():
+    ids = [sc["id"] for sc in SCENARIOS]
+    assert len(ids) == len(set(ids)), sorted({i for i in ids if ids.count(i) > 1})
+
+
 def test_dev_and_heldout_texts_do_not_overlap():
     heldout = yaml.safe_load((DATA / "heldout_cases.yaml").read_text(encoding="utf-8"))
     held = {t.lower() for sc in heldout["scenarios"] for t in sc["texts"].values()}

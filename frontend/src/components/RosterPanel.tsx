@@ -3,7 +3,7 @@ import { MPCard, MPSwitch, MPVisuallyHidden } from "material-plus-ui";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { StaffMember, User } from "../api/types";
-import { MAX_REMINDERS, TIMEOUT_S } from "./AlertCard";
+import { MAX_REMINDERS, TIMEOUT_S, windowChip, type Timeouts } from "./AlertCard";
 import { initials } from "./Layout";
 import { Tag } from "./ui";
 
@@ -17,9 +17,16 @@ const STEP: Record<number, { title: string; note: string }> = {
 /** The step already says "nurses" or "physicians", so the name drops the title and the role in brackets. */
 const shortName = (name: string) => name.replace(/ \(.*\)/, "").replace(/^Triage Nurse /, "");
 
-const minutes = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);
+interface Props {
+  roster: StaffMember[];
+  user: User;
+  onChange: (m: StaffMember) => void;
+  /** The server's acknowledgement windows and reminder limit (GET /alerts/policy). */
+  timeouts?: Timeouts;
+  maxReminders?: number;
+}
 
-export function RosterPanel({ roster, user, onChange }: { roster: StaffMember[]; user: User; onChange: (m: StaffMember) => void }) {
+export function RosterPanel({ roster, user, onChange, timeouts = TIMEOUT_S, maxReminders = MAX_REMINDERS }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,15 +102,15 @@ export function RosterPanel({ roster, user, onChange }: { roster: StaffMember[];
 
       <div className="ladder-times">
         <p className="xs semibold">Time to acknowledge before it moves up</p>
-        <div className="row" style={{ ["--gap" as string]: "6px", marginTop: 6 }}>
-          <span className="time-chip" data-level={1}>Critical {minutes(TIMEOUT_S.CRITICAL)}</span>
-          <span className="time-chip" data-level={2}>High {minutes(TIMEOUT_S.HIGH)}</span>
-          <span className="time-chip" data-level={3}>Normal {minutes(TIMEOUT_S.NORMAL)}</span>
+        <div className="row" style={{ ["--gap" as string]: "6px", marginTop: 6 }} data-testid="ack-windows">
+          <span className="time-chip" data-level={1}>Critical {windowChip(timeouts.CRITICAL)}</span>
+          <span className="time-chip" data-level={2}>High {windowChip(timeouts.HIGH)}</span>
+          <span className="time-chip" data-level={3}>Normal {windowChip(timeouts.NORMAL)}</span>
         </div>
       </div>
       <ul className="ladder-notes xs muted">
         <li>Critical alerts skip the nurses, unless no physician is on shift.</li>
-        <li>At the last step the alert is re-sent up to {MAX_REMINDERS} times, then stays overdue at the top of the queue.</li>
+        <li>At the last step the alert is re-sent up to {maxReminders} times, then stays overdue at the top of the queue.</li>
         <li>Nobody on shift? Alerts wait as <b>Unassigned</b> and go out as soon as someone starts a shift.</li>
       </ul>
       {error && <p className="small text-danger" style={{ marginTop: 8 }} role="alert">{error}</p>}

@@ -303,6 +303,9 @@ class SymptomExtractor:
         terminators = self.lex.negation.terminators
         for name, cues in self.lex.modifiers.items():
             targets = self.lex.modifier_targets.get(name)
+            if name in self.lex.modifier_document_scoped:
+                self._attach_document_modifier(name, cues, targets, text, stream, findings)
+                continue
             sentence_scoped = name in self.lex.modifier_sentence_scoped
             for _, regex in cues:
                 for m in regex.finditer(text):
@@ -336,6 +339,22 @@ class SymptomExtractor:
                         for d, f in scored:
                             if d == nearest:
                                 f.modifiers.add(name)
+    def _attach_document_modifier(self, name: str, cues, targets: Optional[frozenset], text: str,
+                                  stream: TokenStream, findings: Sequence[Finding]) -> None:
+        """Risk context ("after leaving hospital", "a malaria area") applies to the whole message.
+
+        Only a negation right next to the cue cancels it ("no malaria", «нет малярии»). A negation further
+        away is ignored: wrongly keeping the risk raises urgency, wrongly dropping it could lower it.
+        """
+        for _, regex in cues:
+            for m in regex.finditer(text):
+                first, last = stream.token_span(m.start(), m.end())
+                if self.negation.negated_nearby(stream, first, last):
+                    continue
+                for f in findings:
+                    if targets is None or f.key in targets:
+                        f.modifiers.add(name)
+
     def _infer_demographics(self, text: str, stream: TokenStream) -> InferredDemographics:
         demo = InferredDemographics()
         pats = self.lex.demographics

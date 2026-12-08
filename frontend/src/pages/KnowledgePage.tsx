@@ -21,15 +21,18 @@ export function KnowledgePage() {
 
   const q = query.trim().toLowerCase();
   const filteredConcepts = useMemo(() => concepts
-    .filter((c) => !q || [c.sctid, c.key, c.fsn, c.body_system, ...Object.values(c.terms)].some((s) => s.toLowerCase().includes(q)))
+    .filter((c) => !q || [c.sctid, c.key, c.fsn, c.body_system, ...Object.values(c.terms), ...c.is_a.map((p) => p.term)]
+      .some((s) => s.toLowerCase().includes(q)))
     .sort((a, b) => b.acuity_weight - a.acuity_weight), [concepts, q]);
   const filteredRules = useMemo(() => (rules?.rules ?? [])
-    .filter((r) => !q || [r.id, r.title, r.category, r.rationale, ...r.concepts].some((s) => s.toLowerCase().includes(q))), [rules, q]);
+    .filter((r) => !q || [r.id, r.title, r.category, r.rationale, ...r.concepts, ...r.snomed_constraints]
+      .some((s) => s.toLowerCase().includes(q))), [rules, q]);
 
   return (
     <div className="stack" style={{ ["--gap" as string]: "16px" }}>
       <PageHead title="Knowledge base" subtitle={<>
-        Curated SNOMED CT subset and clinical inference rules, loaded from versioned YAML and validated at start-up.
+        Curated SNOMED CT subset, checked against the International Edition with its IS-A hierarchy, and clinical
+        inference rules, loaded from versioned YAML and validated at start-up.
         {rules && <> Rules <code>{rules.version}</code>.</>}
       </>} />
       <div className="row top" style={{ ["--gap" as string]: "12px" }}>
@@ -49,11 +52,16 @@ export function KnowledgePage() {
           <MPTab value="rules" icon={<IconListCheck size={16} />}>Rules <Tag tone="brand" small>{filteredRules.length}</Tag></MPTab>
           <MPTabPanel value="concepts">
             <div className="scroll-x" style={{ padding: 16 }}>
-              <MPTable striped hoverable size="sm" items={filteredConcepts} getRowKey={(c) => c.key} style={{ minWidth: 720 }}
+              <MPTable striped hoverable size="sm" items={filteredConcepts} getRowKey={(c) => c.key} style={{ minWidth: 880 }}
                 headers={[
                   { key: "sctid", label: "SCTID", render: (c) => <code>{c.sctid}</code> },
                   { key: "term", label: "Term", render: (c) => <span className="semibold">{c.term}</span> },
                   { key: "fsn", label: "Fully specified name", render: (c) => <span className="muted">{c.fsn}</span> },
+                  { key: "is_a", label: "Is a (SNOMED CT)", render: (c) => (
+                    <span className="xs muted">{c.is_a.map((p, i) => (
+                      <span key={p.sctid}>{i > 0 && " · "}<span title={p.sctid}>{p.term}</span></span>
+                    ))}</span>
+                  ) },
                   { key: "body", label: "Body system", render: (c) => <Tag outline>{humanize(c.body_system)}</Tag> },
                   { key: "weight", label: "Acuity weight", width: 170, render: (c) => (
                     <span className="row nowrap" style={{ ["--gap" as string]: "8px" }}>
@@ -76,6 +84,11 @@ export function KnowledgePage() {
                     {r.flags.map((f) => <Tag key={f} tone="brand">{humanize(f)}</Tag>)}
                   </div>
                   <p className="small">{r.rationale}</p>
+                  {r.snomed_constraints.length > 0 && (
+                    <p className="xs" style={{ marginTop: 2 }}>
+                      SNOMED CT subsumption: {r.snomed_constraints.map((c) => <code key={c} style={{ marginRight: 6 }}>{c}</code>)}
+                    </p>
+                  )}
                   <p className="xs muted" style={{ marginTop: 2 }}><code>{r.id}</code>{r.concepts.length > 0 && <> · {r.concepts.join(", ")}</>}</p>
                 </div>
               ))}

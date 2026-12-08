@@ -12,7 +12,11 @@ export const LEVEL_INFO: Record<Level, { title: string; what: string; wait: stri
   5: { title: "Non-urgent", what: "Routine appointment or self-care", wait: "Routine" },
 };
 
+/** Abbreviations that stay in capitals when a code is turned into words (ACS_PATHWAY → "ACS pathway"). */
+const ACRONYMS = new Set(["acs", "sah", "ent", "copd", "gi", "ed", "icu"]);
+
 export function humanize(code: string): string {
-  const s = code.replaceAll("_", " ").toLowerCase();
+  const words = code.split("_").map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w.toLowerCase()));
+  const s = words.join(" ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

@@ -48,6 +48,8 @@ class Settings:
     env: str = field(default_factory=lambda: _env("TRIAGE_ENV", "dev"))
     # charngram | transformer | none
     semantic_backend: str = field(default_factory=lambda: _env("TRIAGE_SEMANTIC_BACKEND", "charngram"))
+    # Directory with the HuggingFace model files (set in the Docker image); empty = HF Hub cache.
+    transformer_dir: str = field(default_factory=lambda: _env("TRIAGE_TRANSFORMER_DIR", ""))
     semantic_threshold: Optional[float] = field(
         default_factory=lambda: float(os.environ["TRIAGE_SEMANTIC_THRESHOLD"])
         if os.environ.get("TRIAGE_SEMANTIC_THRESHOLD") else None)

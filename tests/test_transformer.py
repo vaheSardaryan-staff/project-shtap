@@ -1,9 +1,10 @@
-"""HuggingFace sentence-transformer backend (skipped unless requirements-ml.txt is installed)."""
+"""HuggingFace MiniLM backend on ONNX Runtime (skipped unless requirements-ml.txt is installed)."""
 from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("sentence_transformers")
+pytest.importorskip("onnxruntime")
+pytest.importorskip("tokenizers")
 
 from app.core.config import Settings
 from app.domain.triage import TriageInput
@@ -42,4 +43,19 @@ def test_same_decisions_as_default_engine(hf, service, text, level):
 
 def test_strict_default_threshold(kb):
     matcher = SemanticMatcher(kb.lexicon.exemplars, "transformer")
-    assert matcher.threshold == 0.93
+    assert matcher.threshold == 0.96
+
+
+def test_runs_without_pytorch(hf):
+    backend = hf.extractor.semantic.backend
+    assert type(backend).__name__ == "TransformerBackend" and backend.session is not None
+    assert backend.FILES["model"].endswith(".onnx") and len(backend.REVISION) == 40   # pinned revision
+
+
+def test_default_is_the_tuned_threshold(kb):
+    from app.nlp.semantic import DEFAULT_THRESHOLDS
+    from scripts.tune import GRIDS, choose, load_dev, score
+    data = load_dev()
+    svc = TriageService(kb, Settings(env="test", semantic_backend="transformer"))
+    _choice, (low, high) = choose([score(svc, t, data) for t in GRIDS["transformer"]])
+    assert low <= DEFAULT_THRESHOLDS["transformer"] <= high

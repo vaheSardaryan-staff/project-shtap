@@ -84,20 +84,24 @@ def test_form_follows_the_browser_language(page_factory, locale, title, button):
     expect(page.get_by_role("button", name=button)).to_be_visible()
 
 
-@pytest.mark.parametrize("text,advice,language", [
-    ("Бабушка упала и не дышит", "скорую", "Russian"),
-    ("Տատիկս ընկավ և չի շնչում", "շտապ օգնություն", "Armenian"),
-    ("My grandmother fell and is not breathing", "ambulance", "English"),
-    ("babushka upala i ne dyshit", "скорую", "Russian (Latin letters)"),
-    ("tatiks ynkav u chi shnchum", "շտապ օգնություն", "Armenian (Latin letters)"),
+PIPELINE = {"ru": "Этапы обработки", "hy": "Մշակման փուլերը", "en": "Processing pipeline"}
+
+
+@pytest.mark.parametrize("text,advice,lang,language", [
+    ("Бабушка упала и не дышит", "скорую", "ru", "Русский"),
+    ("Տատիկս ընկավ և չի շնչում", "շտապ օգնություն", "hy", "Հայերեն"),
+    ("My grandmother fell and is not breathing", "ambulance", "en", "English"),
+    ("babushka upala i ne dyshit", "скорую", "ru", "Русский (латиницей)"),
+    ("tatiks ynkav u chi shnchum", "շտապ օգնություն", "hy", "Հայերեն (լատինատառ)"),
 ])
-def test_result_follows_the_language_of_the_text(page, text, advice, language):
-    """No language buttons: the server detects the language, including Armenian / Russian typed in Latin letters."""
+def test_result_follows_the_language_of_the_text(page, text, advice, lang, language):
+    """No language buttons: the server detects the language, including Armenian / Russian typed in Latin letters.
+    The explanation ("How this was decided") follows it too."""
     check(page, text)
     assert level(page) == 1
     expect(page.get_by_test_id("advice")).to_contain_text(advice)
     open_reasoning(page)
-    expect(page.get_by_label("Processing pipeline").get_by_text(language, exact=True)).to_be_visible()
+    expect(page.get_by_label(PIPELINE[lang]).get_by_text(language, exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize("text,marks", [
@@ -153,21 +157,23 @@ def test_invalid_age_shows_a_readable_error(page):
 def test_reasoning_panel_shows_codes_rules_and_score(page):
     check(page, "У отца внезапно перекосило лицо и нарушена речь")
     open_reasoning(page)
-    page.get_by_text("SNOMED CT codes", exact=False).click()
-    expect(page.get_by_text("280816001")).to_be_visible()
-    page.get_by_text("Rules that fired", exact=False).click()
+    page.get_by_text("Коды SNOMED CT", exact=False).click()                     # in the result's language
+    expect(page.get_by_text("95666008")).to_be_visible()
+    page.get_by_text("Сработавшие правила", exact=False).click()
     expect(page.get_by_text("NEURO_STROKE_MULTI").first).to_be_visible()
-    page.get_by_text("Score breakdown", exact=False).click()
-    expect(page.get_by_text("Final score", exact=False)).to_be_visible()
+    expect(page.get_by_test_id("kb-language-note")).to_contain_text("на английском")
+    page.get_by_text("Из чего сложились баллы", exact=False).click()
+    expect(page.get_by_text("Итоговый балл", exact=False)).to_be_visible()
+    expect(page.get_by_text("Rules that fired", exact=False)).to_have_count(0)
 
 
 def test_pipeline_strip(page):
     check(page, "Бабушка упала и не дышит")
     open_reasoning(page)
-    strip = page.get_by_label("Processing pipeline")
-    for label in ("Language", "SNOMED CT", "Rules fired", "Priority", "Routing"):
+    strip = page.get_by_label("Этапы обработки")
+    for label in ("Язык", "SNOMED CT", "Правила", "Приоритет", "Маршрут"):
         expect(strip.get_by_text(label, exact=True)).to_be_visible()
-    expect(strip.get_by_text("Russian")).to_be_visible()
+    expect(strip.get_by_text("Русский")).to_be_visible()
 
 
 def test_keyboard_shortcut(page):

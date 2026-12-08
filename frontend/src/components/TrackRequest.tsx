@@ -9,17 +9,39 @@ import { LevelBadge } from "./Priority";
 import { usePhone } from "./ui";
 
 const STORAGE_KEY = "shtap.lastReference";
+const LANG_KEY = "shtap.lastReferenceLang";
 /** While a request is still moving, the open dialog re-checks it this often (the public rate limit is 30/min). */
 const REFRESH_MS = 20_000;
 const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
 
-/** Remembered on this device only, so "Check my request" can open straight on the last one. */
-export function rememberReference(reference: string): void {
+/**
+ * Remembered on this device only, so "Check my request" can open straight on the last one, in the language
+ * the patient wrote it in.
+ */
+export function rememberReference(reference: string, lang?: Lang): void {
   try {
     localStorage.setItem(STORAGE_KEY, reference);
+    if (lang) localStorage.setItem(LANG_KEY, lang);
+    else localStorage.removeItem(LANG_KEY);
   } catch {
     /* storage blocked (private mode): the patient types the number instead */
   }
+}
+
+/** The language a request was written in, if it is the remembered one. */
+function rememberedLang(reference: string): Lang | null {
+  try {
+    const stored = localStorage.getItem(LANG_KEY);
+    return reference && localStorage.getItem(STORAGE_KEY) === reference && (stored === "hy" || stored === "ru" || stored === "en")
+      ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The tracker speaks the request's language: given, remembered with the reference, or the browser's. */
+export function trackerLang(reference: string, lang?: Lang): Lang {
+  return lang ?? rememberedLang(reference) ?? browserLang();
 }
 
 function lastReference(): string {
@@ -30,23 +52,26 @@ function lastReference(): string {
   }
 }
 
-type OpenTracker = (reference?: string) => void;
+type OpenTracker = (reference?: string, lang?: Lang) => void;
 const TrackContext = createContext<OpenTracker>(() => undefined);
 
-/** Opens the "Check my request" dialog, optionally on a given reference. */
+/** Opens the "Check my request" dialog, optionally on a given reference and in the request's language. */
 export const useTrack = (): OpenTracker => useContext(TrackContext);
 
 /** Owns the one tracking dialog, so the header button and the booking result can both open it. */
 export function TrackProvider({ children }: { children: ReactNode }) {
   // A new `session` per opening gives the dialog fresh state (no stale result from last time).
-  const [state, setState] = useState({ open: false, reference: "", session: 0 });
-  const open = useCallback<OpenTracker>(
-    (reference) => setState((s) => ({ open: true, reference: reference ?? lastReference(), session: s.session + 1 })), []);
+  const [state, setState] = useState<{ open: boolean; reference: string; lang: Lang; session: number }>(
+    { open: false, reference: "", lang: "en", session: 0 });
+  const open = useCallback<OpenTracker>((reference, lang) => setState((s) => {
+    const ref = reference ?? lastReference();
+    return { open: true, reference: ref, lang: trackerLang(ref, lang), session: s.session + 1 };
+  }), []);
   const onOpenChange = useCallback((o: boolean) => setState((s) => ({ ...s, open: o })), []);
   return (
     <TrackContext.Provider value={open}>
       {children}
-      <TrackDialog key={state.session} open={state.open} initial={state.reference} onOpenChange={onOpenChange} />
+      <TrackDialog key={state.session} open={state.open} initial={state.reference} lang={state.lang} onOpenChange={onOpenChange} />
     </TrackContext.Provider>
   );
 }
@@ -75,8 +100,9 @@ function failureOf(e: unknown): Failure {
   }
 }
 
-function TrackDialog({ open, initial, onOpenChange }: { open: boolean; initial: string; onOpenChange: (o: boolean) => void }) {
-  const [lang] = useState<Lang>(browserLang);
+function TrackDialog({ open, initial, lang, onOpenChange }: {
+  open: boolean; initial: string; lang: Lang; onOpenChange: (o: boolean) => void;
+}) {
   const phone = usePhone();
   const [reference, setReference] = useState(initial);
   const [progress, setProgress] = useState<BookingProgress | null>(null);

@@ -8,15 +8,26 @@ RUN npm run build
 
 # ---- stage 2: Python runtime ---------------------------------------------------
 FROM python:3.13-slim
+# Semantic fallback: charngram (default, no model) or transformer, which bakes the HuggingFace MiniLM
+# int8 ONNX model (118 MB, ONNX Runtime, no PyTorch) into the image:
+#   docker build --build-arg SEMANTIC_BACKEND=transformer -t shtap-hf .
+ARG SEMANTIC_BACKEND=charngram
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    TRIAGE_FRONTEND_DIST=/srv/frontend/dist
+    TRIAGE_FRONTEND_DIST=/srv/frontend/dist \
+    TRIAGE_SEMANTIC_BACKEND=${SEMANTIC_BACKEND} \
+    TRIAGE_TRANSFORMER_DIR=/srv/models/minilm
 WORKDIR /srv
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt asyncpg
+COPY requirements.txt requirements-ml.txt ./
+RUN pip install --no-cache-dir -r requirements.txt asyncpg \
+ && if [ "$SEMANTIC_BACKEND" = "transformer" ]; then pip install --no-cache-dir -r requirements-ml.txt; fi
 
 COPY app ./app
 COPY scripts ./scripts
+RUN if [ "$SEMANTIC_BACKEND" = "transformer" ]; then \
+      HF_HOME=/tmp/hf python -c "from app.nlp.semantic import TransformerBackend as T; T.download('/srv/models/minilm')" \
+      && rm -rf /tmp/hf; \
+    fi
 COPY --from=frontend /web/dist ./frontend/dist
 
 RUN useradd --create-home triage && mkdir -p /srv/data && chown -R triage /srv

@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------------------
+# DEVELOPMENT probes for the semantic (fuzzy) fallback layer.
+# Used by scripts/tune.py to choose each backend's similarity threshold
+# (docs/tuning.md). Never contains held-out sentences.
+# ---------------------------------------------------------------------------
+# positives: misspellings, classical Armenian orthography and paraphrases that
+#            the regex lexicon does NOT match (a test checks this), so only the
+#            fallback can recover the concept.
+# negatives: look-alikes and non-medical messages. `absent` lists concepts that
+#            must not be found; `any` means no finding at all.
+# ---------------------------------------------------------------------------
+positives:
+  # English: typing errors
+  - {lang: en, text: "shortnes of breth", concept: dyspnea}
+  - {lang: en, text: "diarhea", concept: diarrhea}
+  - {lang: en, text: "hedache", concept: headache}
+  - {lang: en, text: "feaver", concept: fever}
+  - {lang: en, text: "couging a lot", concept: cough}
+  - {lang: en, text: "nausious", concept: nausea}
+  - {lang: en, text: "palpitatoins", concept: palpitations}
+  - {lang: en, text: "sore throath", concept: sore_throat}
+  - {lang: en, text: "tooth ake", concept: toothache}
+  - {lang: en, text: "backpain", concept: back_pain}
+  - {lang: en, text: "exausted all the time", concept: fatigue}
+  # English: paraphrases
+  - {lang: en, text: "itchy spots all over", concept: rash}
+  - {lang: en, text: "peeing blood", concept: hematuria}
+  # Russian: typing errors and phonetic spellings
+  - {lang: ru, text: "галавная боль", concept: headache}
+  - {lang: ru, text: "темпиратура", concept: fever}
+  - {lang: ru, text: "кашиль", concept: cough}
+  - {lang: ru, text: "головакружение", concept: dizziness}
+  - {lang: ru, text: "болит гарло", concept: sore_throat}
+  - {lang: ru, text: "насмарк", concept: runny_nose}
+  - {lang: ru, text: "панос", concept: diarrhea}
+  - {lang: ru, text: "задышка", concept: dyspnea}
+  - {lang: ru, text: "серцебиение", concept: palpitations}
+  - {lang: ru, text: "бесонница", concept: insomnia}
+  - {lang: ru, text: "боль в жевоте", concept: abdominal_pain}
+  # Russian: diminutive
+  - {lang: ru, text: "болит ушко", concept: ear_pain}
+  # Armenian: classical orthography (ւ for վ, իւ for յու), typing errors, definite article
+  - {lang: hy, text: "գլխացաւ", concept: headache}
+  - {lang: hy, text: "ջերմութիւն", concept: fever}
+  - {lang: hy, text: "անքնութիւն", concept: insomnia}
+  - {lang: hy, text: "կոկորդի ցաւ", concept: sore_throat}
+  - {lang: hy, text: "ատամի ցաւ", concept: toothache}
+  - {lang: hy, text: "մեջքի ցաւ", concept: back_pain}
+  - {lang: hy, text: "ականջի ցաւ", concept: ear_pain}
+  - {lang: hy, text: "գլխապտույթ", concept: dizziness}
+  - {lang: hy, text: "լուծը", concept: diarrhea}
+
+negatives:
+  # Look-alikes that fooled earlier versions
+  - {lang: hy, text: "հազիվ եմ քայլում", absent: [cough]}              # "barely" ≠ cough
+  - {lang: hy, text: "Ասթմայի նոպա, հազիվ եմ շնչում", absent: [respiratory_arrest]}
+  - {lang: en, text: "Worst headache I have ever had", absent: [fever]}
+  - {lang: en, text: "my hay fever is back", absent: [fever]}
+  - {lang: en, text: "I need a refill of my pills", absent: [chills]}
+  - {lang: ru, text: "хочу продлить рецепт", absent: any}
+  # Added with lexicon 2.3.0: look-alikes behind two false matches the external benchmark exposed
+  - {lang: ru, text: "водянистые выделения из уха", absent: [vaginal_bleeding]}   # watery ≠ blood-tinged
+  - {lang: hy, text: "կղանքի գույնը նորմալ է", absent: [melena]}                # "stool" alone ≠ black stool
+  # Non-medical or administrative messages
+  - {lang: en, text: "I want to book a check-up", absent: any}
+  - {lang: en, text: "can I change my appointment time", absent: any}
+  - {lang: en, text: "I have a question about my bill", absent: any}
+  - {lang: en, text: "I'd like to schedule a vaccination", absent: any}
+  - {lang: en, text: "The heating in my flat is broken", absent: any}
+  - {lang: en, text: "Thanks, see you tomorrow", absent: any}
+  - {lang: ru, text: "Мне нужна справка для работы", absent: any}
+  - {lang: ru, text: "Можно записаться к стоматологу?", absent: any}
+  - {lang: ru, text: "Хочу сдать анализы", absent: any}
+  - {lang: ru, text: "Моя машина сломалась", absent: any}
+  - {lang: ru, text: "Спасибо, до свидания", absent: any}
+  - {lang: hy, text: "Ինձ տեղեկանք է պետք", absent: any}
+  - {lang: hy, text: "Ուզում եմ գրանցվել ատամնաբույժի մոտ", absent: any}
+  - {lang: hy, text: "Իմ կատուն հիվանդ է", absent: any}
+  - {lang: hy, text: "Շնորհակալություն, ցտեսություն", absent: any}

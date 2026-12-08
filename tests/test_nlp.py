@@ -178,6 +178,16 @@ class TestDemographics:
         ("6 month old baby", 0.5),
         ("3 ամսական երեխա", 0.25),
         ("newborn", 0.5),
+        # Short forms parents actually type, without "old" or the dative case.
+        ("Ребёнок 3 месяца, температура 39", 0.25),
+        ("Малыш, 2 мес, температура 38.5", 0.17),
+        ("Дочь 5 лет, температура 40", 5),
+        ("baby 2 months, fever 38.5", 0.17),
+        # Russian possessive "у + genitive": the held-out failure ho_neonate_fever (ru), fixed in lexicon 2.2.0.
+        ("У нашей дочки 7 недель, кашляет", 0.13),
+        ("у сына 4 месяца сыпь", 0.33),
+        ("my son is 2 months and has a fever", 0.17),
+        ("Baby, 3 weeks, not feeding", 0.06),
     ])
     def test_age_inference(self, extract, text, age):
         assert extract(text).demographics.age_years == pytest.approx(age, abs=0.01)
@@ -187,6 +197,10 @@ class TestDemographics:
         "болит 2 года",
         "I am 20 weeks pregnant",
         "30 շաբաթական հղի եմ",
+        "my son 2 months ago broke his arm",
+        "сын 2 месяца назад упал",
+        "my daughter 3 weeks ago had a cold",
+        "у дочки 3 недели назад был насморк",
     ])
     def test_durations_and_gestation_are_not_age(self, extract, text):
         assert extract(text).demographics.age_years is None
@@ -273,3 +287,106 @@ def test_modifier_words_are_not_fuzzy_matched(assess):
     r = assess("Հանկարծակի սաստիկ գլխացավ, կյանքիս ամենաուժեղը")
     assert {f.key for f in r.findings} == {"headache"}
     assert r.priority.level == 2
+
+
+class TestNegatedLists:
+    """Lexicon 2.3.0: lists negated by one cue (gaps found by the external benchmark)."""
+
+    @pytest.mark.parametrize("text,negated", [
+        ("She does not have fever, chills, nausea or vomiting.", {"fever", "chills", "nausea", "vomiting"}),
+        ("Боли в животе и температуры у неё нет.", {"abdominal_pain", "fever"}),
+        ("Тошноты и рвоты нет.", {"nausea", "vomiting"}),
+        ("Փորացավ կամ ջերմություն չունի։", {"abdominal_pain", "fever"}),
+        ("Վնասվածք կամ քերծվածք չեն եղել։", {"injury"}),
+        ("Боли или слабости в ногах у него нет.", {"fatigue"}),
+    ])
+    def test_cue_negates_the_whole_list(self, extract, text, negated):
+        r = extract(text)
+        assert negated <= keys(r.negated) and not negated & keys(r.findings)
+
+    @pytest.mark.parametrize("text,present", [
+        ("Сильная боль в груди и температуры нет.", "chest_pain"),   # nominative: a separate statement
+        ("I have chest pain, no fever or cough.", "chest_pain"),
+        ("No fever, but cough or sore throat.", "cough"),
+        ("Կրծքավանդակի ուժեղ ցավ և ջերմություն չկա։", "chest_pain"),  # «և» is not a list word
+    ])
+    def test_list_negation_keeps_separate_statements(self, extract, text, present):
+        assert present in keys(extract(text).findings)
+
+    def test_list_cue_must_end_the_clause(self, extract):
+        assert "abdominal_pain" in keys(extract("Боли в животе или температуры нет вчера было").findings)
+
+
+class TestResolvedAndRelative:
+    @pytest.mark.parametrize("text", [
+        "An initial fever has now gone away.",
+        "Температура, которая была вначале, уже прошла.",
+        "Температура спала.",
+        "Ջերմությունը, որը սկզբում կար, անցել է։",
+    ])
+    def test_resolved_fever_is_negated(self, extract, text):
+        r = extract(text)
+        assert "fever" in keys(r.negated) and "fever" not in keys(r.findings)
+
+    def test_without_negates_only_the_next_word_in_armenian(self, extract):
+        r = extract("Տղաս առանց արյան լուծ ունի")
+        assert "diarrhea" in keys(r.findings)
+
+
+class TestHistoryScope:
+    def test_main_verb_ends_history_of(self, extract):
+        r = extract("A woman with a history of asthma has shortness of breath and wheezing.")
+        assert {"dyspnea", "wheezing"} <= keys(r.findings)
+
+    def test_history_of_still_marks_past(self, extract):
+        r = extract("I have a history of chest pain.")
+        assert "chest_pain" in keys(r.historical)
+
+
+class TestNoseIsNotBreathing:
+    @pytest.mark.parametrize("text", ["Нос заложен («не дышит»).", "У дочки нос заложен, совсем не дышит.",
+                                      "Աղջկաս քիթը չի շնչում։"])
+    def test_blocked_nose_is_not_respiratory_arrest(self, extract, text):
+        r = extract(text)
+        assert "nasal_congestion" in keys(r.findings) and "respiratory_arrest" not in keys(r.findings)
+
+    @pytest.mark.parametrize("text", ["Кровь из носа, ребёнок не дышит.", "Из носа кровь и он не дышит."])
+    def test_nosebleed_with_arrest_is_still_arrest(self, extract, text):
+        assert "respiratory_arrest" in keys(extract(text).findings)
+
+
+class TestRiskContext:
+    """Document-scoped modifiers: risk stated in another sentence than the symptom."""
+
+    @pytest.mark.parametrize("text", [
+        "My leg is swollen. I came home from hospital four days ago.",
+        "Нога отекла. Неделю назад меня выписали из больницы.",
+        "Ոտքս ուռել է։ Վիրահատությունից հետո եմ։",
+    ])
+    def test_hospital_stay_marks_leg_swelling(self, extract, text):
+        legs = [f for f in extract(text).findings if f.key == "leg_edema"]
+        assert legs and "vte_risk" in legs[0].modifiers
+
+    @pytest.mark.parametrize("text,risk", [
+        ("I have a fever. I came back from a malaria area.", True),
+        ("Температура. Вернулся из зоны малярии.", True),
+        ("I have a fever. There is no malaria where I went.", False),
+        ("Ջերմություն ունեմ։ Այնտեղ մալարիա չկա։", False),
+    ])
+    def test_malaria_mention_unless_negated(self, extract, text, risk):
+        fever = next(f for f in extract(text).findings if f.key == "fever")
+        assert ("malaria_risk" in fever.modifiers) is risk
+
+
+class TestFalseMatchesFixed:
+    def test_drugs_are_not_numbness_in_armenian(self, extract):
+        assert "numbness" not in keys(extract("Թմրանյութեր չի օգտագործում").findings)
+
+    def test_blood_spots_are_not_a_rash_in_armenian(self, extract):
+        assert "rash" not in keys(extract("Կղանքի վրա արյան բծեր կան").findings)
+
+    def test_non_bloody_diarrhoea_has_no_blood(self, extract):
+        assert not {"hematochezia", "hematemesis"} & keys(extract("Non-bloody diarrhea and vomiting").findings)
+
+    def test_watery_discharge_is_not_vaginal_bleeding(self, assess):
+        assert "vaginal_bleeding" not in keys(assess("Из уха водянистые выделения").findings)

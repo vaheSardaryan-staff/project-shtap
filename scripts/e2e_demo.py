@@ -49,7 +49,7 @@ def main() -> None:
         expect(card).to_be_visible(timeout=5_000)
         expect(doctor.locator("article")).to_have_count(before + 1)
         expect(card.get_by_text("CRITICAL", exact=True)).to_be_visible()
-        expect(card.get_by_text("Facial paresis")).to_be_visible()
+        expect(card.get_by_text("Weakness of face muscles")).to_be_visible()
         step("alert appeared on the doctor's dashboard live (no reload), with coded findings")
 
         card.get_by_label("Note").fill("Calling the family now")
@@ -73,7 +73,7 @@ def main() -> None:
         step("admin sees the acknowledgement in the audit log")
 
         doctor.goto(f"{BASE}/knowledge")
-        expect(doctor.get_by_text("Facial paresis (finding)")).to_be_visible()
+        expect(doctor.get_by_text("Weakness of face muscles (finding)")).to_be_visible()
         step("knowledge base browsable")
         browser.close()
 

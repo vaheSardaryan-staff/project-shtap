@@ -55,7 +55,8 @@ class TriageService:
             semantic = SemanticMatcher(kb.lexicon.exemplars, self.settings.semantic_backend,
                                        self.settings.semantic_threshold,
                                        stopwords=kb.lexicon.semantic_stopwords,
-                                       negation_cues=negation_cues)
+                                       negation_cues=negation_cues,
+                                       model_dir=self.settings.transformer_dir or None)
         self.semantic_backend = semantic.backend_name if semantic else "none"
         self.extractor = SymptomExtractor(kb, semantic)
         # Latin-script text may be English or Armenian / Russian typed in Latin letters (see app.nlp.romanized).

@@ -150,6 +150,12 @@ export interface BookingProgress {
   handled_by: string | null;
 }
 
+/** GET /alerts/policy: the server's escalation timing (shorter in a demo). */
+export interface AlertPolicy {
+  ack_timeouts: Partial<Record<AlertPriority, number>>;
+  max_reminders: number;
+}
+
 export interface AlertEvent {
   at: string;
   event: string;
@@ -226,6 +232,8 @@ export interface Concept {
   term: string;
   terms: Record<Lang, string>;
   acuity_weight: number;
+  /** Direct SNOMED CT IS-A parents in the International Edition (snomed_ct_hierarchy.yaml). */
+  is_a: { sctid: string; term: string }[];
 }
 
 export interface RuleInfo {
@@ -236,6 +244,8 @@ export interface RuleInfo {
   floor: number | null;
   flags: string[];
   concepts: string[];
+  /** SNOMED CT expression constraints such as "<< 131148009 |Bleeding|", expanded into `concepts`. */
+  snomed_constraints: string[];
   rationale: string;
 }
 
