@@ -6,7 +6,8 @@
 
 Corpora:
   * development: cross_lingual_cases.yaml + dev_probe_cases.yaml (used while building the system)
-  * held-out:    heldout_cases.yaml (frozen before v2, checksum-guarded, never used for tuning)
+  * held-out:    heldout_cases.yaml (frozen before v2, checksum-guarded; its sentences were never used for
+                 tuning, but v1's failures on it shaped which phenomena the development corpus covers)
 
 Each vignette appears in three languages, so the three inputs are NOT independent.
 Confidence intervals therefore resample whole vignettes (cluster bootstrap).
@@ -197,7 +198,7 @@ def frac(k: int, n: int) -> str:
 
 # --------------------------------------------------------------------------- report sections
 def summary_table(systems: Dict[str, List[Outcome]]) -> List[str]:
-    lines = ["| System | Correct | 95% CI (vignette bootstrap) | Under-triaged | Over-triaged | "
+    lines = ["| System | Agrees | 95% CI (vignette bootstrap) | Under-triaged | Over-triaged | "
              "Urgent sensitivity (P1–P2) | Weighted κ |",
              "|---|---:|---:|---:|---:|---:|---:|"]
     for name, o in systems.items():
@@ -211,7 +212,7 @@ def summary_table(systems: Dict[str, List[Outcome]]) -> List[str]:
 
 
 def language_table(o: Sequence[Outcome]) -> List[str]:
-    lines = ["| Language | Correct | Under-triaged | Over-triaged |", "|---|---:|---:|---:|"]
+    lines = ["| Language | Agrees | Under-triaged | Over-triaged |", "|---|---:|---:|---:|"]
     for lang in LANGS:
         sub = [x for x in o if x.case.lang == lang]
         lines.append(f"| {lang} | {frac(sum(x.correct for x in sub), len(sub))} | "
@@ -223,7 +224,7 @@ def language_table(o: Sequence[Outcome]) -> List[str]:
     return lines + ["",
                     f"* Vignettes with the **same** priority in all three languages: **{same}/{len(groups)}**"
                     + (f" (differ: {', '.join(f'`{d}`' for d in differ)})" if differ else ""),
-                    f"* Vignettes classified **correctly** in all three languages: **{all_ok}/{len(groups)}**"]
+                    f"* Vignettes that **agree with the reference** in all three languages: **{all_ok}/{len(groups)}**"]
 
 
 def confusion(o: Sequence[Outcome]) -> List[str]:
@@ -391,6 +392,24 @@ def romanized_section(svc: TriageService) -> List[str]:
     ]
 
 
+def adversarial_section(svc: TriageService) -> List[str]:
+    """Inputs from the pre-defence adversarial review (fixed in lexicon 2.1.0 / rules r3)."""
+    cases = load_cases([DATA / "adversarial_cases.yaml"])
+    results = [(c, svc.assess(TriageInput(c.text, patient=c.patient)).priority.level) for c in cases]
+    agree = sum(level == c.expected for c, level in results)
+    misses = [f"* `{c.scenario}` ({c.lang}): \"{c.text}\" P{level}, reference P{c.expected}"
+              for c, level in results if level != c.expected]
+    return [
+        "### Adversarial regression set", "",
+        f"`tests/data/adversarial_cases.yaml`: {len(cases) // len(LANGS)} vignettes × 3 = {len(cases)} inputs "
+        "that a pre-defence review typed to break the system (stab and gunshot wounds, falls from a height, "
+        "overdoses, dated postpartum bleeding, \"my heart hurts\") plus look-alikes that must stay low. "
+        "Written after seeing the failures and used to fix them, so this is fit, not generalisation.", "",
+        f"* Agree with the reference: {frac(agree, len(cases))}",
+        "", *(misses or ["No disagreements."]),
+    ]
+
+
 def main(argv: Optional[Sequence[str]] = None) -> str:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out")
@@ -441,9 +460,11 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "project authors** (Manchester Triage System / ESI reasoning) on short written vignettes. "
         "It is not a clinical validation.", "",
         "## Setup", "",
-        f"* Knowledge base `{kb.versions}`",
+        "* Knowledge base: " + " · ".join(f"{k} `{v}`" for k, v in kb.versions.items()),
         f"* **Held-out corpus: {n_vig} vignettes × 3 languages = {len(main_ho)} inputs**, written and frozen "
-        "before the v2 changes (SHA-256 checked by a test) and never used for tuning.",
+        "before the v2 changes (SHA-256 checked by a test). Its sentences were never used for tuning, but v1 "
+        "was scored on it and the phenomena behind v1's failures (choking, postpartum bleeding, past history…) "
+        "shaped the development corpus, so the v1 → v2 gain (§8) is optimistic.",
         f"* Development corpus: {len(by_vignette(dev[main_name]))} vignettes × 3 = {len(dev[main_name])} inputs, "
         "used while building the lexicon and rules, so it measures fit, not generalisation.",
         "* The three language versions of one vignette are **not independent**, so every confidence interval "
@@ -477,9 +498,12 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         *runtime_table({n: held[n] + dev[n] for n in held}, setup), "",
         "## 7. Development corpus (fit, not generalisation)", "",
         *summary_table(dev), "",
+        "* Some development vignettes are labelled \"P*n* or more urgent\". A more urgent prediction counts as "
+        "agreement in the first column, but κ is computed on the raw levels, so it stays below 1.",
         f"* Inputs with no medical content (e.g. \"I need an appointment\"): {fp}/{len(corpus['no_findings'])} "
         "produced findings.", "",
         *romanized_section(default_svc), "",
+        *adversarial_section(default_svc), "",
         "## 8. Before / after on the held-out corpus", "",
         "| Version | Agrees with reference | Under-triaged | Over-triaged |", "|---|---:|---:|---:|",
         "| v1.0 (commit `dd5897b`, measured 2026-12-02 before any v2 change) | 32/75 (42.7%) | 38 | 5 |",
@@ -501,6 +525,9 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "Independent clinician labelling is needed before any clinical claim.",
         f"* {n_vig} held-out vignettes give wide intervals; differences of one or two inputs between systems are "
         "within noise.",
+        "* The held-out sentences were never used for tuning, but v1 was scored on them, and the phenomena behind "
+        "its failures shaped the development corpus (about half of the held-out vignettes have a development "
+        "counterpart of the same phenomenon, in different words). The v1 → v2 gain is therefore optimistic.",
         "* Vignettes are short and well-formed; real messages are longer and noisier.",
         "* Romanized input (\"bolit golova\") is measured only on a development set written by the same authors "
         "(§7); there is no held-out romanized corpus, and real romanization varies more than these sentences.",

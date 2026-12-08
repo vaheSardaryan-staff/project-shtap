@@ -39,7 +39,7 @@ A patient opens the clinic website and describes their symptoms in their own wor
 1. understands the text: it finds the symptoms, notices "no" and "not", and notices past history ("last year");
 2. maps each symptom to an official SNOMED CT code;
 3. applies clinical rules (symptom combinations plus age, pregnancy, comorbidities) to calculate a priority;
-4. decides what to do with the booking. A runny nose gets a routine slot. A stroke **stops the booking**, tells the patient to call an ambulance, and pushes a CRITICAL alert to the on-duty doctor's screen within milliseconds. If nobody acknowledges the alert, it **escalates** to a more senior doctor.
+4. decides what to do with the booking. A runny nose gets a routine slot. A stroke **stops the booking**, tells the patient to call an ambulance, and pushes a CRITICAL alert to the on-duty doctor's screen, well under a second later even under load (`scripts/load_test.py`). If nobody acknowledges the alert, it **escalates** to a more senior doctor.
 
 ### Assignment checklist
 
@@ -47,22 +47,22 @@ A patient opens the clinic website and describes their symptoms in their own wor
 |---|---|
 | NLP over Armenian, Russian, English symptom text | `app/nlp/` (normaliser, language ID, romanized-input reader, tokenizer, extractor, negation, temporality) |
 | Structured medical taxonomy: **SNOMED CT** | `app/knowledge/data/snomed_ct_subset.yaml` (64 concepts + 7 comorbidities), validated by `app/knowledge/ontology.py` |
-| Custom **rule inference tables** over symptom combinations and **demographics** | `app/knowledge/data/inference_rules.yaml` (62 rules), executed by `app/engine/inference.py` |
+| Custom **rule inference tables** over symptom combinations and **demographics** | `app/knowledge/data/inference_rules.yaml` (64 rules), executed by `app/engine/inference.py` |
 | Clinical risk priority output | P1–P5, score 0–100, max wait, flags, full score breakdown (`app/engine/triage_service.py`) |
 | Priority router that **intercepts the booking loop** | `app/orchestration/router.py` + `app/orchestration/booking.py` |
 | **Alerts on-duty staff via high-priority notification queues** | `app/orchestration/notifications.py` (priority queue, escalation), live dashboard via SSE |
 | FastAPI backend | `app/main.py`, `app/api/` |
 | Lightweight **HuggingFace transformers** *or* **regex-semantic classifiers** | **Both.** Regex-semantic by default (`app/nlp/extractor.py`); HuggingFace `paraphrase-multilingual-MiniLM-L12-v2` optional (`app/nlp/semantic.py`). Both are tested and evaluated |
-| Comprehensive **cross-lingual test suite** | `tests/test_cross_lingual.py` (every vignette in all 3 languages + invariance) and `tests/test_romanized.py` (Armenian and Russian typed in Latin letters), plus about 400 other backend, browser and frontend tests (815 in total, §15) |
+| Comprehensive **cross-lingual test suite** | `tests/test_cross_lingual.py` (every vignette in all 3 languages + invariance) and `tests/test_romanized.py` (Armenian and Russian typed in Latin letters), plus about 400 other backend, browser and frontend tests (886 in total, §15) |
 
 ### Numbers
 
 | | |
 |---|---|
 | Backend code | ~5,000 lines of Python in `app/` |
-| Knowledge base | 64 SNOMED CT concepts, 62 rules, 860 lexicon matchers (801 phrase + 59 proximity), 25 morphological stems |
+| Knowledge base | 64 SNOMED CT concepts, 64 rules, 892 lexicon matchers (830 phrase + 62 proximity), 26 morphological stems |
 | Frontend | ~3,400 lines of TypeScript/React (without tests) |
-| Tests | 697 backend (pytest) + 96 browser (Playwright E2E) + 22 frontend unit (Vitest), plus a load test and the evaluation; branch coverage 96.4% |
+| Tests | 767 backend (pytest) + 96 browser (Playwright E2E) + 23 frontend unit (Vitest), plus a load test and the evaluation; branch coverage 96.4% |
 | Held-out agreement | **61/75** inputs agree with reference levels assigned by the authors (25 vignettes × 3 languages; 95% CI 66.7–94.7% by vignette bootstrap); 35/36 reference-urgent inputs flagged P1/P2 (v1: 32/75) |
 | Speed | Triage call about 1.3 ms p50 (single thread, Apple M5, no HTTP/DB; the CLI demo shows ~3 ms because it includes first-call overhead). HTTP: ~365–460 requests/s on one process with SQLite. Booking → alert on dashboard: p50 ≈ 0.1 s, p95 ≈ 0.55 s under that load. Exact figures of the last run: `docs/evaluation.md` §6 and `scripts/load_test.py` |
 
@@ -180,7 +180,7 @@ persistence/    implements the ports with SQLAlchemy
 | `knowledge/rules.py` | Typed model of `inference_rules.yaml`: levels, weights, conditions, effects; strict validation |
 | `knowledge/data/snomed_ct_subset.yaml` | 64 concepts (SCTID, FSN, body system, hy/ru/en terms) + 7 comorbidities |
 | `knowledge/data/lexicon.yaml` | How each concept is *said* in 3 languages: stems, matchers, exemplars, modifiers, negation, temporality, demographics, vitals |
-| `knowledge/data/inference_rules.yaml` | Levels, acuity weights, modifier adjustments, scoring constants, 62 rules with rationales |
+| `knowledge/data/inference_rules.yaml` | Levels, acuity weights, modifier adjustments, scoring constants, 64 rules with rationales |
 | **`nlp/`** | |
 | `nlp/normalizer.py` | Unicode NFC, lower-case, Armenian in-word marks, punctuation mapping, ё→е |
 | `nlp/language.py` | Script-based language identification (Armenian / Cyrillic / Latin), mixed-language flag |
@@ -397,15 +397,15 @@ Negative look-aheads avoid traps: `голов(?!окруж)` stops "голово
 
 **Exemplars**: short canonical phrases per concept for the fuzzy fallback (§7.6).
 
-**Modifiers**: cue patterns for `severe`, `mild`, `sudden`, `worsening`, `chronic`, `radiating`, `ongoing`; optional *targets* (radiating only on chest/abdominal/back/flank pain; ongoing only on seizure); some are *sentence-scoped*.
+**Modifiers**: cue patterns for `severe`, `mild`, `sudden`, `worsening`, `chronic`, `radiating`, `ongoing`, and two mechanism-of-injury modifiers added in lexicon 2.1, `penetrating` (stab and gunshot wounds) and `high_energy` (falls from a height, struck by a vehicle); optional *targets* (radiating only on chest/abdominal/back/flank pain; ongoing only on seizure; penetrating only on injury; high-energy on injury and head injury); some are *sentence-scoped*.
 
 **Negation**: `pre` cues (no, нет, без, առանց, չի…), `post` cues (нет, չունեմ, absent…), `pseudo` cues that cancel negation ("doesn't **go** away", «չի **անցնում**», "не **могу**"), and `terminators` that end a negation scope (but, но, բայց, and, и, և…).
 
-**Temporality**: `historical` cues (last year, 2 years ago, в прошлом году, անցյալ տարի…), `current` cues (since, still, now, с утра, հիմա…), and `scope_breakers`.
+**Temporality**: `historical` cues (last year, 2 years ago, в прошлом году, անցյալ տարի…), `current` cues (since, still, now, с утра, հիմա…), `scope_breakers`, and (lexicon 2.1) `event_anchors` with `event_recent`: a recent time phrase next to a birth or an operation dates that event (§7.7).
 
 **Demographics**: patterns for age in years, months and weeks, infant and elderly cues, pregnancy, and postpartum.
 
-**Vitals**: temperature context words. **Semantic stopwords**: words the fuzzy layer must ignore ("ever", "это", «արդեն»).
+**Vitals**: temperature context words. **Semantic stopwords**: words the semantic fallback must ignore ("ever", "это", «արդեն»).
 
 ### 6.3 Rules: `inference_rules.yaml` + `rules.py`
 
@@ -423,11 +423,11 @@ Negative look-aheads avoid traps: `голов(?!окруж)` stops "голово
 
 **Acuity weights**: one number per concept, for example respiratory arrest 100, unconscious 95, chest pain 60, fever 32, cough 16, runny nose 6.
 
-**Modifier adjustments**: severe +14, ongoing +10, sudden +6, worsening +6, radiating +6, mild −8, chronic −10.
+**Modifier adjustments**: penetrating +20, severe +14, high-energy +12, ongoing +10, sudden +6, worsening +6, radiating +6, mild −8, chronic −10.
 
 **Scoring constants**: burden factor 0.15, burden cap 15, context cap 10, semantic weight factor 0.85, lexicon confidence 0.95.
 
-**62 rules** (30 syndrome, 19 demographic, 11 red flag, 2 vital). Each has conditions, effects and a written **clinical rationale**:
+**64 rules** (31 syndrome, 19 demographic, 12 red flag, 2 vital). Each has conditions, effects and a written **clinical rationale**:
 ```yaml
 - id: NEURO_STROKE_MULTI
   title: "Suspected stroke (≥2 FAST signs)"
@@ -546,6 +546,10 @@ A simplified form of the temporality part of ConText [3]: cue words decide wheth
 | "I had chest pain **last year**" | chest pain → past history |
 | "Chest pain **since** last year" | present ("since" is a current cue: safety first) |
 | "Had a stroke years ago, **now** severe headache" | stroke → past; headache → present |
+| "Severe bleeding after giving birth **2 weeks ago**" | present: the time phrase dates the birth (event anchor) |
+| "Chest pain after my operation **3 years ago**" | past history: only recent (weeks) phrases are re-read |
+
+**Event anchors** (lexicon 2.1): a recent time phrase (weeks) within three words after, or two words before, a birth or an operation (gave birth, после родов, ծննդաբերելուց, surgery, операции, վիրահատ…) says when that event happened, so it does not make the symptom historical. Armenian puts the time first («երկու շաբաթ առաջ ծննդաբերելուց հետո»), hence both directions. Phrases in months or years keep their past-history reading. Safety bias: when in doubt, the symptom stays current.
 
 Measured vitals are never historical.
 
@@ -842,7 +846,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 
 ### Design and accessibility
 * A calm clinical look (`brand.css`): flat colour, a warm page background with white cards, serif headings. Brand blue (`#1f4ed8`) is for actions and links; red is kept for urgency (the emergency bar, P1, the headline's accent words). The urgency colours red/orange/yellow/green/blue are otherwise used only for priority. Light and dark mode follow the OS, with a manual toggle.
-* **Accessibility:** the main pages pass the automated **axe-core** checks [21] (WCAG 2 A/AA rule set [20]) run by the browser tests, in both colour schemes. That is the evidence; no manual screen-reader testing was done. Fixes made to pass:
+* **Accessibility:** the browser tests run the automated **axe-core** checks [21] for WCAG 2.0 level A and AA (axe tags `wcag2a`, `wcag2aa`) on the main pages, in both colour schemes, and fail on any serious or critical violation; none is reported. WCAG 2.1 [20] keeps these criteria and adds others that were not checked automatically. That is the evidence; no manual screen-reader testing was done. Fixes made to pass:
   - darker "dimmed" text;
   - explicit badge colours (white on orange failed);
   - accessible names on controls;
@@ -864,7 +868,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 
 | Suite | Count | What it proves | Run |
 |---|---:|---|---|
-| `test_cross_lingual.py` | 254 | Every vignette (dev corpora) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev | `make test` |
+| `test_cross_lingual.py` | 324 | Every vignette (dev corpora and the adversarial regression set) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev | `make test` |
 | `test_romanized.py` | 160 | Romanized Armenian / Russian: each of 62 inputs gives the native-script language, findings and priority; English (dev corpora) stays English; spelling gate, ties, short text; transliteration and pattern widening | |
 | `test_nlp.py` | 92 | Normaliser, language ID, negation (all scopes, pseudo, safety bias), proximity, modifiers, temperature, demographics, temporality, semantic guards | |
 | `test_orchestration.py` | 44 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, event bus, booking interception, request progress by reference, **booking + alert atomicity** | |
@@ -874,8 +878,8 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 | `test_highlights.py` | 21 | Offsets survive normalisation on every corpus sentence; highlights for present / negated / past / approximate findings, Armenian proximity matches and romanized text, never overlapping; "nothing recognised" gives no verdict and no self-care advice | |
 | `test_security.py` | 17 | SQLi/XSS/template/null-byte/RTL/emoji input, oversized and malformed requests, CORS, `alg:none` JWT, privilege checks, no text in logs, **fuzzing with 4,500 random strings** | |
 | `test_transformer.py` | 7 | HuggingFace backend loads, cross-lingual similarity, polarity guard, same decisions (skipped if not installed) | |
-| **Backend total (pytest)** | **697** | | `make test` |
-| `frontend/**/*.test.ts(x)` (Vitest) | 22 | SSE parser, error mapping, sort order, result card, login flow, **auth-on-reload regression** | `make test-frontend` |
+| **Backend total (pytest)** | **767** | | `make test` |
+| `frontend/**/*.test.ts(x)` (Vitest) | 23 | SSE parser, error mapping, sort order, result card, deadline ring, login flow, **auth-on-reload regression** | `make test-frontend` |
 | `tests/e2e/` (Playwright) | 96 | Every page and flow in a **real browser**: all levels, examples, languages (romanized input included), booking outcomes, request tracking, login/logout/roles, live alerts + toast, **real escalation**, nobody-on-duty, reconnect, two doctors, audit, knowledge base, mobile menu, no overflow at 6 widths, **axe accessibility** light/dark | `make e2e` |
 | `scripts/load_test.py` | — | 550 concurrent requests + 10 live dashboards: 0 errors, every alert delivered to every dashboard, 4 simultaneous acks → exactly one winner | `make load-test` |
 
@@ -886,10 +890,10 @@ Coverage gate: **≥ 90% branch coverage** (currently 96.4%). The full suite, br
 * **Held-out corpus** (25 × 3 = 75 cases):
   - written and **frozen before** any v2 change;
   - checksum-guarded by a test;
-  - **never** used for tuning;
+  - its sentences were **never** used for tuning. It still influenced development indirectly: v1 was scored on it, and the development corpus was written to cover the phenomena behind v1's failures (about half of the held-out vignettes have a development counterpart of the same phenomenon, in different words), so the v1 → v2 gain is optimistic;
   - deliberately **not** a pass/fail test, so nobody is tempted to tune to it.
 * **Metrics:** agreement with the reference level, with a **95% CI from resampling whole vignettes** (a cluster bootstrap [22]: the three language versions of one vignette are not independent, so a per-input Wilson interval would be too narrow), **under-triage** (the safety-critical error), over-triage, **urgent sensitivity** (reference P1–P2), **linearly weighted Cohen's κ** [23] (an ordinal scale) and cross-lingual invariance.
-* **Comparisons:** a keyword baseline, the engine without the fuzzy layer (ablation), and the engine with HuggingFace.
+* **Comparisons:** a keyword baseline, the engine without the semantic fallback (ablation, labelled "no fuzzy fallback" in the tables), and the engine with HuggingFace.
 
 | Held-out: 25 vignettes × 3 = 75 inputs | Agree | 95% CI (vignette bootstrap) | Under | Over | Urgent P1/P2 flagged | κw |
 |---|---:|---:|---:|---:|---:|---:|
@@ -989,7 +993,8 @@ The live site runs in **demo mode on purpose** (`TRIAGE_ENV=dev`, demo roster an
 | **Pseudo-negation** | A negation word that doesn't negate ("doesn't go away") |
 | **Proximity matcher** | Two stems in any order within N tokens of each other in one clause |
 | **Stem** | A word root pattern covering inflections (`бол\w*` → боль, болит, болями) |
-| **TF-IDF / cosine** | A text-similarity measure used by the fuzzy fallback |
+| **Semantic fallback** | The step that matches what the lexicon missed by similarity. Its default backend is character n-grams, so it is also called the *fuzzy fallback*; the alternative backend is HuggingFace MiniLM |
+| **TF-IDF / cosine** | A text-similarity measure used by the semantic fallback |
 | **Sentence embedding** | A vector representation of a phrase from a neural model (HuggingFace MiniLM) |
 | **SSE** | Server-Sent Events: a one-way live stream over HTTP |
 | **JWT** | JSON Web Token: a signed token holding the user's identity and role |
@@ -1005,7 +1010,7 @@ The live site runs in **demo mode on purpose** (`TRIAGE_ENV=dev`, demo roster an
 
 ## 19. References
 
-Clinical and terminology sources informed the rules and vocabulary. They are **paraphrased, not reproduced**, and the thresholds and routing are Shtap's own (see §6.3). Numbers in square brackets in the text refer to this list.
+Clinical and terminology sources informed the rules and vocabulary. They are **paraphrased, not reproduced**, and the thresholds and routing are Shtap's own (see §6.3). Numbers in square brackets in the text refer to this list, which is numbered separately from the list in [REPORT.md](REPORT.md): [n] here and [n] there are not the same source.
 
 **Terminology**
 

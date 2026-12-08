@@ -1,6 +1,6 @@
 # Shtap: Multilingual Clinical Triage
 
-> *Shtap* (Armenian **շտապ**, "urgent", as in *շտապ օգնություն*, ambulance) reads symptoms in Armenian, Russian and English, and makes sure urgent ones never wait in the queue.
+> *Shtap* (Armenian **շտապ**, "urgent", as in *շտապ օգնություն*, ambulance) reads symptoms in Armenian, Russian and English, and pulls urgent ones out of the booking queue.
 
 **Authors:** Vahe Sardaryan and Ani Hayrapetyan · Project S5, Université Française en Arménie (UFAR), 2026 · Supervisor: Varazdat Avetisyan, PhD
 
@@ -15,7 +15,7 @@ A clinical decision-support system that reads free-text symptom descriptions in 
   + 29857009   Chest pain (finding)          ← “կուրծքս ուժեղ ցավում” [radiating, severe]
   + 52613005   Excessive sweating (finding)  ← “քրտինք”
   - 386661006  Fever (finding)               negated by “չունեմ”
-  Rules: CARDIO_ACS_SUSPECTED · CARDIO_RADIATING_CHEST_PAIN · CARDIO_CHEST_PAIN_COMORBID
+  Rules: CARDIO_ACS_SUSPECTED · CARDIO_RADIATING_CHEST_PAIN · CARDIO_CHEST_PAIN_ADULT · CARDIO_CHEST_PAIN_COMORBID
   → Booking intercepted · CRITICAL alert → on-duty physician (live on the dashboard)
 ```
 
@@ -30,8 +30,8 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 |---|---|
 | **Backend** | Python 3.13 · FastAPI · SQLAlchemy 2 (async) · SQLite / PostgreSQL · JWT auth · Server-Sent Events |
 | **Frontend** | React 19 · TypeScript (strict) · Vite · **Material Plus** (Material Design 3 components on Base UI; theme generated from the logo colour) · Tabler icons · Vitest + Testing Library · Playwright E2E |
-| **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback: char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** (installed, tested and evaluated) |
-| **Quality** | 697 backend + 22 frontend + 96 browser (Playwright, incl. WCAG 2 AA scans) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
+| **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback: char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** (implemented and evaluated; its 7 tests run after `make install-ml`, CI skips them) |
+| **Quality** | 767 backend + 23 frontend + 96 browser (Playwright, incl. axe WCAG 2 A/AA scans: no serious or critical issues) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
 | **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels (v1: 32/75; keyword baseline: 17/75); 35/36 reference-urgent inputs flagged P1/P2. See [docs/evaluation.md](docs/evaluation.md) |
 | **Hosting** | **OVH** VPS (Docker container behind nginx, Let's Encrypt HTTPS) · DNS on **Cloudflare** · one-command deploy (`make deploy`); live at https://shtap.doq.am |
 
@@ -77,7 +77,7 @@ Demo accounts (seeded in dev only, refused in prod): `nurse.hakobyan`, `nurse.iv
 4. Press **Check my request** in the patient tab: the request is *with the clinic team*. Press **I'm handling this** on the dashboard, then **Refresh**: *a clinician has picked up your request*.
 5. Sign in as `admin` and open **Audit log** to see the whole trail.
 
-Other commands: `make e2e` (96 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (everything CI runs) · `make evaluate` · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
+Other commands: `make e2e` (96 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (lint, types, unit tests: CI's backend and frontend jobs) · `make check-all` (adds the browser and load tests) · `make evaluate` · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
 
 ## Deployment
 
@@ -157,12 +157,13 @@ LICENSE           MIT (code); SNOMED CT content excluded
 | POST | `/api/v1/triage` | public, rate-limited | Classify one description |
 | POST | `/api/v1/bookings` | public, rate-limited | Book → triage → route → book / intercept / hold |
 | POST | `/api/v1/bookings/track` | public, rate-limited | A request's stages by its reference (`{"reference": "BKG-…"}`); no personal details |
-| POST | `/api/v1/auth/login` · GET `/auth/me` | public / token | Staff sign-in (JWT) |
+| POST | `/api/v1/auth/login` · GET `/auth/me` | public, rate-limited / token | Staff sign-in (JWT) |
 | GET | `/api/v1/alerts[/{id}]` | staff | Alert feed, open and most urgent first |
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user** (stops escalation) |
 | GET | `/api/v1/events` | staff | Live updates, `text/event-stream` |
 | GET · PATCH | `/api/v1/staff[/{id}]` | staff (self or admin) | Roster and duty status |
-| GET | `/api/v1/bookings[/{id}]` · `/triage/batch` | staff | Booking records · batch QA |
+| GET | `/api/v1/bookings[/{id}]` | staff | Booking records |
+| POST | `/api/v1/triage/batch` | staff | Batch QA (up to 100 descriptions) |
 | GET | `/api/v1/audit` | admin | Append-only audit trail |
 | GET | `/api/v1/ontology/concepts[/{ref}]` · `/rules` | public | Knowledge base (transparency) |
 | GET | `/health` · `/api/v1/stats` | public · staff | Liveness/readiness (DB probe) · counters |
@@ -172,7 +173,7 @@ LICENSE           MIT (code); SNOMED CT content excluded
 `make evaluate` regenerates [docs/evaluation.md](docs/evaluation.md). The method:
 
 * The **development corpus** (49 vignettes × 3 languages) was used for tuning, so its 100% only measures fit.
-* The **held-out corpus** (25 × 3) was **frozen before any v2 change**, is checksum-guarded by a test, and was never used for tuning.
+* The **held-out corpus** (25 × 3) was **frozen before any v2 change** and is checksum-guarded by a test. Its sentences were never used for tuning, but v1 was scored on it and the phenomena behind v1's failures shaped the development corpus, so the v1 → v2 gain is optimistic ([report](docs/REPORT.md) §5.1, §8).
 * The three language versions of a vignette are not independent, so confidence intervals **resample whole vignettes**. The report also shows per-language results, a confusion matrix, what each error does to the booking workflow, a no-fuzzy ablation and a keyword baseline.
 
 | Held-out (25 vignettes × 3) | Agree | 95% CI (vignette bootstrap) | Under | Urgent P1/P2 flagged | κ<sub>w</sub> |
@@ -186,6 +187,8 @@ LICENSE           MIT (code); SNOMED CT content excluded
 These are agreement rates with labels assigned by the authors, not clinical accuracy.
 
 **Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 74 English inputs still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (evaluation report §7).
+
+**Adversarial review:** before the defence we ran 53 inputs meant to break it. 16 came back too low, including "gunshot wound to the chest" (P4) and "I took a whole bottle of pills" (P5). Lexicon 2.1 / rules r3 fix 12; the other 4 follow deliberate rules (e.g. a self-reported heart attack is P2, as in ESI). The fixed cases and harmless look-alikes are a regression set, `tests/data/adversarial_cases.yaml` (14 vignettes × 3 languages, 42/42), and the held-out result is unchanged ([report](docs/REPORT.md) §6.8).
 
 ## Configuration
 

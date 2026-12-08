@@ -9,4 +9,4 @@
 * *Native EventSource*: it cannot send headers, so the token would have to go in the URL, where it leaks into logs.
 * *Polling*: latency and load.
 
-**Consequences.** + Alerts appear in milliseconds (verified end to end). + Automatic reconnect with back-off and a snapshot resync. − The bus is per-process: with several replicas it is replaced by Redis pub/sub or PostgreSQL `LISTEN/NOTIFY` behind the same interface.
+**Consequences.** + Alerts appear well under a second after the booking, even under load (verified end to end by `scripts/load_test.py`; figures in REPORT §6.7). + Automatic reconnect with back-off and a snapshot resync. − The bus is per-process: with several replicas it is replaced by Redis pub/sub or PostgreSQL `LISTEN/NOTIFY` behind the same interface.
