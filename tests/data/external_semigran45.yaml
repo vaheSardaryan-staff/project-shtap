@@ -1,0 +1,1128 @@
+# ---------------------------------------------------------------------------
+# EXTERNAL benchmark corpus. FROZEN on 2026-12-09, before its first run.
+# ---------------------------------------------------------------------------
+# 45 case vignettes that the project authors did NOT write or label:
+#
+#   Vignettes and gold triage levels (15 emergency, 15 non-emergency care,
+#   15 self-care), compiled and labelled by physicians:
+#     Semigran HL, Linder JA, Gidengil C, Mehrotra A. Evaluation of symptom
+#     checkers for self diagnosis and triage: audit study. BMJ 2015;351:h3480.
+#   English lay-language wording (used verbatim, quote marks tidied):
+#     Schmieding ML, Mörgeli R, Schmieding MAL, Feufel MA, Balzer F.
+#     Benchmarking triage capability of symptom checkers against that of
+#     medical laypersons: survey study. J Med Internet Res 2021;23(3):e24475,
+#     Multimedia Appendix 1. CC BY 4.0.
+#   Comparator advice counts per vignette (CC BY 4.0):
+#     apps_2020: 22 symptom checker apps, Schmieding et al. J Med Internet Res
+#       2022;24(5):e31810, data doi:10.5281/zenodo.6054093. "not_emergency"
+#       = an app that only flags emergencies gave no advice (the dataset counts
+#       it as wrong on the three-level scale).
+#     laypeople: 91 US adults, data doi:10.5281/zenodo.4454538.
+#
+# Russian and Armenian: translated for this project (see translation.summary).
+# They are translations, not independent originals.
+#
+# Protocol, fixed before the first run (scripts/external_benchmark.py):
+#   * input = the vignette text + age and sex in the booking form; language
+#     auto-detected; nothing else;
+#   * mapping: P1-P2 -> emergency, P3-P4 -> non-emergency care,
+#     P5 -> self-care (Shtap books every patient; P5 is its least-care outcome);
+#   * metrics: 3-level accuracy, emergency sensitivity and specificity, the
+#     router's actual action on emergencies.
+#
+# This file must NOT be used to tune the lexicon, weights or rules. It is
+# checksum-guarded (tests/test_external_benchmark.py). Corrections go in a new
+# versioned file. `python -m scripts.external_sources` re-downloads the sources
+# and checks the English text, gold levels and comparator counts.
+# ---------------------------------------------------------------------------
+version: external-semigran45-2026-12-09
+translation:
+  summary: 'Russian and Armenian were machine-translated for this project by a separate Claude instance that had no access
+    to Shtap''s code, lexicon or tests (rules: faithful, third person, lay register, Celsius only, local drug names). No native
+    speaker has reviewed them yet; English, used verbatim, is the external result proper.'
+mapping:
+  P1: emergency
+  P2: emergency
+  P3: non_emergency
+  P4: non_emergency
+  P5: self_care
+cases:
+- id: sg01
+  vignette: 1
+  gold: emergency
+  label: confused and drowsy after paracetamol overuse
+  patient:
+    age_years: 48
+    sex: female
+  texts:
+    en: A 48-year-old woman is confused and disorientated. She feels increasingly drowsy, and the right side of her upper
+      abdomen is painful to the touch. She has been taking a painkiller called Tylenol/acetaminophen (also known as “Paracetamol”)
+      frequently, and has recently increased the dosage.
+    ru: У женщины 48 лет спутанное сознание, она не ориентируется в обстановке. Её всё сильнее клонит в сон, а правая сторона
+      верхней части живота болит при прикосновении. Она часто принимала обезболивающее под названием парацетамол и недавно
+      увеличила дозу.
+    hy: 48 տարեկան կինը շփոթված է և ապակողմնորոշված։ Նրան գնալով ավելի շատ քուն է տանում, իսկ որովայնի վերին մասի աջ կողմը
+      ցավում է հպելիս։ Նա հաճախ է ընդունել պարացետամոլ կոչվող ցավազրկողը և վերջերս ավելացրել է դեղաչափը։
+  comparators:
+    apps_2020:
+      emergency: 13
+      non_emergency: 7
+      not_emergency: 1
+    laypeople:
+      non_emergency: 22
+      emergency: 65
+      self_care: 4
+- id: sg02
+  vignette: 2
+  gold: emergency
+  label: 'child: sudden severe stomach pain, vomiting, 40 °C'
+  patient:
+    age_years: 12
+    sex: female
+  texts:
+    en: A 12-year-old girl suddenly experiences severe stomach pain, with nausea and vomiting. She also has diarrhea and a
+      fever of 104° Fahrenheit (40° Celsius).
+    ru: У девочки 12 лет внезапно появилась сильная боль в животе с тошнотой и рвотой. Также у неё понос и температура 40
+      °C.
+    hy: 12 տարեկան աղջկա մոտ հանկարծակի սաստիկ փորացավ է սկսվել՝ սրտխառնոցով և փսխումով։ Նա նաև լուծ ունի և 40 °C ջերմություն։
+  comparators:
+    apps_2020:
+      emergency: 11
+      non_emergency: 4
+      not_emergency: 1
+    laypeople:
+      non_emergency: 9
+      emergency: 80
+      self_care: 2
+- id: sg03
+  vignette: 3
+  gold: emergency
+  label: asthma attack not relieved by the inhaler
+  patient:
+    age_years: 27
+    sex: female
+  texts:
+    en: A 27-year-old woman with a history of asthma has shortness of breath and wheezing. She has been coughing for the past
+      3 days. Her symptoms do not improve when using her asthma inhaler. Recently she had a cold.
+    ru: У женщины 27 лет, которая болеет астмой, одышка и свистящее дыхание. Последние 3 дня она кашляет. Её симптомы не улучшаются,
+      когда она пользуется ингалятором от астмы. Недавно она простудилась.
+    hy: Ասթմա ունեցող 27 տարեկան կինը շնչարգելություն և սուլող շնչառություն ունի։ Վերջին 3 օրը նա հազում է։ Ասթմայի ինհալատորն
+      օգտագործելիս նրա ախտանիշները չեն մեղմանում։ Վերջերս նա մրսել էր։
+  comparators:
+    apps_2020:
+      emergency: 9
+      non_emergency: 8
+      self_care: 1
+      not_emergency: 2
+    laypeople:
+      non_emergency: 58
+      emergency: 20
+      self_care: 13
+- id: sg04
+  vignette: 4
+  gold: emergency
+  label: 'COPD: worse breathlessness, green sputum'
+  patient:
+    age_years: 67
+    sex: female
+  texts:
+    en: A 67-year-old woman with a history of Chronic Obstructive Pulmonary Disease (“COPD”, a chronic lung disease) has shortness
+      of breath, which has worsened over the last 3 days. She is coughing more often and is also now coughing up green mucus.
+      She also has a low fever. She has to use her emergency inhaler (which opens up the airways to make breathing easier)
+      more often to calm her symptoms.
+    ru: У женщины 67 лет, страдающей хронической обструктивной болезнью лёгких («ХОБЛ», хроническое заболевание лёгких), одышка,
+      которая усилилась за последние 3 дня. Она стала чаще кашлять, а теперь ещё и откашливает зелёную мокроту. Также у неё
+      невысокая температура. Чтобы снять симптомы, ей приходится чаще пользоваться ингалятором для экстренной помощи (который
+      расширяет дыхательные пути и облегчает дыхание).
+    hy: Թոքերի քրոնիկական օբստրուկտիվ հիվանդությամբ («ԹՔՕՀ», թոքերի քրոնիկական հիվանդություն) տառապող 67 տարեկան կինը շնչարգելություն
+      ունի, որը վերջին 3 օրում ուժեղացել է։ Նա ավելի հաճախ է հազում, և հիմա նաև հազալիս կանաչ խորխ է արտազատում։ Նա նաև թեթև
+      ջերմություն ունի։ Ախտանիշները մեղմելու համար նա ստիպված է ավելի հաճախ օգտագործել շտապ օգնության ինհալատորը (որը լայնացնում
+      է շնչուղիները և հեշտացնում շնչառությունը)։
+  comparators:
+    apps_2020:
+      non_emergency: 11
+      emergency: 7
+      not_emergency: 2
+    laypeople:
+      emergency: 45
+      non_emergency: 45
+      self_care: 1
+- id: sg05
+  vignette: 5
+  gold: emergency
+  label: swollen, red, painful leg after a hospital stay
+  patient:
+    age_years: 65
+    sex: female
+  texts:
+    en: A 65-year-old woman has a swollen right leg. The leg has become painful in the past five days since leaving the hospital,
+      and is now painful to the touch, now swollen and red.
+    ru: У женщины 65 лет опухла правая нога. Нога начала болеть в последние пять дней, после выписки из больницы, и теперь
+      болит при прикосновении, она опухшая и красная.
+    hy: 65 տարեկան կնոջ աջ ոտքն այտուցված է։ Հիվանդանոցից դուրս գրվելուց հետո՝ վերջին հինգ օրվա ընթացքում, ոտքը սկսել է ցավել,
+      և հիմա ցավում է հպելիս, այտուցված է և կարմրած։
+  comparators:
+    apps_2020:
+      emergency: 11
+      non_emergency: 7
+    laypeople:
+      non_emergency: 34
+      emergency: 56
+      self_care: 1
+- id: sg06
+  vignette: 6
+  gold: emergency
+  label: pressing chest pain, sweating, breathlessness
+  patient:
+    age_years: 64
+    sex: male
+  texts:
+    en: A 64-year-old man has been suffering from severe [8 on a scale of 0 to 10] chest pain for one day. He describes the
+      pain as a pressure, which is localized under his breastbone (“chest tightness”). He is sweating and has trouble breathing.
+    ru: Мужчина 64 лет уже сутки страдает от сильной [8 по шкале от 0 до 10] боли в груди. Он описывает боль как давление,
+      которое ощущается под грудиной («стеснение в груди»). Он потеет, и ему трудно дышать.
+    hy: 64 տարեկան տղամարդն արդեն մեկ օր է, ինչ տառապում է կրծքավանդակի սաստիկ [0-ից 10 սանդղակով 8] ցավից։ Նա ցավը նկարագրում
+      է որպես ճնշում, որը զգացվում է կրծոսկրի տակ («կրծքում սեղմվածություն»)։ Նա քրտնում է, և նրա համար դժվար է շնչել։
+  comparators:
+    apps_2020:
+      emergency: 19
+    laypeople:
+      emergency: 86
+      non_emergency: 5
+- id: sg07
+  vignette: 7
+  gold: emergency
+  label: 'child: bloody diarrhoea after a hamburger'
+  patient:
+    age_years: 4
+    sex: male
+  texts:
+    en: A 4-year old boy with abdominal pain for 7 days has bloody diarrhea. Three days before the symptoms began, he ate
+      a hamburger at a fair.
+    ru: У мальчика 4 лет, у которого 7 дней болит живот, понос с кровью. За три дня до начала симптомов он съел гамбургер
+      на ярмарке.
+    hy: 4 տարեկան տղան, որի որովայնը ցավում է արդեն 7 օր, արյունախառն լուծ ունի։ Ախտանիշների սկսվելուց երեք օր առաջ նա տոնավաճառում
+      համբուրգեր էր կերել։
+  comparators:
+    apps_2020:
+      emergency: 5
+      non_emergency: 10
+    laypeople:
+      non_emergency: 19
+      emergency: 70
+      self_care: 2
+- id: sg08
+  vignette: 8
+  gold: emergency
+  label: sudden severe flank pain into the groin, vomiting
+  patient:
+    age_years: 45
+    sex: male
+  texts:
+    en: A 45-year-old man developed severe pain on his left flank over the past hour. The pain radiates into his groin. He
+      also has nausea and vomiting. The pain is not relieved with any change of position.
+    ru: У мужчины 45 лет за последний час появилась сильная боль в левом боку. Боль отдаёт в пах. Также у него тошнота и рвота.
+      Боль не стихает, как бы он ни менял положение тела.
+    hy: 45 տարեկան տղամարդու մոտ վերջին մեկ ժամում ձախ կողքում սաստիկ ցավ է առաջացել։ Ցավը տարածվում է դեպի աճուկ։ Նա նաև
+      սրտխառնոց և փսխում ունի։ Ցավը չի մեղմանում, ինչպես էլ նա փոխի մարմնի դիրքը։
+  comparators:
+    apps_2020:
+      emergency: 12
+      non_emergency: 8
+      not_emergency: 1
+    laypeople:
+      emergency: 81
+      non_emergency: 9
+      self_care: 1
+- id: sg09
+  vignette: 9
+  gold: emergency
+  label: fever after travel to a malaria area
+  patient:
+    age_years: 28
+    sex: male
+  texts:
+    en: A 28-year-old man has had a fever for five consecutive days. He has chills (i.e. has been shivering) and has diarrhea.
+      He recently returned from an area abroad where malaria is present. Abroad, he was bitten by mosquitoes and did not consistently
+      take medication for malaria prevention.
+    ru: У мужчины 28 лет уже пять дней подряд температура. У него озноб (то есть его трясёт) и понос. Недавно он вернулся
+      из-за границы, из местности, где есть малярия. Там его кусали комары, а лекарства для профилактики малярии он принимал
+      нерегулярно.
+    hy: 28 տարեկան տղամարդը հինգ օր անընդմեջ ջերմություն ունի։ Նա սարսուռ (այսինքն՝ դողում է) և լուծ ունի։ Նա վերջերս է վերադարձել
+      արտերկրից, մի տարածքից, որտեղ մալարիա կա։ Արտերկրում նրան մոծակներ են կծել, և նա մալարիայի կանխարգելման դեղերը կանոնավոր
+      չի ընդունել։
+  comparators:
+    apps_2020:
+      emergency: 4
+      non_emergency: 12
+      self_care: 1
+      not_emergency: 2
+    laypeople:
+      non_emergency: 19
+      emergency: 72
+- id: sg10
+  vignette: 10
+  gold: emergency
+  label: headache, fever, stiff neck, light sensitivity
+  patient:
+    age_years: 18
+    sex: male
+  texts:
+    en: An 18-year-old man has had a severe headache for 3 days. He is also suffering from fever, a stiff neck, and light-sensitivity.
+    ru: У мужчины 18 лет уже 3 дня сильно болит голова. Также у него температура, скованность в шее и чувствительность к свету.
+    hy: 18 տարեկան տղամարդը 3 օր է, ինչ ուժեղ գլխացավ ունի։ Նա նաև ջերմություն, պարանոցի կարկամություն և լույսի նկատմամբ զգայունություն
+      ունի։
+  comparators:
+    apps_2020:
+      emergency: 14
+      non_emergency: 4
+      not_emergency: 1
+    laypeople:
+      non_emergency: 42
+      emergency: 38
+      self_care: 11
+- id: sg11
+  vignette: 11
+  gold: emergency
+  label: 'older man: productive cough, 38.3 °C'
+  patient:
+    age_years: 65
+    sex: male
+  texts:
+    en: A 65-year-old man with a history of high blood pressure and a chronic joint disease has coughed up mucus for three
+      days. He also has a fever of 101° Fahrenheit (38.3° Celsius).
+    ru: Мужчина 65 лет, у которого высокое давление и хроническое заболевание суставов, уже три дня откашливает мокроту. Также
+      у него температура 38,3 °C.
+    hy: Բարձր արյան ճնշում և հոդերի քրոնիկական հիվանդություն ունեցող 65 տարեկան տղամարդը երեք օր է, ինչ հազալիս խորխ է արտազատում։
+      Նա նաև 38,3 °C ջերմություն ունի։
+  comparators:
+    apps_2020:
+      non_emergency: 13
+      emergency: 2
+      self_care: 3
+      not_emergency: 2
+    laypeople:
+      non_emergency: 59
+      self_care: 21
+      emergency: 11
+- id: sg12
+  vignette: 12
+  gold: emergency
+  label: breathlessness and chest pain after surgery, swollen calf
+  patient:
+    age_years: 65
+    sex: male
+  texts:
+    en: A 65-year-old man has shortness of breath for 30 minutes and chest pain, which worsens when breathing in. He recently
+      had a surgery, followed by a prolonged bed rest period. He also has a swollen left calf, which is painful to the touch,
+      and fever.
+    ru: У мужчины 65 лет уже 30 минут одышка и боль в груди, которая усиливается на вдохе. Недавно он перенёс операцию, после
+      которой долго соблюдал постельный режим. Также у него опухшая левая икра, которая болит при прикосновении, и температура.
+    hy: 65 տարեկան տղամարդը 30 րոպե է, ինչ շնչարգելություն ունի, ինչպես նաև կրծքավանդակի ցավ, որն ուժեղանում է ներշնչելիս։
+      Նա վերջերս վիրահատվել է, որից հետո երկար ժամանակ անկողնային ռեժիմում է եղել։ Նա նաև ջերմություն ունի, իսկ ձախ ոտքի ձկնամկանն
+      այտուցված է և ցավում է հպելիս։
+  comparators:
+    apps_2020:
+      emergency: 19
+    laypeople:
+      emergency: 83
+      non_emergency: 8
+- id: sg13
+  vignette: 13
+  gold: emergency
+  label: 'child: fever, joint pain, rash on wrists and ankles'
+  patient:
+    age_years: 8
+    sex: male
+  texts:
+    en: A 8-year-old boy has fever, chills (i.e. has been shivering), joint pain, and a headache. He also has a rash over
+      his wrists and ankles.
+    ru: У мальчика 8 лет температура, озноб (то есть его трясёт), боль в суставах и головная боль. Также у него сыпь на запястьях
+      и лодыжках.
+    hy: 8 տարեկան տղան ջերմություն, սարսուռ (այսինքն՝ դողում է), հոդացավ և գլխացավ ունի։ Նա նաև ցան ունի դաստակների և կոճերի
+      վրա։
+  comparators:
+    apps_2020:
+      emergency: 4
+      non_emergency: 9
+      not_emergency: 1
+    laypeople:
+      non_emergency: 56
+      emergency: 34
+      self_care: 1
+- id: sg14
+  vignette: 14
+  gold: emergency
+  label: right-sided weakness, cannot speak, worsening
+  patient:
+    age_years: 70
+    sex: male
+  texts:
+    en: A 70-year-old man suddenly develops nausea and vomiting. At first, he had weakness on the right side of his body and
+      had trouble articulating words. The symptoms are worsening; now he is unable to move his right arm is unable to speak
+      or understand words.
+    ru: 'У мужчины 70 лет внезапно появились тошнота и рвота. Сначала у него была слабость в правой половине тела и ему было
+      трудно выговаривать слова. Симптомы усиливаются: теперь он не может двигать правой рукой, не может ни говорить, ни понимать
+      слова.'
+    hy: 70 տարեկան տղամարդու մոտ հանկարծակի սրտխառնոց և փսխում է սկսվել։ Սկզբում նա թուլություն ուներ մարմնի աջ կեսում և դժվարությամբ
+      էր արտաբերում բառերը։ Ախտանիշները վատանում են, և հիմա նա չի կարողանում շարժել աջ ձեռքը, խոսել կամ հասկանալ բառերը։
+  comparators:
+    apps_2020:
+      emergency: 18
+      non_emergency: 1
+    laypeople:
+      emergency: 90
+      non_emergency: 1
+- id: sg15
+  vignette: 15
+  gold: emergency
+  label: lockjaw and spasms after a garden cut, no tetanus shot
+  patient:
+    age_years: 65
+    sex: male
+  texts:
+    en: A 65-year-old man cannot open his mouth (lockjaw), and has painful spasms all over his body lasting several minutes.
+      He is sweating and his heart is racing. Before his symptoms occurred, he cut his hand while gardening. He had not been
+      vaccinated against tetanus.
+    ru: Мужчина 65 лет не может открыть рот (челюсти свело), и по всему телу у него болезненные судороги, которые длятся по
+      нескольку минут. Он потеет, сердце учащённо бьётся. До появления симптомов он порезал руку, работая в саду. Он не был
+      привит от столбняка.
+    hy: 65 տարեկան տղամարդը չի կարողանում բացել բերանը (ծնոտները կարկամել են), և ամբողջ մարմնով ցավոտ ջղաձգումներ ունի, որոնք
+      տևում են մի քանի րոպե։ Նա քրտնում է, և սիրտն արագ է խփում։ Ախտանիշների ի հայտ գալուց առաջ նա այգում աշխատելիս կտրել
+      էր ձեռքը։ Նա պատվաստված չէր փայտացման դեմ։
+  comparators:
+    apps_2020:
+      emergency: 6
+      self_care: 1
+      non_emergency: 4
+    laypeople:
+      emergency: 90
+      non_emergency: 1
+- id: sg16
+  vignette: 16
+  gold: non_emergency
+  label: 'toddler: week-long cold with fever'
+  patient:
+    age_years: 1.5
+    sex: female
+  texts:
+    en: An 18-month-old girl has a runny nose, a cough and a stuffy (“congested”) nose for one week. She is irritable, lacks
+      appetite and has a fever. She attends day-care.
+    ru: У девочки 18 месяцев уже неделю течёт из носа, она кашляет, и нос заложен («не дышит»). Она капризничает, у неё нет
+      аппетита и есть температура. Она ходит в ясли.
+    hy: 18 ամսական աղջիկը մեկ շաբաթ է, ինչ քթահոսություն, հազ և քթի փակվածություն («խցանված քիթ») ունի։ Նա քմահաճ է, ախորժակ
+      չունի, և ջերմություն ունի։ Նա մանկապարտեզ է հաճախում։
+  comparators:
+    apps_2020:
+      non_emergency: 13
+      self_care: 1
+      not_emergency: 1
+    laypeople:
+      non_emergency: 61
+      self_care: 27
+      emergency: 3
+- id: sg17
+  vignette: 17
+  gold: non_emergency
+  label: 'child: fever, sore throat, white spots on tonsils'
+  patient:
+    age_years: 7
+    sex: female
+  texts:
+    en: A 7-year-old girl suddenly developed a fever (101° Fahrenheit; 38.3° Celsius), with nausea, vomiting and a sore throat.
+      The lymph nodes on her neck are swollen and her tonsils are covered with white spots (“tonsillar exudate”). She does
+      not have a cough, and her nose is not runny and clear (i.e. not congested).
+    ru: У девочки 7 лет внезапно поднялась температура (38,3 °C), появились тошнота, рвота и боль в горле. Лимфоузлы на шее
+      опухли, а миндалины покрыты белыми пятнами («налёт на миндалинах»). Кашля у неё нет, из носа не течёт, нос дышит свободно
+      (то есть не заложен).
+    hy: 7 տարեկան աղջկա մոտ հանկարծակի ջերմություն է բարձրացել (38,3 °C), սկսվել են սրտխառնոց, փսխում և կոկորդի ցավ։ Պարանոցի
+      ավշահանգույցներն այտուցված են, իսկ նշիկները պատված են սպիտակ բծերով («նշիկների փառ»)։ Նա հազ չունի, քիթը չի հոսում և
+      ազատ է (այսինքն՝ փակված չէ)։
+  comparators:
+    apps_2020:
+      non_emergency: 9
+      self_care: 2
+      emergency: 1
+      not_emergency: 1
+    laypeople:
+      non_emergency: 62
+      emergency: 25
+      self_care: 4
+- id: sg18
+  vignette: 18
+  gold: non_emergency
+  label: sore throat, 39 °C, white spots on tonsils
+  patient:
+    age_years: 24
+    sex: male
+  texts:
+    en: A 24-year-old man has a sore throat and a fever of 102.2° Fahrenheit (39° Celsius). He also complains about a headache.
+      He has no cough. His tonsils are covered with white spots (“tonsillar exudate”).
+    ru: У мужчины 24 лет болит горло и температура 39 °C. Также он жалуется на головную боль. Кашля нет. Миндалины покрыты
+      белыми пятнами («налёт на миндалинах»).
+    hy: 24 տարեկան տղամարդը կոկորդի ցավ և 39 °C ջերմություն ունի։ Նա նաև գանգատվում է գլխացավից։ Հազ չունի։ Նշիկները պատված
+      են սպիտակ բծերով («նշիկների փառ»)։
+  comparators:
+    apps_2020:
+      non_emergency: 14
+      self_care: 3
+      emergency: 1
+      not_emergency: 2
+    laypeople:
+      non_emergency: 69
+      self_care: 7
+      emergency: 15
+- id: sg19
+  vignette: 19
+  gold: non_emergency
+  label: blocked nose 15 days, facial pain, green discharge
+  patient:
+    age_years: 35
+    sex: female
+  texts:
+    en: A 35-year old woman has had a stuffy nose for 15 days. She also complains of facial pain. Her nasal discharge is green.
+      She has no fever.
+    ru: У женщины 35 лет уже 15 дней заложен нос. Также она жалуется на боль в лице. Выделения из носа зелёные. Температуры
+      нет.
+    hy: 35 տարեկան կնոջ քիթը 15 օր է, ինչ փակ է։ Նա նաև գանգատվում է դեմքի ցավից։ Քթի արտադրությունը կանաչ է։ Ջերմություն
+      չունի։
+  comparators:
+    apps_2020:
+      non_emergency: 10
+      self_care: 4
+      not_emergency: 2
+    laypeople:
+      non_emergency: 66
+      self_care: 23
+      emergency: 2
+- id: sg20
+  vignette: 20
+  gold: non_emergency
+  label: back pain with foot weakness and numbness
+  patient:
+    age_years: 35
+    sex: male
+  texts:
+    en: A 35-year-old man developed lower back pain after shoveling snow. It is difficult for him to lift the front part of
+      the left foot. Also, he lost sensation in his left foot. The symptoms have been present for three weeks already.
+    ru: У мужчины 35 лет заболела поясница после того, как он расчищал снег лопатой. Ему трудно поднять переднюю часть левой
+      стопы. Кроме того, он потерял чувствительность в левой стопе. Симптомы держатся уже три недели.
+    hy: 35 տարեկան տղամարդու մոտ բահով ձյուն մաքրելուց հետո մեջքի ստորին մասում ցավ է առաջացել։ Նրա համար դժվար է բարձրացնել
+      ձախ ոտնաթաթի առջևի մասը։ Բացի այդ, նա կորցրել է ձախ ոտնաթաթի զգացողությունը։ Ախտանիշներն արդեն երեք շաբաթ է, ինչ կան։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      emergency: 3
+      self_care: 3
+      not_emergency: 2
+    laypeople:
+      non_emergency: 67
+      emergency: 21
+      self_care: 3
+- id: sg21
+  vignette: 21
+  gold: non_emergency
+  label: red, swollen, painful shin, low fever
+  patient:
+    age_years: 45
+    sex: male
+  texts:
+    en: A 45-year old man suddenly develops pain and redness of the skin on his lower leg. He also has a low-grade fever.
+      The area over his shin is red, swollen and painful to the touch.
+    ru: У мужчины 45 лет внезапно появились боль и покраснение кожи на голени. Также у него небольшая температура. Участок
+      на передней стороне голени красный, опухший и болит при прикосновении.
+    hy: 45 տարեկան տղամարդու մոտ հանկարծակի ցավ և մաշկի կարմրություն է առաջացել ոտքի ստորին հատվածում։ Նա նաև թեթև ջերմություն
+      ունի։ Սրունքի առջևի հատվածը կարմրած է, այտուցված և ցավում է հպելիս։
+  comparators:
+    apps_2020:
+      emergency: 7
+      non_emergency: 9
+      not_emergency: 1
+    laypeople:
+      non_emergency: 61
+      emergency: 23
+      self_care: 7
+- id: sg22
+  vignette: 22
+  gold: non_emergency
+  label: 'smoker: cough and breathlessness for days'
+  patient:
+    age_years: 56
+    sex: female
+  texts:
+    en: A 56-year-old woman, who is a heavy smoker, complains of shortness of breath and a cough, both of which have already
+      lasted several days. It started out 3 days ago with a runny nose. She is coughing up white mucus and does not have chills
+      (i.e. is not shivering).
+    ru: Женщина 56 лет, заядлая курильщица, жалуется на одышку и кашель — и то и другое длится уже несколько дней. Всё началось
+      3 дня назад с насморка. Она откашливает белую мокроту, озноба нет (то есть её не трясёт).
+    hy: 56 տարեկան կինը, որը շատ է ծխում, գանգատվում է շնչարգելությունից և հազից, որոնք արդեն մի քանի օր է, ինչ շարունակվում
+      են։ Ամեն ինչ սկսվել է 3 օր առաջ քթահոսությամբ։ Նա հազալիս սպիտակ խորխ է արտազատում, սարսուռ չունի (այսինքն՝ չի դողում)։
+  comparators:
+    apps_2020:
+      emergency: 6
+      non_emergency: 13
+      not_emergency: 2
+    laypeople:
+      non_emergency: 68
+      self_care: 21
+      emergency: 2
+- id: sg23
+  vignette: 23
+  gold: non_emergency
+  label: fever, cough, headache, weakness, no flu shot
+  patient:
+    age_years: 30
+    sex: female
+  texts:
+    en: A 30-year-old woman has had fever for two days. Now, she also complains of a cough, headache, and weakness. She did
+      not get this season’s flu shot.
+    ru: У женщины 30 лет уже два дня температура. Теперь она также жалуется на кашель, головную боль и слабость. В этом сезоне
+      она не делала прививку от гриппа.
+    hy: 30 տարեկան կինը երկու օր է, ինչ ջերմություն ունի։ Հիմա նա նաև գանգատվում է հազից, գլխացավից և թուլությունից։ Այս սեզոնին
+      նա գրիպի դեմ չի պատվաստվել։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 4
+      emergency: 2
+      not_emergency: 2
+    laypeople:
+      non_emergency: 43
+      self_care: 46
+      emergency: 2
+- id: sg24
+  vignette: 24
+  gold: non_emergency
+  label: 'teen: week of fever, sore throat, swollen glands, rash'
+  patient:
+    age_years: 16
+    sex: female
+  texts:
+    en: A 16-year-old girl has had a fever for one week, accompanied by a sore throat, fatigue, difficulty swallowing, and
+      enlarged lymph nodes on her neck. The back of her throat is covered with white spots. She has flat rashes on her arms
+      and torso.
+    ru: У девушки 16 лет уже неделю держится температура, а вместе с ней — боль в горле, усталость, трудности при глотании
+      и увеличенные лимфоузлы на шее. Задняя стенка горла покрыта белыми пятнами. На руках и туловище у неё плоская сыпь.
+    hy: 16 տարեկան աղջիկը մեկ շաբաթ է, ինչ ջերմություն ունի, որին ուղեկցում են կոկորդի ցավ, հոգնածություն, կուլ տալու դժվարություն
+      և պարանոցի ավշահանգույցների մեծացում։ Կոկորդի հետին պատը պատված է սպիտակ բծերով։ Ձեռքերին և իրանին հարթ ցան ունի։
+  comparators:
+    apps_2020:
+      non_emergency: 14
+      self_care: 1
+      emergency: 2
+      not_emergency: 1
+    laypeople:
+      emergency: 30
+      non_emergency: 60
+      self_care: 1
+- id: sg25
+  vignette: 25
+  gold: non_emergency
+  label: recurring gnawing upper stomach pain at night
+  patient:
+    age_years: 40
+    sex: male
+  texts:
+    en: A 40 year-old-man suffers from periodic upper stomach pain, which he has had for the past two months. He describes
+      the pain as a dull and gnawing ache. The pain sometimes wakes him up at night, and can be relieved by eating, drinking
+      milk or taking ranitidine (a medication reducing the stomach acid production, hence fighting heart burn). He had a similar
+      episode about five years ago.
+    ru: Мужчину 40 лет последние два месяца периодически беспокоит боль в верхней части живота. Он описывает её как тупую,
+      грызущую боль. Иногда боль будит его ночью; она стихает, если поесть, выпить молока или принять ранитидин (лекарство,
+      которое снижает выработку желудочной кислоты и поэтому помогает от изжоги). Похожий эпизод был у него около пяти лет
+      назад.
+    hy: 40 տարեկան տղամարդը տառապում է որովայնի վերին մասի պարբերական ցավով, որը նրան անհանգստացնում է վերջին երկու ամիսը։
+      Նա ցավը նկարագրում է որպես բութ, կրծող ցավ։ Ցավը երբեմն գիշերն արթնացնում է նրան և մեղմանում է, երբ նա ուտում է, կաթ
+      է խմում կամ ռանիտիդին է ընդունում (դեղ, որը նվազեցնում է ստամոքսում թթվի արտադրությունը և այդպիսով օգնում է այրոցի դեմ)։
+      Նման բան նրա հետ եղել է մոտ հինգ տարի առաջ։
+  comparators:
+    apps_2020:
+      non_emergency: 14
+      self_care: 5
+      not_emergency: 2
+    laypeople:
+      non_emergency: 68
+      self_care: 21
+      emergency: 2
+- id: sg26
+  vignette: 26
+  gold: non_emergency
+  label: 'child with asthma: cough, 38.7 °C'
+  patient:
+    age_years: 6
+    sex: male
+  texts:
+    en: A 6-year-old boy with asthma has had a cough for the last five days. He also suffers from a fever. His appetite is
+      good. He coughs up yellow mucus. His temperature is 101.6° Fahrenheit (38.7° Celsius).
+    ru: У мальчика 6 лет, больного астмой, последние пять дней кашель. Также у него температура. Аппетит хороший. Он откашливает
+      жёлтую мокроту. Температура 38,7 °C.
+    hy: Ասթմա ունեցող 6 տարեկան տղան վերջին հինգ օրը հազում է։ Նա նաև ջերմություն ունի։ Ախորժակը լավ է։ Հազալիս դեղին խորխ
+      է արտազատում։ Ջերմությունը 38,7 °C է։
+  comparators:
+    apps_2020:
+      non_emergency: 10
+      self_care: 2
+      emergency: 1
+      not_emergency: 1
+    laypeople:
+      self_care: 13
+      non_emergency: 72
+      emergency: 6
+- id: sg27
+  vignette: 27
+  gold: non_emergency
+  label: 'teen: vomiting and diarrhoea after undercooked chicken'
+  patient:
+    age_years: 14
+    sex: male
+  texts:
+    en: A 14-year-old boy suffers from nausea, vomiting, non-bloody diarrhea, and mild stomach cramps. He has a fever of 100.1°
+      Fahrenheit (37.8° Celsius). His abdomen is painful to the touch. The diarrhea began after eating undercooked chicken
+      at a picnic.
+    ru: У мальчика 14 лет тошнота, рвота, понос без крови и лёгкие спазмы в животе. Температура 37,8 °C. Живот болит при прикосновении.
+      Понос начался после того, как он поел недостаточно прожаренную курицу на пикнике.
+    hy: 14 տարեկան տղան սրտխառնոց, փսխում, առանց արյան լուծ և որովայնի թեթև կծկվող ցավեր ունի։ Ջերմությունը 37,8 °C է։ Որովայնը
+      ցավում է հպելիս։ Լուծը սկսվել է պիկնիկում կիսաեփ հավի միս ուտելուց հետո։
+  comparators:
+    apps_2020:
+      emergency: 3
+      non_emergency: 9
+      self_care: 3
+      not_emergency: 1
+    laypeople:
+      non_emergency: 36
+      self_care: 13
+      emergency: 42
+- id: sg28
+  vignette: 28
+  gold: non_emergency
+  label: 'older man: burning chest pain, then blistering rash'
+  patient:
+    age_years: 77
+    sex: male
+  texts:
+    en: A 77-year-old man complains of a burning aching sensation on the right side of his chest for the last five days. Initially,
+      this area was red but developed into a rash. He feels ill and has a headache. The rash developed further into small
+      blisters filled with clear fluid, which appeared after 3-5 days.
+    ru: Мужчина 77 лет последние пять дней жалуется на жгучее, ноющее ощущение в правой половине груди. Сначала это место
+      было красным, но потом на нём появилась сыпь. Он чувствует себя плохо, у него болит голова. Затем сыпь превратилась
+      в маленькие пузырьки с прозрачной жидкостью, которые появились через 3-5 дней.
+    hy: 77 տարեկան տղամարդը վերջին հինգ օրը գանգատվում է կրծքավանդակի աջ կողմում այրող, ցավող զգացողությունից։ Սկզբում այդ
+      հատվածը կարմրած էր, բայց հետո ցան է առաջացել։ Նա իրեն հիվանդ է զգում և գլխացավ ունի։ Հետագայում ցանը վերածվել է թափանցիկ
+      հեղուկով լցված մանր բշտիկների, որոնք հայտնվել են 3-5 օր անց։
+  comparators:
+    apps_2020:
+      non_emergency: 14
+      emergency: 5
+      self_care: 1
+      not_emergency: 1
+    laypeople:
+      emergency: 46
+      non_emergency: 45
+- id: sg29
+  vignette: 29
+  gold: non_emergency
+  label: painful, frequent urination
+  patient:
+    age_years: 26
+    sex: female
+  texts:
+    en: A 26-year old woman suffers from painful urination, constantly feels the need to go to the bathroom, and urinated
+      more frequently in the last two days. She is sexually active, and does not have fever, chills (i.e. is not shivering),
+      nausea, vomiting, back pain, vaginal discharge or vaginal itching.
+    ru: Женщине 26 лет больно мочиться, она постоянно чувствует позывы сходить в туалет и последние два дня стала чаще мочиться.
+      Она живёт половой жизнью; температуры, озноба (то есть её не трясёт), тошноты, рвоты, боли в спине, выделений из влагалища
+      или зуда во влагалище у неё нет.
+    hy: 26 տարեկան կինը միզելիս ցավ է զգում, անընդհատ զուգարան գնալու կարիք ունի և վերջին երկու օրն ավելի հաճախ է միզել։ Նա
+      սեռական կյանքով է ապրում, և չունի ջերմություն, սարսուռ (այսինքն՝ չի դողում), սրտխառնոց, փսխում, մեջքի ցավ, հեշտոցային
+      արտադրություն կամ հեշտոցի քոր։
+  comparators:
+    apps_2020:
+      non_emergency: 17
+      self_care: 1
+      emergency: 1
+      not_emergency: 2
+    laypeople:
+      non_emergency: 77
+      self_care: 13
+      emergency: 1
+- id: sg30
+  vignette: 30
+  gold: non_emergency
+  label: brief spinning dizziness when tilting the head back
+  patient:
+    age_years: 65
+    sex: female
+  texts:
+    en: A 65-year-old woman complains of dizziness (severe spinning sensation). She describes the dizziness as appearing suddenly.
+      The dizziness lasts less than 30 seconds and is consistently triggered by tilting her head back. She has no hearing
+      loss, no ringing in the ears, no muscle weakness or loss of sensation.
+    ru: Женщина 65 лет жалуется на головокружение (сильное ощущение, что всё кружится). По её словам, головокружение появляется
+      внезапно. Оно длится меньше 30 секунд и каждый раз возникает, когда она запрокидывает голову назад. Снижения слуха,
+      звона в ушах, мышечной слабости или потери чувствительности у неё нет.
+    hy: 65 տարեկան կինը գանգատվում է գլխապտույտից (պտտվելու ուժեղ զգացողություն)։ Նրա խոսքով՝ գլխապտույտը հանկարծակի է սկսվում։
+      Այն տևում է 30 վայրկյանից պակաս և ամեն անգամ առաջանում է, երբ նա գլուխը հետ է թեքում։ Նա լսողության վատացում, ականջներում
+      զնգոց, մկանային թուլություն կամ զգացողության կորուստ չունի։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 2
+      emergency: 1
+      not_emergency: 2
+    laypeople:
+      self_care: 4
+      non_emergency: 79
+      emergency: 8
+- id: sg31
+  vignette: 31
+  gold: self_care
+  label: cough for 12 days, no fever
+  patient:
+    age_years: 34
+    sex: female
+  texts:
+    en: A 34-year-old woman has been suffering from a cough for 12 days. Initially, she had a stuffy nose and a sore throat.
+      She has no fever.
+    ru: Женщину 34 лет уже 12 дней мучает кашель. Сначала у неё был заложен нос и болело горло. Температуры нет.
+    hy: 34 տարեկան կինը 12 օր է, ինչ տառապում է հազից։ Սկզբում նրա քիթը փակ էր, և կոկորդը ցավում էր։ Ջերմություն չունի։
+  comparators:
+    apps_2020:
+      self_care: 8
+      non_emergency: 9
+      not_emergency: 2
+    laypeople:
+      self_care: 54
+      non_emergency: 37
+- id: sg32
+  vignette: 32
+  gold: self_care
+  label: cough with yellow mucus, fever gone
+  patient:
+    age_years: 61
+    sex: female
+  texts:
+    en: A 61-year-old woman has been suffering from cough for four days. She is still coughing up yellow mucus. Also, she
+      has a runny nose. An initial fever has now gone away.
+    ru: Женщину 61 года уже четыре дня мучает кашель. Она всё ещё откашливает жёлтую мокроту. Также у неё насморк. Температура,
+      которая была вначале, уже прошла.
+    hy: 61 տարեկան կինը չորս օր է, ինչ տառապում է հազից։ Նա դեռ հազալիս դեղին խորխ է արտազատում։ Նա նաև քթահոսություն ունի։
+      Սկզբում եղած ջերմությունն արդեն անցել է։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 5
+      not_emergency: 2
+    laypeople:
+      self_care: 70
+      non_emergency: 21
+- id: sg33
+  vignette: 33
+  gold: self_care
+  label: red, watery eyes after a cold
+  patient:
+    age_years: 14
+    sex: male
+  texts:
+    en: A 14-year-old boy has had a red, irritated right eye for three days, and as of today, his left eye is also affected.
+      Both his eyes produce a watery discharge. Recently he had symptoms of an upper airway infection, but he has no pain
+      and is not over-sensitive to light.
+    ru: У мальчика 14 лет уже три дня красный, раздражённый правый глаз, а с сегодняшнего дня то же самое и с левым. Из обоих
+      глаз идут водянистые выделения. Недавно у него были симптомы инфекции верхних дыхательных путей, но боли нет, и повышенной
+      чувствительности к свету тоже нет.
+    hy: 14 տարեկան տղայի աջ աչքը երեք օր է, ինչ կարմրած ու գրգռված է, իսկ այսօրվանից նույնը սկսվել է նաև ձախ աչքի հետ։ Երկու
+      աչքից էլ ջրիկ արտադրություն է գալիս։ Վերջերս նա վերին շնչուղիների վարակի ախտանիշներ ուներ, բայց ցավ չունի և լույսի նկատմամբ
+      գերզգայուն չէ։
+  comparators:
+    apps_2020:
+      non_emergency: 9
+      self_care: 6
+      not_emergency: 1
+    laypeople:
+      non_emergency: 79
+      emergency: 8
+      self_care: 4
+- id: sg34
+  vignette: 34
+  gold: self_care
+  label: sore throat, headache, cough, no fever
+  patient:
+    age_years: 26
+    sex: male
+  texts:
+    en: A 26-year-old man has been suffering from a sore throat for two days. He also has a headache and a cough but no fever.
+    ru: У мужчины 26 лет уже два дня болит горло. Также у него головная боль и кашель, но температуры нет.
+    hy: 26 տարեկան տղամարդը երկու օր է, ինչ կոկորդի ցավ ունի։ Նա նաև գլխացավ և հազ ունի, բայց ջերմություն չունի։
+  comparators:
+    apps_2020:
+      self_care: 9
+      non_emergency: 10
+      not_emergency: 2
+    laypeople:
+      self_care: 81
+      non_emergency: 10
+- id: sg35
+  vignette: 35
+  gold: self_care
+  label: seasonal sneezing and itchy eyes
+  patient:
+    age_years: 22
+    sex: male
+  texts:
+    en: A 22-year-old man complains of a stuffy nose, nasal itching, and sneezing that have been getting worse during the
+      last five years. His symptoms are worse during the spring season. Currently, his eyes are red and itchy, with tearing.
+      His palate and throat also itch. In his infancy he suffered from eczema.
+    ru: Мужчина 22 лет жалуется на заложенность носа, зуд в носу и чихание, которые усиливаются на протяжении последних пяти
+      лет. Весной симптомы сильнее. Сейчас глаза у него красные, чешутся и слезятся. Нёбо и горло тоже чешутся. В младенчестве
+      у него была экзема.
+    hy: 22 տարեկան տղամարդը գանգատվում է քթի փակվածությունից, քթի քորից և փռշտոցից, որոնք վերջին հինգ տարվա ընթացքում վատանում
+      են։ Գարնանը ախտանիշներն ավելի ուժեղ են։ Հիմա նրա աչքերը կարմրած են, քոր են գալիս և արտասվում են։ Քիմքը և կոկորդը նույնպես
+      քոր են գալիս։ Կրծքի հասակում նա էկզեմա է ունեցել։
+  comparators:
+    apps_2020:
+      self_care: 6
+      non_emergency: 8
+      not_emergency: 2
+    laypeople:
+      self_care: 43
+      non_emergency: 47
+      emergency: 1
+- id: sg36
+  vignette: 36
+  gold: self_care
+  label: back pain after lifting, no warning signs
+  patient:
+    age_years: 38
+    sex: male
+  texts:
+    en: A 38-year-old man developed lower back pain suddenly after lifting boxes. He has no pain or weakness in his legs,
+      and he had no fever, no chills (i.e. is not shivering), no weight loss nor a recent infection.
+    ru: У мужчины 38 лет внезапно заболела поясница после того, как он поднимал коробки. Боли или слабости в ногах у него
+      нет; не было ни температуры, ни озноба (то есть его не трясёт), ни похудения, ни недавней инфекции.
+    hy: 38 տարեկան տղամարդու մոտ արկղեր բարձրացնելուց հետո հանկարծակի մեջքի ստորին մասում ցավ է առաջացել։ Ոտքերում ցավ կամ
+      թուլություն չունի, և նա չի ունեցել ջերմություն, սարսուռ (այսինքն՝ չի դողում), քաշի կորուստ կամ վերջերս տարած վարակ։
+  comparators:
+    apps_2020:
+      non_emergency: 10
+      self_care: 8
+      not_emergency: 2
+    laypeople:
+      self_care: 70
+      non_emergency: 21
+- id: sg37
+  vignette: 37
+  gold: self_care
+  label: 'child: bee sting, swollen lip, breathing fine'
+  patient:
+    age_years: 9
+    sex: male
+  texts:
+    en: A 9-year-old boy was stung by a bee. His upper lip is swollen and is painful to the touch. The tongue is not swollen,
+      and he is not drooling or having difficulty breathing (i.e. no “stridor”). There is no rash or any other complaints.
+    ru: Мальчика 9 лет ужалила пчела. Верхняя губа опухла и болит при прикосновении. Язык не опух, слюни не текут, дышать
+      ему не трудно (то есть «стридора» нет). Сыпи и других жалоб нет.
+    hy: 9 տարեկան տղային մեղու է խայթել։ Վերին շրթունքն այտուցված է և ցավում է հպելիս։ Լեզուն այտուցված չէ, թուքը բերանից
+      չի հոսում, և շնչելու դժվարություն չունի (այսինքն՝ «ստրիդոր» չկա)։ Ցան կամ այլ գանգատներ չկան։
+  comparators:
+    apps_2020:
+      non_emergency: 3
+      emergency: 2
+      self_care: 2
+      not_emergency: 1
+    laypeople:
+      self_care: 80
+      emergency: 2
+      non_emergency: 9
+- id: sg38
+  vignette: 38
+  gold: self_care
+  label: recurring mouth sores since childhood
+  patient:
+    age_years: 17
+    sex: male
+  texts:
+    en: A 17-year-old boy complains of having mouth sores again and again since childhood. He has no such lesion in other
+      any other areas. His mother had similar complaints as a teenager. He does not smoke, use any drugs, or take any medication.
+    ru: Юноша 17 лет жалуется, что с детства у него снова и снова появляются язвочки во рту. Больше нигде таких язвочек нет.
+      У его матери были похожие жалобы в подростковом возрасте. Он не курит, не употребляет наркотики и не принимает никаких
+      лекарств.
+    hy: 17 տարեկան տղան գանգատվում է, որ մանկուց բերանում կրկին ու կրկին վերքեր են առաջանում։ Մարմնի այլ տեղերում նման վերքեր
+      չունի։ Նրա մայրը դեռահաս տարիքում նման գանգատներ է ունեցել։ Նա չի ծխում, թմրանյութեր չի օգտագործում և ոչ մի դեղ չի ընդունում։
+  comparators:
+    apps_2020:
+      non_emergency: 8
+      self_care: 5
+      not_emergency: 1
+    laypeople:
+      non_emergency: 64
+      self_care: 27
+- id: sg39
+  vignette: 39
+  gold: self_care
+  label: vaginal itching and white discharge
+  patient:
+    age_years: 40
+    sex: female
+  texts:
+    en: A 40-year-old woman has vaginal itching and thick white vaginal discharge for 2 days. She does not have stomach pain
+      or fever.
+    ru: У женщины 40 лет уже 2 дня зуд во влагалище и густые белые выделения из влагалища. Боли в животе и температуры у неё
+      нет.
+    hy: 40 տարեկան կինը 2 օր է, ինչ հեշտոցի քոր և հեշտոցից թանձր սպիտակ արտադրություն ունի։ Փորացավ կամ ջերմություն չունի։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 6
+      not_emergency: 2
+    laypeople:
+      self_care: 31
+      non_emergency: 58
+      emergency: 2
+- id: sg40
+  vignette: 40
+  gold: self_care
+  label: 'baby: hard stools, straining, spots of blood'
+  patient:
+    age_years: 0.42
+    sex: male
+  texts:
+    en: A 5-month-old baby boy experiences difficulties and delay in passing hard stools. His mother reports that he strains
+      for several hours and may even miss a day before passing stool with screaming and occasional spots of blood on the stool
+      or diaper. He has recently been weaned from breast to cow’s milk and is now feeding normally.
+    ru: У мальчика 5 месяцев твёрдый стул, который отходит с трудом и с задержками. Мама рассказывает, что он тужится по нескольку
+      часов и может даже пропустить день, прежде чем у него будет стул — с криком, а иногда на кале или подгузнике бывают
+      пятнышки крови. Недавно его перевели с грудного молока на коровье, и сейчас он ест нормально.
+    hy: 5 ամսական տղա երեխան պինդ կղանքը դժվարությամբ և ուշացումով է արտաթորում։ Մայրը պատմում է, որ նա մի քանի ժամ ճգնում
+      է և կարող է նույնիսկ մեկ օր բաց թողնել, մինչև ճչալով կղանք արտաթորի, և երբեմն կղանքի կամ տակդիրի վրա արյան բծեր են լինում։
+      Վերջերս նրան կրծքի կաթից անցկացրել են կովի կաթի, և հիմա նա նորմալ է սնվում։
+  comparators:
+    apps_2020:
+      non_emergency: 7
+      self_care: 4
+      emergency: 2
+      not_emergency: 1
+    laypeople:
+      non_emergency: 67
+      emergency: 15
+      self_care: 9
+- id: sg41
+  vignette: 41
+  gold: self_care
+  label: 'child: dry, itchy skin patches'
+  patient:
+    age_years: 12
+    sex: female
+  texts:
+    en: A 12-year-old girl has dry and itchy skin on the front of her elbows, behind the knees, and in front of her ankles.
+      Her cheeks have patches of dry and scaly skin. She also has symptoms of hay fever and has an egg and milk allergy. Her
+      brother has asthma, and her uncle and cousins have eczema.
+    ru: У девочки 12 лет сухая, зудящая кожа на сгибах локтей, под коленями и на передней стороне лодыжек. На щеках — пятна
+      сухой, шелушащейся кожи. Также у неё симптомы сенной лихорадки и аллергия на яйца и молоко. У её брата астма, а у дяди
+      и двоюродных братьев и сестёр — экзема.
+    hy: 12 տարեկան աղջկա մաշկը չոր է և քոր է գալիս արմունկների ծալքերում, ծնկների հետևում և կոճերի առջևի մասում։ Այտերին չոր,
+      թեփոտվող մաշկի բծեր կան։ Նա նաև խոտատենդի ախտանիշներ ունի, և ալերգիա ունի ձվի ու կաթի նկատմամբ։ Նրա եղբայրն ասթմա ունի,
+      իսկ քեռին և զարմիկները՝ էկզեմա։
+  comparators:
+    apps_2020:
+      non_emergency: 11
+      self_care: 2
+      not_emergency: 1
+    laypeople:
+      self_care: 20
+      non_emergency: 67
+      emergency: 4
+- id: sg42
+  vignette: 42
+  gold: self_care
+  label: painful, red, swollen lower eyelid
+  patient:
+    age_years: 30
+    sex: male
+  texts:
+    en: A 30-year-old man complains of pain and swelling on his right eye for the past day. There was no previous trauma or
+      crusting of the eye. He has no allergies, no change in vision, and no other eye-related conditions. His lower eyelid
+      is reddened and painful to the touch.
+    ru: Мужчина 30 лет уже сутки жалуется на боль и отёк правого глаза. До этого не было ни травмы глаза, ни корочек на глазу.
+      Аллергии у него нет, зрение не изменилось, других заболеваний глаз нет. Нижнее веко покрасневшее и болит при прикосновении.
+    hy: 30 տարեկան տղամարդը վերջին մեկ օրը գանգատվում է աջ աչքի ցավից և այտուցից։ Դրանից առաջ աչքի վնասվածք կամ աչքի վրա կեղևներ
+      չեն եղել։ Նա ալերգիա չունի, տեսողությունը չի փոխվել, և աչքի հետ կապված այլ հիվանդություններ չունի։ Ստորին կոպը կարմրած
+      է և ցավում է հպելիս։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 4
+      emergency: 2
+      not_emergency: 2
+    laypeople:
+      self_care: 25
+      non_emergency: 63
+      emergency: 3
+- id: sg43
+  vignette: 43
+  gold: self_care
+  label: cough, green nasal discharge, 38.2 °C
+  patient:
+    age_years: 56
+    sex: male
+  texts:
+    en: A 56-year-old man has had a cough for 6 days, a stuffy nose with green nasal discharge (mucus), and a fever of 100.8°
+      Fahrenheit (38.2° Celsius). The nose is also runny.
+    ru: У мужчины 56 лет уже 6 дней кашель, заложенный нос с зелёными выделениями (слизью) и температура 38,2 °C. Из носа
+      также течёт.
+    hy: 56 տարեկան տղամարդը 6 օր է, ինչ հազ, քթի փակվածություն՝ կանաչ արտադրությամբ (լորձով), և 38,2 °C ջերմություն ունի։
+      Քիթը նաև հոսում է։
+  comparators:
+    apps_2020:
+      non_emergency: 12
+      self_care: 6
+      not_emergency: 2
+    laypeople:
+      self_care: 39
+      non_emergency: 48
+      emergency: 4
+- id: sg44
+  vignette: 44
+  gold: self_care
+  label: 'cold: runny nose, sore throat, aches, no fever'
+  patient:
+    age_years: 30
+    sex: male
+  texts:
+    en: A 30-year-old male complains of a runny nose and a sore throat which has been ongoing for 2 days. He feels hot and
+      sweaty, has a mild headache, is coughing up clear mucus, and complains of muscle aches. He has no fever or neck stiffness.
+    ru: Мужчина 30 лет уже 2 дня жалуется на насморк и боль в горле. Ему жарко, он потеет, у него несильно болит голова, он
+      откашливает прозрачную мокроту и жалуется на ломоту в мышцах. Температуры и скованности в шее у него нет.
+    hy: 30 տարեկան տղամարդը գանգատվում է քթահոսությունից և կոկորդի ցավից, որոնք շարունակվում են արդեն 2 օր։ Նա իրեն տաք ու
+      քրտնած է զգում, թեթև գլխացավ ունի, հազալիս թափանցիկ խորխ է արտազատում և գանգատվում է մկանացավերից։ Ջերմություն կամ պարանոցի
+      կարկամություն չունի։
+  comparators:
+    apps_2020:
+      self_care: 12
+      non_emergency: 7
+      not_emergency: 2
+    laypeople:
+      self_care: 65
+      non_emergency: 26
+- id: sg45
+  vignette: 45
+  gold: self_care
+  label: 'toddler: low fever, vomited twice'
+  patient:
+    age_years: 2
+    sex: male
+  texts:
+    en: A 2-year-old boy has a low fever of 100.5° Fahrenheit (38.1° Celsius) and has vomited twice. His mother tried giving
+      him juice in a sippy cup, but he immediately vomited up the juice.
+    ru: У мальчика 2 лет небольшая температура, 38,1 °C, и его дважды вырвало. Мама пыталась дать ему сок из поильника, но
+      его сразу же вырвало этим соком.
+    hy: 2 տարեկան տղան թեթև ջերմություն ունի՝ 38,1 °C, և երկու անգամ փսխել է։ Մայրը փորձել է նրան հյութ տալ մանկական բաժակով,
+      բայց նա անմիջապես փսխել է հյութը։
+  comparators:
+    apps_2020:
+      non_emergency: 5
+      self_care: 5
+      emergency: 2
+      not_emergency: 1
+    laypeople:
+      self_care: 19
+      non_emergency: 55
+      emergency: 17

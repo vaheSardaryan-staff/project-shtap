@@ -1,13 +1,13 @@
 PY ?= .venv/bin/python
 NPM ?= npm --prefix frontend
 
-.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate e2e load-test check check-all docker compose deploy clean
+.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark external-check tune snomed-check e2e load-test check check-all docker docker-hf compose deploy clean
 
 install:            ## Python venv + frontend packages
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 	$(NPM) ci
 
-install-ml:         ## HuggingFace backend (PyTorch + ~470 MB model on first use)
+install-ml:         ## HuggingFace backend: ONNX Runtime, no PyTorch (118 MB int8 model on first use)
 	.venv/bin/pip install -r requirements-ml.txt
 
 run: frontend       ## Production-like: FastAPI serves the built React app on :8000
@@ -36,8 +36,21 @@ typecheck:
 coverage:
 	$(PY) -m pytest --cov --cov-report=term-missing
 
-evaluate:           ## Writes docs/evaluation.md (dev + held-out corpora, baseline)
+evaluate:           ## Writes docs/evaluation.md (dev + held-out corpora, baseline) and docs/external-benchmark.md
 	$(PY) -m scripts.evaluate --out docs/evaluation.md
+	$(PY) -m scripts.external_benchmark --out docs/external-benchmark.md
+
+benchmark:          ## Writes docs/external-benchmark.md (45 published vignettes vs 22 apps and 91 laypeople)
+	$(PY) -m scripts.external_benchmark --out docs/external-benchmark.md
+
+external-check:     ## Re-downloads the benchmark's public sources and checks the data file against them (network)
+	$(PY) -m scripts.external_sources
+
+tune:               ## Writes docs/tuning.md (semantic thresholds, development data only)
+	$(PY) -m scripts.tune --out docs/tuning.md
+
+snomed-check:       ## Verifies the SNOMED CT subset and hierarchy against the International Edition (network)
+	$(PY) -m scripts.snomed_sync --check
 
 install-e2e:        ## Playwright + headless Chromium for browser tests
 	.venv/bin/pip install playwright && $(PY) -m playwright install chromium
@@ -54,6 +67,9 @@ check-all: check e2e load-test   ## Everything, including browser and load tests
 
 docker:
 	docker build -t shtap . && docker run --rm -p 8000:8000 shtap
+
+docker-hf:          ## Same image with the HuggingFace MiniLM (int8 ONNX) baked in as the semantic backend
+	docker build --build-arg SEMANTIC_BACKEND=transformer -t shtap-hf . && docker run --rm -p 8000:8000 shtap-hf
 
 compose:            ## API + PostgreSQL
 	docker compose up --build
