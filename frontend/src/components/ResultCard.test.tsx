@@ -2,8 +2,11 @@ import { screen } from "@testing-library/react";
 import { renderUi as render } from "../test/render";
 import { booking, finding, triage } from "../test/fixtures";
 import { ResultCard } from "./ResultCard";
-import { ackWindowSeconds, deadlineText, relativeTime } from "./AlertCard";
-import { languageLabel } from "./PipelineSteps";
+import { ackWindowSeconds, deadlineText, isAssignedTo, relativeTime, windowChip, windowText } from "./AlertCard";
+import { languageLabel, PipelineSteps } from "./PipelineSteps";
+import { ReasoningPanel } from "./ReasoningPanel";
+import { RosterPanel } from "./RosterPanel";
+import { humanize } from "../theme/theme";
 
 describe("ResultCard", () => {
   it("leads an urgent check-only result with the instruction and no booking prompt", () => {
@@ -93,6 +96,30 @@ describe("ResultCard", () => {
     expect(screen.getByText(/only matched approximately/)).toBeInTheDocument();
   });
 
+  it("shows a baby's age in months, not as a fraction of a year", () => {
+    const demographics = { age_years: 0.25, sex: null, pregnant: false, postpartum: false, comorbidities: [], sources: {} };
+    render(<ResultCard lang="ru" result={triage({ demographics })} />);
+    expect(screen.getByTestId("patient-details")).toHaveTextContent("Возраст 3 месяца");
+    expect(screen.queryByText(/0[.,]25/)).not.toBeInTheDocument();
+  });
+
+  it("explains the decision in the result's language", () => {
+    const result = triage({
+      language: { detected: "hy", confidence: 1, mixed: false, response_language: "hy", romanized: true },
+      findings: [finding({ term: "Կրծքավանդակի ցավ" })],
+      fired_rules: [{ id: "R-ACS-1", title: "Chest pain radiating", category: "syndrome", add: 15, floor: 2, flags: ["ACS_PATHWAY"], rationale: "ESC" }],
+      score_breakdown: [{ component: "finding", reference: "chest_pain", points: 60, detail: "acuity" }],
+    });
+    render(<><PipelineSteps result={result} lang="hy" /><ReasoningPanel result={result} lang="hy" /></>);
+    expect(screen.getByRole("group", { name: "Մշակման փուլերը" })).toHaveTextContent("Հայերեն (լատինատառ)");
+    expect(screen.getByText("1 նշան")).toBeInTheDocument();
+    expect(screen.getByText("Չի գրանցվել")).toBeInTheDocument();
+    expect(screen.getByText("SNOMED CT կոդեր (1)")).toBeInTheDocument();
+    expect(screen.getByText("Գործարկված կանոններ (1)")).toBeInTheDocument();
+    expect(screen.getByText("Միավորների բաշխումը: 72 / 100")).toBeInTheDocument();
+    expect(screen.queryByText(/Rules that fired|Score breakdown|Processing pipeline/)).not.toBeInTheDocument();
+  });
+
   it("asks for a better description instead of a verdict when nothing was recognised", () => {
     const result = triage({
       priority: { level: 5, code: "NON_URGENT", color: "BLUE", label: "Non-urgent", score: 0, max_wait_minutes: 1440, raised_by_rule: false },
@@ -123,5 +150,33 @@ describe("alert time helpers", () => {
     expect(ackWindowSeconds({ priority: "CRITICAL", ack_deadline: "2026-12-02T10:00:20Z", history: [sent] })).toBe(20);
     expect(ackWindowSeconds({ priority: "HIGH", ack_deadline: null, history: [sent] })).toBe(300);
     expect(ackWindowSeconds({ priority: "NORMAL", ack_deadline: "2026-12-02T10:30:00Z", history: [] })).toBe(1800);
+  });
+
+  it("labels the acknowledgement windows with the server's values, not the defaults", () => {
+    expect(windowText(20)).toBe("20 seconds");
+    expect(windowText(60)).toBe("1 minute");
+    expect(windowText(1800)).toBe("30 minutes");
+    expect(windowChip(4)).toBe("4 s");
+    expect(windowChip(300)).toBe("5 min");
+    const timeouts = { CRITICAL: 20, HIGH: 40, NORMAL: 60 };
+    expect(ackWindowSeconds({ priority: "HIGH", ack_deadline: null, history: [] }, timeouts)).toBe(40);
+    const user = { username: "dr.grigoryan", display_name: "Dr. G", role: "physician" as const, staff_id: "D-01" };
+    render(<RosterPanel roster={[]} user={user} onChange={() => undefined} timeouts={timeouts} maxReminders={2} />);
+    expect(screen.getByTestId("ack-windows")).toHaveTextContent("Critical 20 sHigh 40 sNormal 1 min");
+    expect(screen.getByText(/re-sent up to 2 times/)).toBeInTheDocument();
+  });
+
+  it("keeps abbreviations in capitals in pathway names", () => {
+    expect(humanize("ACS_PATHWAY")).toBe("ACS pathway");
+    expect(humanize("SAH_SUSPECTED")).toBe("SAH suspected");
+    expect(humanize("ent")).toBe("ENT");
+    expect(humanize("HEAD_INJURY_PATHWAY")).toBe("Head injury pathway");
+  });
+
+  it("never marks an unassigned alert as assigned to an admin without a staff record", () => {
+    expect(isAssignedTo({ assigned_to: null }, null)).toBe(false);
+    expect(isAssignedTo({ assigned_to: null }, undefined)).toBe(false);
+    expect(isAssignedTo({ assigned_to: "D-01" }, "D-01")).toBe(true);
+    expect(isAssignedTo({ assigned_to: "D-01" }, "N-01")).toBe(false);
   });
 });

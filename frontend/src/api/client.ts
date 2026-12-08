@@ -1,5 +1,6 @@
 import type {
   Alert,
+  AlertPolicy,
   AuditEntry,
   BookingProgress,
   BookingResponse,
@@ -98,6 +99,7 @@ export const api = {
   login: (username: string, password: string) => post<TokenResponse>("/auth/login", { username, password }),
   me: () => request<User>("/auth/me"),
   alerts: () => request<Alert[]>("/alerts"),
+  alertPolicy: () => request<AlertPolicy>("/alerts/policy"),
   acknowledge: (alertId: string, note?: string) =>
     post<Alert>(`/alerts/${encodeURIComponent(alertId)}/acknowledge`, note ? { note } : {}),
   staff: () => request<StaffMember[]>("/staff"),

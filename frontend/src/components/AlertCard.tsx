@@ -1,7 +1,8 @@
 import { IconAlertTriangle, IconArrowUp, IconCheck, IconClock, IconNote, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
 import { MPButton, MPCard, MPCollapsible, MPTextField, MPTimeline, MPTimelineItem, MPTooltip } from "material-plus-ui";
 import { useEffect, useState } from "react";
-import type { Alert, BookingStatus, StaffMember } from "../api/types";
+import type { Alert, AlertPriority, BookingStatus, StaffMember } from "../api/types";
+import { formatAge } from "../i18n/age";
 import { CONFLICT_TEXT } from "../i18n/patient";
 import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 import { PriorityBadge } from "./Priority";
@@ -29,18 +30,36 @@ export function deadlineText(iso: string, now: number): { text: string; overdue:
   return { text: s < 120 ? `${s}s to acknowledge` : `${Math.ceil(s / 60)} min to acknowledge`, overdue: false };
 }
 
-/** Seconds to acknowledge before an alert moves up the chain (the server's default ack timeouts). */
-export const TIMEOUT_S = { CRITICAL: 60, HIGH: 300, NORMAL: 1800 } as const;
+/**
+ * Seconds to acknowledge before an alert moves up the chain: the server's defaults, used until
+ * `GET /alerts/policy` answers (it reports the configured values, e.g. 20 s in a demo).
+ */
+export const TIMEOUT_S: Timeouts = { CRITICAL: 60, HIGH: 300, NORMAL: 1800 };
+export type Timeouts = Record<AlertPriority, number>;
 /** At the top of the chain the last responder is re-paged this often, then the alert just stays overdue. */
 export const MAX_REMINDERS = 3;
+
+/** "20 seconds", "1 minute", "30 minutes": an acknowledgement window in words. */
+export function windowText(seconds: number): string {
+  const s = Math.round(seconds);
+  if (s === 60) return "1 minute";
+  if (s < 120) return s === 1 ? "1 second" : `${s} seconds`;
+  return `${Math.round(s / 60)} minutes`;
+}
+
+/** "20 s", "1 min", "30 min": the same window on a chip. */
+export function windowChip(seconds: number): string {
+  const s = Math.round(seconds);
+  return s < 120 && s !== 60 ? `${s} s` : `${Math.round(s / 60)} min`;
+}
 
 /**
  * Length of the current acknowledgement window, from the latest dispatch / escalation / reminder to the
  * deadline. Read from the alert itself, so the ring stays right when the server runs other timeouts
  * (e.g. the 20 s demo setting); falls back to the defaults when the history does not say.
  */
-export function ackWindowSeconds(alert: Pick<Alert, "priority" | "ack_deadline" | "history">): number {
-  const fallback = TIMEOUT_S[alert.priority];
+export function ackWindowSeconds(alert: Pick<Alert, "priority" | "ack_deadline" | "history">, timeouts: Timeouts = TIMEOUT_S): number {
+  const fallback = timeouts[alert.priority];
   if (!alert.ack_deadline || alert.history.length === 0) return fallback;
   const start = Math.max(...alert.history.map((e) => new Date(e.at).getTime()));
   const seconds = (new Date(alert.ack_deadline).getTime() - start) / 1000;
@@ -60,6 +79,11 @@ export function bookingStatusOf(alert: Alert): BookingStatus {
   if (alert.details.booking_status) return alert.details.booking_status;
   if (alert.title.startsWith("Nurse review")) return "PENDING_NURSE_REVIEW";
   return alert.priority === "CRITICAL" ? "INTERCEPTED_EMERGENCY" : alert.priority === "HIGH" ? "INTERCEPTED_CALLBACK" : "FAST_TRACKED";
+}
+
+/** Sent to this staff member. An unassigned alert belongs to nobody, including an admin without a staff record. */
+export function isAssignedTo(alert: Pick<Alert, "assigned_to">, staffId: string | null | undefined): boolean {
+  return Boolean(alert.assigned_to) && alert.assigned_to === staffId;
 }
 
 /** Acknowledged, but the patient's request is still unresolved (a call-back or a review). */
@@ -116,13 +140,15 @@ interface Props {
   fresh: boolean;
   /** Place in the queue (1 = handle first); absent outside the waiting queue. */
   position?: number;
+  /** The server's acknowledgement windows, for alerts whose history does not give theirs. */
+  timeouts?: Timeouts;
   onAcknowledge: (alert: Alert, note: string) => Promise<void>;
 }
 
 /** "Dr. L. Sargsyan (Senior on-call)" → "Dr. L. Sargsyan": the role is on the roster already. */
 const short = (name: string) => name.replace(/ \(.*\)/, "");
 
-export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, position, onAcknowledge }: Props) {
+export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, position, timeouts, onAcknowledge }: Props) {
   const now = useNow(1000);
   const [note, setNote] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
@@ -136,7 +162,6 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
   // Past the last reminder nothing more happens automatically: say so instead of "moving up now".
   const stuck = overdue && reminders >= MAX_REMINDERS;
   const d = alert.details;
-  const [, ...flags] = alert.title.split(" · ");
   const bookingStatus = bookingStatusOf(alert);
   const todo = bookingStatus === "INTERCEPTED_CALLBACK" && !d.contact_phone ? `${TODO[bookingStatus]} · no phone given` : TODO[bookingStatus];
   const language = d.language ? `${d.language.toUpperCase()}${d.romanized ? " (Latin letters)" : ""}` : null;
@@ -175,7 +200,7 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
         <div className="ac-main">
           <div className="ac-name-row">
             <h3 className="ac-name">{d.contact_name ?? "Unnamed patient"}</h3>
-            {d.age_years != null && <span className="ac-age">{d.age_years} y</span>}
+            {d.age_years != null && <span className="ac-age">{formatAge(d.age_years, "en", "short")}</span>}
             {d.pregnant && <Tag small>pregnant</Tag>}
             {d.postpartum && <Tag small>postpartum</Tag>}
             {isMine && !done && <Tag tone="brand" small>assigned to you</Tag>}
@@ -187,7 +212,7 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
             {language && <span className="muted"> · {language}</span>}
           </p>
         </div>
-        {ring && <DeadlineRing fraction={Math.min(1, remaining / ackWindowSeconds(alert))} label={ring.label} overdue={overdue} tip={ring.tip} />}
+        {ring && <DeadlineRing fraction={Math.min(1, remaining / ackWindowSeconds(alert, timeouts))} label={ring.label} overdue={overdue} tip={ring.tip} />}
       </div>
 
       {d.contact_phone && (
@@ -198,7 +223,8 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
       {(d.conflicts?.length ?? 0) > 0 && (
         <p className="small ac-conflict" data-testid="alert-conflicts">
           <IconAlertTriangle size={15} aria-hidden /> Details don't fit together:{" "}
-          {d.conflicts!.map((c) => CONFLICT_TEXT[c]?.en.replace("{age}", String(d.age_years ?? "")) ?? c).join(" ")} Check them with the patient.
+          {d.conflicts!.map((c) => CONFLICT_TEXT[c]?.en.replace("{age}", d.age_years != null ? formatAge(d.age_years, "en", "bare") : "") ?? c).join(" ")}
+          {" "}Check them with the patient.
         </p>
       )}
       {(d.findings?.length ?? 0) > 0 && (
@@ -240,7 +266,7 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
           {(d.findings?.length ?? 0) > 0 && (
             <><dt>SNOMED CT</dt><dd>{d.findings!.map((f) => `${f.term} ${f.sctid}`).join(" · ")}</dd></>
           )}
-          {flags.length > 0 && <><dt>Pathways</dt><dd>{flags.join(", ").split(", ").map(humanize).join(", ")}</dd></>}
+          {alert.flags.length > 0 && <><dt>Pathways</dt><dd data-testid="alert-pathways">{alert.flags.map(humanize).join(", ")}</dd></>}
           {alert.status === "ESCALATED" && <><dt>Why moved up</dt><dd>Nobody acknowledged in time at the previous step.</dd></>}
         </dl>
         <p className="xs semibold" style={{ margin: "12px 0 4px" }}>History</p>

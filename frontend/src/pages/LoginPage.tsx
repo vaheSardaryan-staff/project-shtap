@@ -24,6 +24,13 @@ export function LoginPage() {
 
   if (user) return <Navigate to={from} replace />;
 
+  /** A demo account fills the form; the previous attempt's error no longer applies. */
+  const pickDemo = (name: string) => {
+    setUsername(name);
+    setPassword("demo1234");
+    setError(null);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -57,7 +64,7 @@ export function LoginPage() {
         <div className="stack">
           {DEMO_USERS.map(([u, role, kind]) => (
             <div key={u} className="row between">
-              <button type="button" className="link-btn" onClick={() => { setUsername(u); setPassword("demo1234"); }}>{u}</button>
+              <button type="button" className="link-btn" onClick={() => pickDemo(u)}>{u}</button>
               <Tag tone={kind === "admin" ? "purple" : kind === "nurse" ? "green" : "blue"}>{role}</Tag>
             </div>
           ))}

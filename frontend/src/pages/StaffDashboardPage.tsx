@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Alert as AlertT, AlertPriority } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { AlertCard, isInProgress, TIMEOUT_S } from "../components/AlertCard";
+import { AlertCard, isAssignedTo, isInProgress, MAX_REMINDERS, TIMEOUT_S, windowText, type Timeouts } from "../components/AlertCard";
 import { RosterPanel } from "../components/RosterPanel";
 import { PageHead } from "../components/ui";
 import { useLiveAlerts } from "../hooks/useLiveAlerts";
-import { PRIORITY_LEVEL } from "../theme/theme";
+import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 
 type Filter = "open" | "progress" | "mine" | "all";
 
@@ -18,8 +18,6 @@ const CONNECTION = {
   reconnecting: { label: "Reconnecting…", tone: "wait" },
   closed: { label: "Offline", tone: "down" },
 } as const;
-
-const mins = (s: number) => (s < 60 ? `${s} seconds` : s === 60 ? "1 minute" : `${Math.round(s / 60)} minutes`);
 
 /** The queue is worked top-down: every critical alert before any high one, oldest first within a lane. */
 const LANES: { priority: AlertPriority; title: string; todo: string; icon: typeof IconInbox }[] = [
@@ -42,9 +40,22 @@ export function StaffDashboardPage() {
   const { alerts, staff, roster, connection, error, fresh, upsertAlert, upsertStaff } = useLiveAlerts();
   const [filter, setFilter] = useState<Filter>("open");
   const announced = useRef<Set<string>>(new Set());
+  // The server's real acknowledgement windows (a demo runs shorter ones); the defaults until it answers.
+  const [timeouts, setTimeouts] = useState<Timeouts>(TIMEOUT_S);
+  const [maxReminders, setMaxReminders] = useState(MAX_REMINDERS);
+
+  useEffect(() => {
+    let live = true;
+    api.alertPolicy().then((p) => {
+      if (!live) return;
+      setTimeouts({ ...TIMEOUT_S, ...p.ack_timeouts });
+      setMaxReminders(p.max_reminders);
+    }).catch(() => { /* older server: keep the defaults */ });
+    return () => { live = false; };
+  }, []);
 
   const open = useMemo(() => alerts.filter((a) => a.status !== "ACKNOWLEDGED"), [alerts]);
-  const mine = open.filter((a) => a.assigned_to && a.assigned_to === user?.staff_id);
+  const mine = open.filter((a) => isAssignedTo(a, user?.staff_id));
   const count = (p: AlertPriority) => open.filter((a) => a.priority === p).length;
   const unassigned = open.filter((a) => a.status === "UNASSIGNED").length;
   // Acknowledged call-backs and reviews stay with the person who took them: Shtap does not record their outcome yet.
@@ -65,7 +76,9 @@ export function StaffDashboardPage() {
       const a = alerts.find((x) => x.alert_id === id);
       if (!a || announced.current.has(id) || a.priority === "NORMAL") continue;
       announced.current.add(id);
-      snackbar.add({ message: <><b>{a.priority} alert</b> · {a.title}</>, color: a.priority === "CRITICAL" ? "error" : "tertiary",
+      // "P1 · ACS pathway", not the raw title "P1 EMERGENCY · ACS_PATHWAY".
+      const headline = a.title.startsWith("Nurse review") ? a.title : [`P${a.triage_level}`, ...a.flags.map(humanize)].join(" · ");
+      snackbar.add({ message: <><b>{a.priority} alert</b> · {headline}</>, color: a.priority === "CRITICAL" ? "error" : "tertiary",
         icon: <IconBellRinging size={18} />, priority: "high", timeout: 8000 });
     }
   }, [fresh, alerts, snackbar]);
@@ -84,7 +97,7 @@ export function StaffDashboardPage() {
   const conn = CONNECTION[connection];
   const card = (a: AlertT, queued: boolean) => (
     <AlertCard key={a.alert_id} alert={a} staff={staff} canAcknowledge={Boolean(user.staff_id)} position={queued ? position.get(a.alert_id) : undefined}
-      isMine={a.assigned_to === user.staff_id} fresh={fresh.has(a.alert_id)} onAcknowledge={acknowledge} />
+      isMine={isAssignedTo(a, user.staff_id)} fresh={fresh.has(a.alert_id)} timeouts={timeouts} onAcknowledge={acknowledge} />
   );
   const laned = filter === "open" || filter === "mine";
 
@@ -156,7 +169,7 @@ export function StaffDashboardPage() {
                     <h2 id={`lane-${l.priority}-title`} className="lane-title">
                       {l.title} <span className="lane-count">{items.length}</span>
                     </h2>
-                    <p className="xs">{l.todo} Acknowledge within {mins(TIMEOUT_S[l.priority])}.</p>
+                    <p className="xs" data-testid={`lane-${l.priority}-window`}>{l.todo} Acknowledge within {windowText(timeouts[l.priority])}.</p>
                   </div>
                 </header>
                 {items.length === 0
@@ -168,7 +181,7 @@ export function StaffDashboardPage() {
         ) : shown.map((a) => card(a, false))}
       </div>
       <div className="s-sticky">
-        <RosterPanel roster={roster} user={user} onChange={upsertStaff} />
+        <RosterPanel roster={roster} user={user} onChange={upsertStaff} timeouts={timeouts} maxReminders={maxReminders} />
       </div>
     </div>
   );

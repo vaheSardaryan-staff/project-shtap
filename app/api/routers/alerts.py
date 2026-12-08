@@ -6,9 +6,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import Principal, get_services, staff_only
-from app.api.schemas import AcknowledgeRequest, AlertOut
+from app.api.schemas import AcknowledgeRequest, AlertOut, AlertPolicyOut
 from app.container import Services
 from app.domain.alerts import AlertStatus
+from app.orchestration.notifications import MAX_REMINDERS
 
 router = APIRouter(tags=["staff alerts"], dependencies=[Depends(staff_only)])
 
@@ -17,6 +18,12 @@ router = APIRouter(tags=["staff alerts"], dependencies=[Depends(staff_only)])
 async def list_alerts(status: Optional[AlertStatus] = Query(None, description="Filter by status"),
                       svc: Services = Depends(get_services)) -> List[AlertOut]:
     return [AlertOut.from_domain(a) for a in await svc.alerts.list(status)]
+
+
+@router.get("/alerts/policy", response_model=AlertPolicyOut,
+            summary="Acknowledgement timeouts per priority and the reminder limit")
+async def alert_policy(svc: Services = Depends(get_services)) -> AlertPolicyOut:
+    return AlertPolicyOut(ack_timeouts=dict(svc.alerts.ack_timeouts), max_reminders=MAX_REMINDERS)
 
 
 @router.get("/alerts/{alert_id}", response_model=AlertOut)

@@ -309,6 +309,12 @@ class AlertEventOut(_Out):
     detail: str = ""
 
 
+class AlertPolicyOut(BaseModel):
+    """The server's escalation timing, so the dashboard shows the real values (they differ in demo mode)."""
+    ack_timeouts: Dict[str, float] = Field(description="Seconds to acknowledge, per alert priority")
+    max_reminders: int = Field(description="Re-sends at the top of the chain before the alert just stays overdue")
+
+
 class AlertOut(BaseModel):
     alert_id: str
     priority: str

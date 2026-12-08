@@ -85,7 +85,7 @@ export function SymptomCheckerPage() {
       const b = await api.book({ ...checked, patient_id: newPatientId(), contact_name: name.trim(), contact_phone: phone.trim() });
       setResult(b.triage);
       setBooking(b);
-      rememberReference(b.booking_id);
+      rememberReference(b.booking_id, b.triage.language.response_language);
       setStep("result");
     } catch (e) {
       setBookError(e instanceof Error ? e.message : String(e));
@@ -97,7 +97,7 @@ export function SymptomCheckerPage() {
   /** From the booked result to its live status: one dialog at a time. */
   const followRequest = (reference: string) => {
     setResultOpen(false);
-    openTracker(reference);
+    openTracker(reference, resultLang);
   };
 
   /** Back to the text box, with the cursor at the end, once the dialog has handed focus back. */
