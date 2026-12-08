@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { renderUi as render } from "../test/render";
 import { booking, finding, triage } from "../test/fixtures";
 import { ResultCard } from "./ResultCard";
-import { deadlineText, relativeTime } from "./AlertCard";
+import { ackWindowSeconds, deadlineText, relativeTime } from "./AlertCard";
 import { languageLabel } from "./PipelineSteps";
 
 describe("ResultCard", () => {
@@ -116,5 +116,12 @@ describe("alert time helpers", () => {
     expect(relativeTime("2026-12-02T10:00:00Z", now)).toBe("30s ago");
     expect(deadlineText("2026-12-02T10:01:00Z", now)).toEqual({ text: "30s to acknowledge", overdue: false });
     expect(deadlineText("2026-12-02T09:59:00Z", now).overdue).toBe(true);
+  });
+
+  it("sizes the deadline ring from the alert's own window, not the default timeout", () => {
+    const sent = { at: "2026-12-02T10:00:00Z", event: "dispatched", detail: "" };
+    expect(ackWindowSeconds({ priority: "CRITICAL", ack_deadline: "2026-12-02T10:00:20Z", history: [sent] })).toBe(20);
+    expect(ackWindowSeconds({ priority: "HIGH", ack_deadline: null, history: [sent] })).toBe(300);
+    expect(ackWindowSeconds({ priority: "NORMAL", ack_deadline: "2026-12-02T10:30:00Z", history: [] })).toBe(1800);
   });
 });

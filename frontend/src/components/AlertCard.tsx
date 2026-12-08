@@ -34,6 +34,19 @@ export const TIMEOUT_S = { CRITICAL: 60, HIGH: 300, NORMAL: 1800 } as const;
 /** At the top of the chain the last responder is re-paged this often, then the alert just stays overdue. */
 export const MAX_REMINDERS = 3;
 
+/**
+ * Length of the current acknowledgement window, from the latest dispatch / escalation / reminder to the
+ * deadline. Read from the alert itself, so the ring stays right when the server runs other timeouts
+ * (e.g. the 20 s demo setting); falls back to the defaults when the history does not say.
+ */
+export function ackWindowSeconds(alert: Pick<Alert, "priority" | "ack_deadline" | "history">): number {
+  const fallback = TIMEOUT_S[alert.priority];
+  if (!alert.ack_deadline || alert.history.length === 0) return fallback;
+  const start = Math.max(...alert.history.map((e) => new Date(e.at).getTime()));
+  const seconds = (new Date(alert.ack_deadline).getTime() - start) / 1000;
+  return seconds > 0 ? seconds : fallback;
+}
+
 /** "4 min", "1 h 12 min": how long the patient has been waiting. */
 export function waitedFor(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
@@ -174,7 +187,7 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
             {language && <span className="muted"> · {language}</span>}
           </p>
         </div>
-        {ring && <DeadlineRing fraction={remaining / TIMEOUT_S[alert.priority]} label={ring.label} overdue={overdue} tip={ring.tip} />}
+        {ring && <DeadlineRing fraction={Math.min(1, remaining / ackWindowSeconds(alert))} label={ring.label} overdue={overdue} tip={ring.tip} />}
       </div>
 
       {d.contact_phone && (
