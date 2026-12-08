@@ -1,0 +1,142 @@
+# ---------------------------------------------------------------------------
+# ADVERSARIAL regression set (r3, December 2026). Used for tuning.
+# ---------------------------------------------------------------------------
+# A pre-defence review typed inputs a sceptical examiner might try. Some
+# obvious emergencies came back as routine: stab and gunshot wounds, falls
+# from a height, overdoses described as "a whole bottle of pills", bleeding
+# "after giving birth 2 weeks ago" (read as past history), "my heart hurts".
+# The fixes are in lexicon 2.1.0 / rules r3. Each vignette below is a case
+# that failed before them, plus look-alikes that must stay low ("stabbing
+# headache", two paracetamol tablets, an operation years ago).
+# Written after seeing the failures, so it measures fit, not
+# generalisation. Same schema as cross_lingual_cases.yaml.
+# ---------------------------------------------------------------------------
+scenarios:
+  # --------------------------------------------- mechanism of injury
+  - id: adv_gunshot_chest
+    level: 1
+    concepts: [injury]
+    flags: [MAJOR_TRAUMA_PATHWAY]
+    texts:
+      en: "Gunshot wound to the chest"
+      ru: "Огнестрельное ранение в грудь"
+      hy: "Հրազենային վնասվածք կրծքին"
+
+  - id: adv_stab_abdomen
+    level: 1
+    concepts: [injury]
+    flags: [MAJOR_TRAUMA_PATHWAY]
+    texts:
+      en: "He was stabbed in the stomach"
+      ru: "Его пырнули ножом в живот"
+      hy: "Նրան դանակահարել են որովայնին"
+
+  - id: adv_fall_from_roof
+    level: 2
+    concepts: [injury]
+    flags: [MAJOR_TRAUMA_PATHWAY]
+    texts:
+      en: "My father fell from the roof"
+      ru: "Отец упал с крыши"
+      hy: "Հայրս ընկել է տանիքից"
+
+  - id: adv_pedestrian_struck
+    level: 2
+    concepts: [injury]
+    flags: [MAJOR_TRAUMA_PATHWAY]
+    texts:
+      en: "My son was hit by a car"
+      ru: "Сына сбила машина"
+      hy: "Որդուս մեքենան վրաերթի է ենթարկել"
+
+  # --------------------------------------------- overdose
+  - id: adv_overdose_whole_pack
+    level: 2
+    concepts: [poisoning]
+    flags: [TOXICOLOGY_PATHWAY]
+    texts:
+      en: "I took a whole bottle of sleeping pills"
+      ru: "Я выпила всю упаковку снотворного"
+      hy: "Մի ամբողջ տուփ քնաբեր դեղահաբ եմ խմել"
+
+  # --------------------------------------------- postpartum bleeding
+  - id: adv_postpartum_dated_birth
+    level: 1
+    concepts: [bleeding]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "Severe bleeding after giving birth 2 weeks ago"
+      ru: "Сильное кровотечение после родов две недели назад"
+      hy: "Ուժեղ արյունահոսություն երկու շաբաթ առաջ ծննդաբերելուց հետո"
+
+  - id: adv_postpartum_soaking_pads
+    level: 1
+    concepts: [vaginal_bleeding]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "I gave birth yesterday and I'm soaking a pad every 10 minutes"
+      ru: "Вчера родила, прокладка промокает за 10 минут"
+      hy: "Երեկ եմ ծննդաբերել, միջադիրները արագ թրջվում են"
+
+  # --------------------------------------------- everyday phrasings
+  - id: adv_heart_hurts
+    level: 2
+    patient: {age_years: 60}
+    concepts: [chest_pain]
+    flags: [ACS_PATHWAY]
+    texts:
+      en: "My heart hurts"
+      ru: "Болит сердце"
+      hy: "Սիրտս ցավում է"
+
+  - id: adv_cannot_breathe
+    level: 2
+    concepts: [dyspnea]
+    texts:
+      en: "I can't breathe"
+      ru: "Не могу дышать"
+      hy: "Շնչել չեմ կարողանում"
+
+  - id: adv_stroke_numb_arm_face
+    level: 1
+    concepts: [hemiparesis, facial_droop]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "Suddenly my left arm went numb and my face is drooping"
+      ru: "Внезапно онемела левая рука и перекосило лицо"
+      hy: "Հանկարծակի ձախ ձեռքս թմրել է և դեմքս ծռվել է"
+
+  - id: adv_asthma_inhaler_failing
+    level: 2
+    concepts: [wheezing]
+    texts:
+      en: "Asthma attack, my inhaler is not helping"
+      ru: "Приступ астмы, ингалятор не помогает"
+      hy: "Ասթմայի նոպա, ինհալատորը չի օգնում"
+
+  # --------------------------------------------- look-alikes that must stay low
+  - id: adv_stabbing_headache
+    level: 4
+    concepts: [headache]
+    absent: [injury]
+    texts:
+      en: "I have a stabbing headache"
+      ru: "Колющая головная боль"
+      hy: "Ծակող գլխացավ ունեմ"
+
+  - id: adv_two_paracetamol
+    level: 4
+    concepts: [headache]
+    absent: [poisoning, chills]
+    texts:
+      en: "I took two paracetamol tablets for my headache"
+      ru: "Выпил две таблетки парацетамола от головной боли"
+      hy: "Գլխացավի համար երկու դեղահաբ եմ խմել"
+
+  - id: adv_operation_years_ago
+    level: 5
+    absent: [chest_pain]
+    texts:
+      en: "Chest pain after my operation 3 years ago"
+      ru: "Боль в груди после операции три года назад"
+      hy: "Կրծքավանդակի ցավ երեք տարի առաջ վիրահատությունից հետո"

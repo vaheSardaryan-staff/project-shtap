@@ -132,12 +132,32 @@ class SymptomExtractor:
             return
         for seg_start, seg_end in self._temporal_segments(stream, cfg.scope_breakers):
             segment = text[seg_start:seg_end]
-            cue = next((m.group() for p in cfg.historical for m in [p.search(segment)] if m), None)
+            cue = next((m.group() for p in cfg.historical for m in p.finditer(segment)
+                        if not self._dates_recent_event(segment, m.start(), m.group())), None)
             if cue is None or any(p.search(segment) for p in cfg.current):
                 continue
             for m in mentions:
                 if m.kind != "vital" and seg_start <= m.start and m.end <= seg_end:
                     m.historical = cue
+
+    def _dates_recent_event(self, segment: str, cue_start: int, cue: str,
+                            gap_before: int = 3, gap_after: int = 2) -> bool:
+        """True if a recent time cue ("2 weeks ago") dates a birth or operation named next to it.
+
+        In "bleeding after giving birth 2 weeks ago" (or Armenian "երկու շաբաթ առաջ
+        ծննդաբերելուց հետո", time first) the cue says when the birth was, so the bleeding
+        stays current. Cues in years or months keep their past-history reading.
+        """
+        cfg = self.lex.temporality
+        if not cfg.event_anchors or not any(p.search(cue) for p in cfg.event_recent):
+            return False
+        before, after = segment[:cue_start], segment[cue_start + len(cue):]
+        for p in cfg.event_anchors:
+            if any(len(before[m.end():].split()) <= gap_before for m in p.finditer(before)):
+                return True
+            if any(len(after[:m.start()].split()) <= gap_after for m in p.finditer(after)):
+                return True
+        return False
 
     @staticmethod
     def _temporal_segments(stream: TokenStream, breakers: frozenset) -> List[Tuple[int, int]]:

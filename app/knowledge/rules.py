@@ -10,7 +10,8 @@ import yaml
 from app.knowledge.ontology import SnomedOntology
 
 CONTEXT_CATEGORIES = frozenset({"demographic", "vital"})
-KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating", "ongoing"})
+KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating", "ongoing",
+                             "penetrating", "high_energy"})
 _CONDITION_KEYS = frozenset({
     "all", "any", "min_any", "none", "any_groups", "modifiers_all", "modified_any",
     "age_min", "age_max", "sex", "pregnant", "postpartum", "comorbidities_any", "temperature_min",

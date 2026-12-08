@@ -235,6 +235,8 @@ export const MODIFIER_TEXT: Record<string, L3> = {
   chronic: { en: "long-standing", ru: "давно", hy: "վաղուց" },
   ongoing: { en: "ongoing", ru: "продолжается", hy: "շարունակվում է" },
   radiating: { en: "radiating", ru: "отдаёт", hy: "տարածվում է" },
+  penetrating: { en: "penetrating", ru: "проникающее", hy: "թափանցող" },
+  high_energy: { en: "high-energy", ru: "высокоэнергетическая", hy: "բարձր էներգիայի" },
 };
 
 export const FINDING_TEXT = {
