@@ -6,8 +6,9 @@ Read this together with the code it points to. Every answer below can be checked
 
 Build the talk around **one worked example, one confusion matrix and one failure-handling demo.**
 
-**Before you start:** run the server with short escalation timers so the failure demo fits the time slot:
+**Before you start:** start from an empty database (the demo roster and accounts are created only when the database is empty, so shifts and alerts from a rehearsal would otherwise carry over), and run the server with short escalation timers so the failure demo fits the time slot:
 ```bash
+rm -f triage.db triage.db-*
 TRIAGE_ACK_TIMEOUT_CRITICAL=20 TRIAGE_ESCALATION_INTERVAL=2 make run
 ```
 Open `/staff` as `dr.grigoryan` in one window and `/` in another.
@@ -18,7 +19,7 @@ Type the Armenian chest-pain message from `HOW_IT_WORKS.md` §5 (type it in full
 - «ջերմություն չունեմ» → fever **negated** by «չունեմ»;
 - 60 + 14 + 6 + 3.6 burden + 12 + 8 + 6 from rules = 109.6, capped at 100 → P1.
 
-Then press **Հերթագրվել** (*Request appointment*), enter any name and phone number, and press **Ուղարկել հայտը** (*Send request*): the booking is intercepted and the CRITICAL alert appears on the dashboard at once.
+Then press **Հերթագրվել** (*Request appointment*), enter any name and phone number, and press **Ուղարկել հայտը** (*Send request*): the booking is intercepted and the CRITICAL alert appears on the dashboard at once. Press **I'm handling this** on it, so this alert does not escalate in the background while you talk.
 
 **2. Confusion matrix: how often it agrees, and where it misses (2 min).**
 Show `docs/evaluation.md` §1–§3:
@@ -29,7 +30,7 @@ Show `docs/evaluation.md` §1–§3:
 Say the limitation before they ask: the labels and corpora are ours, so this is agreement, not clinical accuracy.
 
 **3. Failure handling: the engineering beyond classification (2 min).**
-Leave the chest-pain alert from step 1 unacknowledged. After about 20 s the card changes to **"Moved up to Dr. L. Sargsyan"** (the senior on-call) live, with no refresh. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested).
+Create a fresh emergency now (an alert from earlier would have escalated minutes ago). In the patient window pick the *Possible stroke* example (Russian), press **Check urgency**, then **Записаться на приём** (*Request appointment*), any name and phone, and **Отправить заявку** (*Send request*). On the dashboard the new CRITICAL card says **"Sent to Dr. S. Grigoryan"** (CRITICAL alerts skip the nurses). Don't acknowledge it. After about 20 s it changes to **"Moved up to Dr. L. Sargsyan"** (the senior on-call) live, with no refresh. Left alone, it is then re-sent to the senior on-call three times, 20 s apart, and stays overdue at the top of the queue. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested).
 
 ## Methodology
 
@@ -50,14 +51,22 @@ Triage levels are ordinal: calling a P1 a P2 is less wrong than calling it a P5.
 
 **"What are the remaining errors?"**
 `docs/evaluation.md` lists all 14:
-* "Heart attack" is given P2 where our label said P1. ESI itself puts suspected ACS at level 2, so this is a labelling disagreement.
-* Back and knee pain come out P5 instead of P4, which is a debatable boundary.
-* One Russian genitive age form ("ребёнка 6 недель") is not parsed.
+* "Heart attack" (3 inputs, one per language) is given P2 where our label said P1. ESI itself puts suspected ACS at level 2, so this is a labelling disagreement. The booking is still intercepted.
+* Back and knee pain (6 inputs) come out P5 instead of P4, which is a debatable boundary.
+* Renal colic (3 inputs) comes out P2 instead of P3: over-triage, so the booking is intercepted unnecessarily.
+* One Russian genitive age form ("ребёнка 6 недель") is not parsed, so an infant with fever gets P4. This is the one missed interception.
+* The English contraction "isn't drinking" is not recognised as a dehydration sign (the lexicon knows "not drinking"), so a child gets P4 instead of P3 and staff are not notified.
 
 We did not tune against these errors, on purpose.
 
+**"Did you try to break it?"**
+Yes, before the defence (report §6.8). We ran 53 inputs an examiner might try. 16 came back too low; the worst were "gunshot wound to the chest" at P4 and "I took a whole bottle of pills" at P5, where the fuzzy fallback even matched "pills" to *chills*. Lexicon 2.1 / rules r3 fix 12: penetrating and high-energy injury modifiers with their own floors, more overdose phrasings, "pills" barred from fuzzy matching, and "after giving birth 2 weeks ago" now dates the birth, not the bleeding. The other 4 are deliberate rules: a self-reported heart attack is P2 (ESI level 2), and choking or facial swelling without breathing difficulty is P2. Every fixed case is a test in three languages, with look-alikes that must stay low ("a stabbing headache"). The frozen held-out set was not touched, and its result is unchanged. Try any of them live: `gunshot wound`, `I took a whole bottle of pills`, «Болит сердце». → `tests/data/adversarial_cases.yaml`
+
+**"Wasn't the held-out set used indirectly?"**
+Yes, and the report says so (§5.1, §8). Its sentences were never used for tuning and nobody tuned against v2's held-out errors. But v1 was scored on it first, and we then wrote the development corpus to cover the phenomena behind v1's failures (choking, postpartum bleeding, past history…). About half of the held-out vignettes have a development counterpart of the same phenomenon, in different words. So the v1 → v2 jump (32 → 61/75) is optimistic; the v2 figure is the more honest one, and measuring any later change needs a fresh held-out set.
+
 **"The task says HuggingFace transformers. Do you use them?"**
-Yes. The semantic layer runs `paraphrase-multilingual-MiniLM-L12-v2` (`make install-ml`, `TRIAGE_SEMANTIC_BACKEND=transformer`). It is tested (`tests/test_transformer.py`) and evaluated next to the default: 60/75 vs 61/75 on held-out. Its "one fewer under-triage" comes from a false match (back pain P5→P3), and it adds a false alarm on a mild rash. The no-fuzzy ablation also scores 61/75, so the lexicon does the work. The spec says "transformers **or** regex-semantic", and we implemented and measured both. The default is regex-semantic because it got one more input right (61/75 vs 60/75, a difference within noise; the no-fuzzy ablation is the variant that ties the default), is about 5× faster (about 1.3 vs 6–7 ms per call), needs no 470 MB model, and catches typos the embedding model misses. → ADR-0001, `evaluation.md` §5–6
+Yes. The semantic fallback can run `paraphrase-multilingual-MiniLM-L12-v2` (`make install-ml`, `TRIAGE_SEMANTIC_BACKEND=transformer`). It is tested (`tests/test_transformer.py`; those 7 tests run once `make install-ml` is done, and CI skips them) and evaluated next to the default: 60/75 vs 61/75 on held-out. Its "one fewer under-triage" comes from a false match (back pain P5→P3), and it adds a false alarm on a mild rash. The no-fuzzy ablation also scores 61/75, so the lexicon does the work. The spec says "transformers **or** regex-semantic", and we implemented and measured both. The default is regex-semantic because it got one more input right (61/75 vs 60/75, a difference within noise; the no-fuzzy ablation is the variant that ties the default), is about 5× faster (about 1.3 vs 6–7 ms per call), needs no 470 MB model, and catches typos the embedding model misses. → ADR-0001, `evaluation.md` §5–6
 
 **"Why not a neural model / BERT / an LLM?"**
 There is no labelled Armenian triage data to train or validate one. Every decision must be explainable point by point, and the system must be deterministic for an audit. An embedding model is supported as an optional fallback (`TRIAGE_SEMANTIC_BACKEND=transformer`). The ablation shows that the fallback adds nothing on these corpora, and it once caused a dangerous error (it dropped a negation), which is why it now has a polarity guard. → ADR-0001, `app/nlp/semantic.py`
@@ -83,7 +92,7 @@ The alert becomes `UNASSIGNED`, is shown in red on the dashboard, and is retried
 It runs in a worker thread (`asyncio.to_thread`), so the event loop keeps serving SSE streams and other requests. One assessment takes about 1.3 ms (median, warm; the first call is slower). For heavy load, a process pool or more replicas would be the next step.
 
 **"How does it scale to several servers?"**
-Three components are in-process: the event bus, the rate limiter and the dispatch queue. Each sits behind an interface, and the documented replacements are Redis pub/sub or PostgreSQL LISTEN/NOTIFY, Redis, and `SELECT … FOR UPDATE SKIP LOCKED`. → `docs/architecture.md` §8
+Three components are in-process: the event bus, the rate limiter and the dispatch queue. Each sits behind an interface, and the documented replacements are Redis pub/sub or PostgreSQL LISTEN/NOTIFY, Redis, and `SELECT … FOR UPDATE SKIP LOCKED`. That last one is not a contradiction of the answer above: it would only *claim* a queued alert for one dispatcher, in a short PostgreSQL transaction with no network call inside it, and the version check would still guard every change to the alert. → `docs/architecture.md` §8
 
 **"Why SSE and not WebSockets?"**
 Traffic is one-way, server to client. SSE is plain HTTP and reconnects automatically. Reading it with `fetch` keeps the token in a header rather than in the URL. → ADR-0004
@@ -133,6 +142,7 @@ The booking, its alert and both audit entries are committed in **one transaction
 | Urgent (P1/P2) flagged | 35/36; 3 P1→P2 (still intercepted), 1 missed interception |
 | Same priority in all 3 languages | 23/25 vignettes |
 | Under-triage (held-out) | 11 / 75 (v1: 38) |
-| Tests | 697 backend, 22 frontend, 96 browser; ~96% branch coverage; load test |
-| Knowledge base | 64 SNOMED CT concepts, 62 rules, ~860 lexicon matchers, 3 languages |
+| Tests | 767 backend, 23 frontend, 96 browser; ~96% branch coverage; load test |
+| Knowledge base | 64 SNOMED CT concepts, 64 rules, ~890 lexicon matchers, 3 languages |
+| Adversarial review | 53 inputs typed to break it; 16 too low → 12 fixed, 4 deliberate rules; regression set 42/42 |
 | Latency | ≈ 1.3 ms median per assessment (warm, no HTTP); HuggingFace fallback ≈ 6–7 ms |

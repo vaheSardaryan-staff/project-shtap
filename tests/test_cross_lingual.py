@@ -10,8 +10,9 @@ import yaml
 DATA = Path(__file__).parent / "data"
 CORPUS = yaml.safe_load((DATA / "cross_lingual_cases.yaml").read_text(encoding="utf-8"))
 DEV_PROBES = yaml.safe_load((DATA / "dev_probe_cases.yaml").read_text(encoding="utf-8"))
+ADVERSARIAL = yaml.safe_load((DATA / "adversarial_cases.yaml").read_text(encoding="utf-8"))
 # The held-out corpus is deliberately not a test (see scripts/evaluate.py).
-SCENARIOS = CORPUS["scenarios"] + DEV_PROBES["scenarios"]
+SCENARIOS = CORPUS["scenarios"] + DEV_PROBES["scenarios"] + ADVERSARIAL["scenarios"]
 CASES = [
     pytest.param(sc, lang, id=f"{sc['id']}-{lang}")
     for sc in SCENARIOS for lang in ("hy", "ru", "en")

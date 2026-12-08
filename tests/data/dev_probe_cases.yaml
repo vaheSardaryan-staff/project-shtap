@@ -7,7 +7,10 @@
 # bleeding, fractures, ingestions, asthma severity, renal colic,
 # dehydration, past history vs. current symptoms, superlatives and lookalike
 # terms ("hay fever"). Sentences differ from the frozen held-out corpus
-# (heldout_cases.yaml), which is never used for tuning.
+# (heldout_cases.yaml), whose sentences are never used for tuning. The v1
+# failure analysis was run on that held-out corpus, so these phenomena mirror
+# about half of its vignettes (in different words): the v1 -> v2 gain on the
+# held-out set is optimistic. See docs/REPORT.md §5.1.
 # Same schema as cross_lingual_cases.yaml.
 # ---------------------------------------------------------------------------
 scenarios:

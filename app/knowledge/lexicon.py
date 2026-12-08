@@ -70,6 +70,8 @@ class TemporalityConfig:
     historical: List[Pattern[str]]
     current: List[Pattern[str]]
     scope_breakers: frozenset
+    event_anchors: List[Pattern[str]] = field(default_factory=list)   # births, operations
+    event_recent: List[Pattern[str]] = field(default_factory=list)    # units read as "recent"
 
 
 @dataclass
@@ -149,6 +151,10 @@ class Lexicon:
             current=[compile_bounded(p) for pats in (temp.get("current") or {}).values() for p in pats],
             scope_breakers=frozenset(
                 w for words in (temp.get("scope_breakers") or {}).values() for w in words),
+            event_anchors=[compile_bounded(p) for pats in (temp.get("event_anchors") or {}).values()
+                           for p in pats],
+            event_recent=[compile_bounded(p) for pats in (temp.get("event_recent") or {}).values()
+                          for p in pats],
         )
         return cls(
             version=str(data["version"]), matchers=matchers, exemplars=exemplars,

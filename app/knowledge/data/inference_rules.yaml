@@ -35,7 +35,7 @@
 # NICE NG143 (fever in under-5s), WAO anaphylaxis criteria.
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.12-r2"
+version: "2026.12-r3"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -133,6 +133,9 @@ modifier_adjustments:
   mild: -8
   chronic: -10
   ongoing: 10
+  # --- added in r3: mechanism of injury ---
+  penetrating: 20
+  high_energy: 12
 
 rules:
   # ======================= ABSOLUTE RED FLAGS ============================
@@ -472,6 +475,21 @@ rules:
     when: {modified_any: {severe: [burn, injury]}}
     then: {floor: 2}
     rationale: "Major burns / severe trauma require emergency care."
+
+  # --- added in r3 (adversarial review: mechanism of injury) ---
+  - id: TRAUMA_PENETRATING
+    title: "Penetrating injury (stab or gunshot wound)"
+    category: red_flag
+    when: {modified_any: {penetrating: [injury]}}
+    then: {floor: 1, flags: [MAJOR_TRAUMA_PATHWAY]}
+    rationale: "Stab and gunshot wounds can injure vessels and organs with little visible external damage; managed as major trauma until assessed (NICE NG39)."
+
+  - id: TRAUMA_HIGH_ENERGY
+    title: "High-energy mechanism of injury"
+    category: syndrome
+    when: {modified_any: {high_energy: [injury, head_injury]}}
+    then: {floor: 2, flags: [MAJOR_TRAUMA_PATHWAY]}
+    rationale: "A fall from a height or a pedestrian struck by a vehicle is an MTS 'high energy transfer' discriminator (orange)."
 
   - id: TOX_POISONING
     title: "Poisoning / overdose"
