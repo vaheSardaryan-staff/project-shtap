@@ -1,4 +1,10 @@
 # Optional: HuggingFace transformer backend for the semantic fallback layer.
-# Enable with TRIAGE_SEMANTIC_BACKEND=transformer
+# Enable with TRIAGE_SEMANTIC_BACKEND=transformer. Runs the int8 ONNX export of
+# sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (118 MB, downloaded
+# on first use, or baked into the image with `docker build --build-arg SEMANTIC_BACKEND=transformer`).
+# No PyTorch needed.
 -r requirements.txt
-sentence-transformers>=2.7
+onnxruntime>=1.18
+tokenizers>=0.19
+huggingface_hub>=0.23
+numpy>=1.26

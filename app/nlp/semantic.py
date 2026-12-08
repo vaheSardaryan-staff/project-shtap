@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import logging
 import math
+import os
+import shutil
 from collections import Counter
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -14,6 +16,9 @@ log = logging.getLogger(__name__)
 MAX_WINDOW = 4
 MIN_TOKEN_CHARS = 4
 TOKEN_ALIGN_MIN = 0.4
+# Similarity thresholds chosen by scripts/tune.py on development data only (docs/tuning.md);
+# tests/test_tuning.py fails if they drift from the tuned values.
+DEFAULT_THRESHOLDS = {"charngram": 0.62, "transformer": 0.96}
 
 
 class CharNgramBackend:
@@ -77,23 +82,70 @@ class CharNgramBackend:
         return all(max(sim(e, w) for w in w_toks) >= TOKEN_ALIGN_MIN for e in e_toks)
 
 
-class TransformerBackend:  # pragma: no cover - optional heavy dependency
+class TransformerBackend:  # pragma: no cover - optional dependency (requirements-ml.txt)
+    """HuggingFace sentence encoder: multilingual MiniLM, int8-quantised ONNX export, run with ONNX Runtime.
+
+    The model is the official ``sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`` (118 M
+    parameters, 50+ languages including Armenian and Russian), pinned to one revision. Its int8 ONNX file
+    is 118 MB and needs no PyTorch. Sentence embedding = mean of the token embeddings over the attention
+    mask, L2-normalised, exactly as sentence-transformers computes it.
+    """
     name = "transformer"
+    REPO = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    REVISION = "e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
+    FILES = {"model": "onnx/model_quint8_avx2.onnx", "tokenizer": "tokenizer.json"}
+    MAX_TOKENS = 128
 
-    def __init__(self, labels: Sequence[str], phrases: Sequence[str],
-                 model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"):
-        from sentence_transformers import SentenceTransformer
+    def __init__(self, labels: Sequence[str], phrases: Sequence[str], model_dir: Optional[str] = None):
+        import numpy as np
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
 
+        self._np = np
+        paths = self.locate(model_dir)
+        self.tokenizer = Tokenizer.from_file(paths["tokenizer"])
+        self.tokenizer.enable_truncation(self.MAX_TOKENS)
+        self.tokenizer.enable_padding(pad_id=1, pad_token="<pad>")  # noqa: S106 - XLM-R padding token
+        options = ort.SessionOptions()
+        options.log_severity_level = 3
+        self.session = ort.InferenceSession(paths["model"], options, providers=["CPUExecutionProvider"])
+        self._inputs = {i.name for i in self.session.get_inputs()}
         self.labels = list(labels)
         self.phrases = list(phrases)
-        self.model = SentenceTransformer(model_name)
-        self.matrix = self.model.encode(list(phrases), normalize_embeddings=True)
+        self.matrix = self.encode(self.phrases)
+
+    @classmethod
+    def locate(cls, model_dir: Optional[str] = None) -> Dict[str, str]:
+        """Model files from ``model_dir`` (offline, e.g. baked into the Docker image) or the HF Hub cache."""
+        if model_dir:
+            return {k: os.path.join(model_dir, os.path.basename(v)) for k, v in cls.FILES.items()}
+        from huggingface_hub import hf_hub_download
+        return {k: hf_hub_download(cls.REPO, v, revision=cls.REVISION) for k, v in cls.FILES.items()}
+
+    @classmethod
+    def download(cls, target: str) -> None:
+        """Copy the pinned model files into ``target`` (used by the Docker build)."""
+        os.makedirs(target, exist_ok=True)
+        for src in cls.locate().values():
+            shutil.copy(src, os.path.join(target, os.path.basename(src)))
+
+    def encode(self, texts: Sequence[str]):
+        np = self._np
+        encoded = self.tokenizer.encode_batch(list(texts))
+        ids = np.array([e.ids for e in encoded], dtype=np.int64)
+        mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
+        feeds = {"input_ids": ids, "attention_mask": mask}
+        if "token_type_ids" in self._inputs:
+            feeds["token_type_ids"] = np.zeros_like(ids)
+        tokens = self.session.run(None, feeds)[0]
+        weights = mask[..., None].astype(np.float32)
+        pooled = (tokens * weights).sum(axis=1) / np.clip(weights.sum(axis=1), 1e-9, None)
+        return pooled / np.linalg.norm(pooled, axis=1, keepdims=True)
 
     def best(self, phrases: Sequence[str]) -> List[Tuple[str, float, str]]:
         if not phrases:
             return []
-        emb = self.model.encode(list(phrases), normalize_embeddings=True)
-        sims = emb @ self.matrix.T
+        sims = self.encode(phrases) @ self.matrix.T
         out = []
         for row in sims:
             idx = int(row.argmax())
@@ -106,7 +158,7 @@ class SemanticMatcher:
 
     def __init__(self, exemplars: Dict[str, Dict[str, List[str]]], backend: str = "charngram",
                  threshold: Optional[float] = None, stopwords: Iterable[str] = (),
-                 negation_cues: Iterable[str] = ()):
+                 negation_cues: Iterable[str] = (), model_dir: Optional[str] = None):
         self.stopwords = frozenset(stopwords)
         self.negation_cues = frozenset(negation_cues)
         labels, phrases = [], []
@@ -115,15 +167,15 @@ class SemanticMatcher:
                 for p in lang_phrases:
                     labels.append(key)
                     phrases.append(p.lower())
-        self.backend = self._make_backend(backend, labels, phrases, self.stopwords)
-        default = 0.93 if self.backend.name == "transformer" else 0.60   # tuned on the dev corpus
+        self.backend = self._make_backend(backend, labels, phrases, self.stopwords, model_dir)
+        default = DEFAULT_THRESHOLDS[self.backend.name]
         self.threshold = threshold if threshold is not None else default
 
     @staticmethod
-    def _make_backend(name: str, labels, phrases, stopwords):
+    def _make_backend(name: str, labels, phrases, stopwords, model_dir: Optional[str] = None):
         if name == "transformer":
             try:
-                return TransformerBackend(labels, phrases)
+                return TransformerBackend(labels, phrases, model_dir)
             except Exception as exc:  # pragma: no cover
                 log.warning("Transformer backend unavailable (%s); using char n-grams", exc)
         return CharNgramBackend(labels, phrases, stopwords=stopwords)

@@ -58,3 +58,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t shtap .
+      - name: HuggingFace image (MiniLM int8 ONNX baked in) answers with the transformer backend
+        run: |
+          docker build --build-arg SEMANTIC_BACKEND=transformer -t shtap-hf .
+          docker run --rm --network none shtap-hf python -c "
+          from app.core.config import Settings
+          from app.domain.triage import TriageInput
+          from app.engine.triage_service import TriageService
+          from app.knowledge import get_knowledge_base
+          svc = TriageService(get_knowledge_base(), Settings())
+          r = svc.assess(TriageInput('Бабушка не дышит'))
+          assert svc.semantic_backend == 'transformer' and r.priority.level == 1, (svc.semantic_backend, r.priority.level)
+          print('transformer backend OK, offline')"
