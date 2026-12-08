@@ -237,6 +237,8 @@ export const MODIFIER_TEXT: Record<string, L3> = {
   radiating: { en: "radiating", ru: "отдаёт", hy: "տարածվում է" },
   penetrating: { en: "penetrating", ru: "проникающее", hy: "թափանցող" },
   high_energy: { en: "high-energy", ru: "высокоэнергетическая", hy: "բարձր էներգիայի" },
+  vte_risk: { en: "after hospital, surgery or immobility", ru: "после больницы, операции или неподвижности", hy: "հիվանդանոցից, վիրահատությունից կամ անշարժությունից հետո" },
+  malaria_risk: { en: "possible malaria exposure", ru: "возможный контакт с малярией", hy: "մալարիայի հնարավոր վտանգ" },
 };
 
 export const FINDING_TEXT = {

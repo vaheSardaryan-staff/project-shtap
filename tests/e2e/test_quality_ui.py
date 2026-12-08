@@ -16,16 +16,19 @@ AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-c
 
 def test_knowledge_base_search_tabs_and_languages(page):
     page.goto("/knowledge")
-    expect(page.locator("tbody tr")).to_have_count(64)
-    page.get_by_label("Search").fill("280816001")
+    expect(page.locator("tbody tr")).to_have_count(67)
+    page.get_by_label("Search").fill("95666008")
     expect(page.locator("tbody tr")).to_have_count(1)
-    expect(page.get_by_text("Facial paresis (finding)")).to_be_visible()
+    expect(page.get_by_text("Weakness of face muscles (finding)")).to_be_visible()
+    page.get_by_label("Search").fill("Pain of truncal structure")             # SNOMED IS-A parent
+    expect(page.locator("tbody tr").filter(has_text="29857009")).to_have_count(1)
     page.get_by_label("Search").fill("")
     page.get_by_label("Term language").click()
     page.get_by_role("option", name="Русские термины").click()
     expect(page.get_by_text("Лихорадка")).to_be_visible()
     page.get_by_role("tab", name=re.compile("Rules")).click()
     expect(page.get_by_text("Suspected stroke (≥2 FAST signs)")).to_be_visible()
+    expect(page.get_by_text("<< 131148009 |Bleeding|")).to_be_visible()      # rule written as SNOMED subsumption
     page.get_by_label("Search").fill("postpartum")
     expect(page.get_by_text("Heavy bleeding after childbirth (primary PPH)")).to_be_visible()
 

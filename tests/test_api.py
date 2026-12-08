@@ -284,11 +284,23 @@ class TestStaffAndKnowledge:
         assert fever["sctid"] == "386661006" and fever["term"] == "Лихорадка"
         detail = client.get(f"{API}/ontology/concepts/386661006").json()
         assert detail["lexicon_matchers"] and "INF_MENINGISM" in detail["referenced_by_rules"]
+        assert fever["is_a"] == detail["is_a"] and detail["is_a"]                       # SNOMED IS-A parents
+        assert {"sctid": "404684003", "term": "Clinical finding"} in detail["ancestors"]
+        assert "/version/" in detail["edition"]
         assert client.get(f"{API}/ontology/concepts/nope").status_code == 404
 
     def test_rules_endpoint(self, client):
         body = client.get(f"{API}/rules").json()
         assert len(body["levels"]) == 5 and body["rules"]
+        shock = next(r for r in body["rules"] if r["id"] == "GI_BLEED_SHOCK_SIGNS")
+        assert "<< 131148009 |Bleeding|" in shock["snomed_constraints"] and "hemoptysis" in shock["concepts"]
+
+    def test_alert_policy_is_staff_only_and_matches_the_dispatcher(self, client, login):
+        assert client.get(f"{API}/alerts/policy").status_code == 401
+        body = client.get(f"{API}/alerts/policy", headers=login()).json()
+        dispatcher = client.app.state.services.alerts
+        assert body["ack_timeouts"] == {k: float(v) for k, v in dispatcher.ack_timeouts.items()}
+        assert body["max_reminders"] >= 1
 
     def test_stats(self, client, login):
         client.post(f"{API}/triage", json={"text": "cough"})

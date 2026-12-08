@@ -6,11 +6,21 @@
 # and localized preferred terms (en / ru / hy) used in patient-facing output.
 #
 # All SCTIDs are validated at load time (Verhoeff check digit + concept
-# partition identifier).  NOTE: SNOMED CT is licensed by SNOMED International;
-# production deployments must validate this subset against a licensed release
-# (e.g. via a FHIR terminology server `CodeSystem/$lookup`).
+# partition identifier). `python -m scripts.snomed_sync` checks every concept
+# against the International Edition through a FHIR terminology server
+# (`CodeSystem/$lookup`): it must be active and its FSN must match. It also
+# writes its IS-A ancestors to snomed_ct_hierarchy.yaml, which the rules use for
+# subsumption (`<< sctid`). Release checked: 2026-07-01 International Edition.
+# Subset 2.1 replaced one inactive code (Otalgia 16001004 → Pain of ear
+# 301354004) and two codes that named a different concept (50582007 is
+# Hemiplegia → Hemiparesis 20022000; 280816001 is Facial palsy → Weakness of
+# face muscles 95666008), and updated four FSNs to the release wording.
+# Subset 2.2 added Pain in lower limb, Erythema and Trismus: gaps found by the
+# external benchmark (docs/external-benchmark.md; REPORT §6.11).
+# NOTE: SNOMED CT is licensed by SNOMED International; a production deployment
+# needs a licence and a licensed release (national release centre or affiliate).
 # ---------------------------------------------------------------------------
-version: "2026-12-snomed-triage-subset-2.0"
+version: "2026-12-snomed-triage-subset-2.2"
 root: "404684003"   # Clinical finding (finding)
 
 concepts:
@@ -30,6 +40,11 @@ concepts:
     fsn: "Edema of lower extremity (finding)"
     body_system: cardiovascular
     terms: {en: "Leg swelling", ru: "Отёк нижних конечностей", hy: "Ոտքերի այտուց"}
+  - sctid: "10601006"
+    key: leg_pain
+    fsn: "Pain in lower limb (finding)"
+    body_system: musculoskeletal
+    terms: {en: "Leg pain", ru: "Боль в ноге", hy: "Ոտքի ցավ"}
   - sctid: "52613005"
     key: sweating
     fsn: "Excessive sweating (finding)"
@@ -82,9 +97,9 @@ concepts:
     fsn: "Nasal congestion (finding)"
     body_system: ent
     terms: {en: "Nasal congestion", ru: "Заложенность носа", hy: "Քթի փակվածություն"}
-  - sctid: "16001004"
+  - sctid: "301354004"
     key: ear_pain
-    fsn: "Otalgia (finding)"
+    fsn: "Pain of ear (finding)"
     body_system: ent
     terms: {en: "Ear pain", ru: "Боль в ухе", hy: "Ականջի ցավ"}
   - sctid: "40739000"
@@ -106,7 +121,7 @@ concepts:
     terms: {en: "Dizziness", ru: "Головокружение", hy: "Գլխապտույտ"}
   - sctid: "271594007"
     key: syncope
-    fsn: "Syncope (disorder)"
+    fsn: "Syncope (finding)"
     body_system: neurological
     terms: {en: "Fainting", ru: "Обморок", hy: "Ուշագնացություն"}
   - sctid: "419045004"
@@ -119,14 +134,14 @@ concepts:
     fsn: "Seizure (finding)"
     body_system: neurological
     terms: {en: "Seizure", ru: "Судороги", hy: "Ցնցումներ"}
-  - sctid: "50582007"
+  - sctid: "20022000"
     key: hemiparesis
     fsn: "Hemiparesis (disorder)"
     body_system: neurological
     terms: {en: "One-sided weakness", ru: "Слабость в одной половине тела", hy: "Մարմնի մի կողմի թուլություն"}
-  - sctid: "280816001"
+  - sctid: "95666008"
     key: facial_droop
-    fsn: "Facial paresis (finding)"
+    fsn: "Weakness of face muscles (finding)"
     body_system: neurological
     terms: {en: "Facial droop", ru: "Асимметрия лица", hy: "Դեմքի ծռվածություն"}
   - sctid: "8011004"
@@ -240,9 +255,14 @@ concepts:
     terms: {en: "Back pain", ru: "Боль в спине", hy: "Մեջքի ցավ"}
   - sctid: "57676002"
     key: joint_pain
-    fsn: "Joint pain (finding)"
+    fsn: "Pain of joint (finding)"
     body_system: musculoskeletal
     terms: {en: "Joint pain", ru: "Боль в суставах", hy: "Հոդացավ"}
+  - sctid: "87866006"
+    key: trismus
+    fsn: "Trismus (finding)"
+    body_system: musculoskeletal
+    terms: {en: "Cannot open the mouth (lockjaw)", ru: "Не открывается рот (тризм)", hy: "Բերանը չի բացվում (ծնոտի կարկամություն)"}
   - sctid: "27355003"
     key: toothache
     fsn: "Toothache (finding)"
@@ -255,6 +275,11 @@ concepts:
     fsn: "Eruption of skin (disorder)"
     body_system: dermatological
     terms: {en: "Skin rash", ru: "Сыпь", hy: "Մաշկային ցան"}
+  - sctid: "247441003"
+    key: skin_redness
+    fsn: "Erythema (finding)"
+    body_system: dermatological
+    terms: {en: "Redness of the skin", ru: "Покраснение кожи", hy: "Մաշկի կարմրություն"}
   - sctid: "41291007"
     key: angioedema
     fsn: "Angioedema (disorder)"
@@ -318,7 +343,7 @@ concepts:
     body_system: mental_health
     terms: {en: "Insomnia", ru: "Бессонница", hy: "Անքնություն"}
 
-  # --- Added in 2.0 (codes checked against SNOMED CT browsers, 2026-12) ----
+  # --- Added in 2.0 ----------------------------------------------------------
   # Patient-reported suspected diagnoses. Patients often name the condition
   # they fear ("heart attack", "инсульт") instead of describing symptoms.
   - sctid: "22298006"
@@ -338,7 +363,7 @@ concepts:
     terms: {en: "Choking", ru: "Поперхивание / удушье", hy: "Խեղդվել"}
   - sctid: "247355005"
     key: flank_pain
-    fsn: "Flank pain (finding)"
+    fsn: "Pain in flank (finding)"
     body_system: genitourinary
     terms: {en: "Flank pain", ru: "Боль в боку", hy: "Կողային ցավ"}
   - sctid: "34436003"
@@ -371,7 +396,7 @@ comorbidities:
     key: asthma
     terms: {en: "Asthma", ru: "Астма", hy: "Ասթմա"}
   - sctid: "13645005"
-    fsn: "Chronic obstructive lung disease (disorder)"
+    fsn: "Chronic obstructive pulmonary disease (disorder)"
     key: copd
     terms: {en: "COPD", ru: "ХОБЛ", hy: "ԹՔՕՀ"}
   - sctid: "234532001"

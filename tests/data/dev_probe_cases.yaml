@@ -168,4 +168,192 @@ scenarios:
       ru: "Острая боль внизу живота слева"
       hy: "Ուժեղ ցավ որովայնիս ձախ ստորին հատվածում"
 
+  # Added with lexicon 2.2.0 after the held-out run exposed these two phrasings (ho_neonate_fever ru,
+  # ho_child_dehydration en). Different sentences from the held-out ones; see docs/REPORT.md §6.3.
+  - id: dev_infant_genitive_age
+    level: 2
+    concepts: [fever]
+    texts:
+      en: "Our daughter is 7 weeks old and has a temperature of 38.4"
+      ru: "У нашей дочки 7 недель, температура 38,4"
+      hy: "Մեր 7 շաբաթական աղջկա ջերմությունը 38.4 է"
+
+  - id: dev_child_hasnt_been_drinking
+    level: 3
+    concepts: [dehydration, vomiting, diarrhea]
+    texts:
+      en: "My son hasn't been drinking anything and keeps vomiting, with diarrhoea"
+      ru: "Сын ничего не пьёт, его постоянно рвёт, понос"
+      hy: "Տղաս ոչինչ չի խմում, անընդհատ փսխում է, լուծ ունի"
+
+  # Added with lexicon 2.3.0 / rules r5 after the external benchmark (45 published vignettes,
+  # docs/external-benchmark.md) exposed these gaps. Written in our own words: no sentence comes from
+  # the external file, which is never used for tuning (REPORT §6.11).
+  - id: dev_history_of_then_current
+    level: 2
+    concepts: [dyspnea, wheezing]
+    texts:
+      en: "My mother with a history of heart failure has shortness of breath and wheezing"
+      ru: "У мамы в анамнезе сердечная недостаточность, сейчас у неё одышка и свистящее дыхание"
+      hy: "Մայրիկս սրտի անբավարարություն ունի, հիմա շնչարգելություն և սուլող շնչառություն ունի"
+
+  - id: dev_negated_list_disjunction
+    level: 5
+    concepts: [sore_throat]
+    negated: [fever, cough]
+    texts:
+      en: "Sore throat since yesterday. She does not have a fever, a cough or a rash."
+      ru: "Со вчерашнего дня болит горло. Температуры или кашля у неё нет."
+      hy: "Երեկվանից կոկորդս ցավում է։ Ջերմություն կամ հազ չունեմ։"
+
+  - id: dev_negated_list_genitive
+    level: 4
+    concepts: [headache]
+    negated: [nausea, vomiting]
+    texts:
+      en: "Headache since yesterday. No nausea or vomiting."
+      ru: "Со вчерашнего дня болит голова. Тошноты и рвоты нет."
+      hy: "Երեկվանից գլուխս ցավում է։ Սրտխառնոց կամ փսխում չկա։"
+
+  - id: dev_list_negation_keeps_nominative
+    level: 2
+    concepts: [chest_pain]
+    negated: [fever]
+    texts:
+      en: "Severe chest pain and no fever"
+      ru: "Сильная боль в груди и температуры нет"
+      hy: "Կրծքավանդակի ուժեղ ցավ և ջերմություն չկա"
+
+  - id: dev_fever_resolved
+    level: 5
+    concepts: [cough]
+    negated: [fever]
+    texts:
+      en: "The fever has gone away but the cough with phlegm is still there"
+      ru: "Температура, которая была в начале, прошла, но кашель с мокротой остался"
+      hy: "Ջերմությունը, որը սկզբում կար, անցել է, բայց հազը խորխով մնացել է"
+
+  - id: dev_blocked_nose_not_breathing
+    level: 5
+    patient: {age_years: 6}
+    concepts: [nasal_congestion]
+    absent: [respiratory_arrest]
+    texts:
+      en: "My daughter's nose has been completely blocked for three days"
+      ru: "У дочки третий день нос заложен, совсем не дышит"
+      hy: "Աղջկաս քիթը երեք օր է, ինչ ամբողջովին փակ է"
+
+  - id: dev_trismus
+    level: 2
+    concepts: [trismus]
+    flags: [AIRWAY_PATHWAY]
+    texts:
+      en: "Since yesterday my husband can't open his mouth, his jaw is clenched shut"
+      ru: "Муж со вчерашнего дня не может открыть рот, челюсти сжаты"
+      hy: "Ամուսինս երեկվանից չի կարողանում բացել բերանը, ծնոտը սեղմվել է"
+
+  - id: dev_dvt_after_operation
+    level: 2
+    concepts: [leg_edema, leg_pain]
+    flags: [VTE_PATHWAY]
+    texts:
+      en: "Since the operation last week my calf is swollen and sore"
+      ru: "После операции неделю назад голень опухла и болит"
+      hy: "Վիրահատությունից հետո սրունքս ուռել է և ցավում է"
+
+  - id: dev_red_swollen_leg
+    level: 3
+    concepts: [leg_edema, skin_redness]
+    flags: [VTE_PATHWAY]
+    texts:
+      en: "My lower leg is swollen, red and hot"
+      ru: "Голень опухла, красная и горячая"
+      hy: "Սրունքս ուռել է, կարմրել է և տաք է"
+
+  - id: dev_cellulitis_fever
+    level: 3
+    concepts: [skin_redness, fever]
+    texts:
+      en: "The skin on my arm is red and painful and I have a fever"
+      ru: "Кожа на руке покраснела и болит, у меня температура"
+      hy: "Ձեռքիս մաշկը կարմրել է և ցավում է, ջերմություն ունեմ"
+
+  - id: dev_malaria_fever
+    level: 2
+    concepts: [fever]
+    flags: [MALARIA_SUSPECTED]
+    texts:
+      en: "I've had a high temperature for three days. I came back from Nigeria last week and malaria is common there."
+      ru: "Три дня высокая температура. На прошлой неделе вернулся из Нигерии, там бывает малярия."
+      hy: "Երեք օր է բարձր ջերմություն ունեմ։ Անցյալ շաբաթ վերադարձա Նիգերիայից, այնտեղ մալարիա կա։"
+
+  - id: dev_fever_no_malaria
+    level: 4
+    concepts: [fever]
+    texts:
+      en: "Fever since yesterday. There is no malaria where I travelled."
+      ru: "Температура со вчерашнего дня. Там, куда я ездил, нет малярии."
+      hy: "Երեկվանից ջերմություն ունեմ։ Որտեղ գնացել էի, մալարիա չկա։"
+
+  - id: dev_older_chest_infection
+    level: 3
+    patient: {age_years: 80}
+    concepts: [cough, fever]
+    texts:
+      en: "My grandfather has been coughing up phlegm and has a temperature of 38.4"
+      ru: "Дедушка откашливает мокроту, температура 38,4"
+      hy: "Պապիկս հազում է խորխով, ջերմությունը 38.4 է"
+
+  - id: dev_back_pain_numb_foot
+    level: 3
+    concepts: [back_pain, numbness]
+    texts:
+      en: "My lower back has been hurting since Monday and now my right foot feels numb"
+      ru: "С понедельника болит поясница, а теперь онемела правая стопа"
+      hy: "Երկուշաբթիից մեջքս ցավում է, իսկ հիմա աջ ոտնաթաթս թմրել է"
+
+  - id: dev_child_bloody_diarrhoea
+    level: 2
+    patient: {age_years: 6}
+    concepts: [diarrhea, hematochezia]
+    texts:
+      en: "My son has had bloody diarrhoea since this morning"
+      ru: "У сына с утра понос с кровью"
+      hy: "Տղաս առավոտից արյունախառն լուծ ունի"
+
+  - id: dev_child_diarrhoea_without_blood
+    level: 4
+    patient: {age_years: 10}
+    concepts: [diarrhea, vomiting]
+    absent: [hematochezia, hematemesis]
+    texts:
+      en: "My son has non-bloody diarrhoea and is vomiting"
+      ru: "У сына понос без крови и рвота"
+      hy: "Տղաս առանց արյան լուծ ունի և փսխում է"
+
+  - id: dev_meningism_wording
+    level: 2
+    concepts: [headache, fever, stiff_neck]
+    texts:
+      en: "Since this morning a bad headache, a temperature, a stiff neck and light-sensitivity"
+      ru: "С утра сильно болит голова, температура, скованность в шее и чувствительность к свету"
+      hy: "Առավոտից գլուխս ուժեղ ցավում է, ջերմություն ունեմ, պարանոցս կարկամել է"
+
+  - id: dev_no_injury_negated
+    level: 5
+    concepts: [joint_pain]
+    negated: [injury]
+    texts:
+      en: "My knee has hurt since yesterday. There was no injury or fall."
+      ru: "Со вчерашнего дня болит колено. Травмы или падения не было."
+      hy: "Երեկվանից ծնկս ցավում է։ Վնասվածք կամ ընկնել չի եղել։"
+
+  - id: dev_nosebleed_not_breathing
+    level: 1
+    concepts: [respiratory_arrest]
+    texts:
+      en: "Blood is coming from his nose and he is not breathing"
+      ru: "Кровь из носа, ребёнок не дышит"
+      hy: "Քթից արյուն է գալիս, և նա չի շնչում"
+
 no_findings: []

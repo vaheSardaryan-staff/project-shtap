@@ -27,15 +27,21 @@
 #   comorbidities_any      – keys from snomed_ct_subset.yaml → comorbidities
 #   temperature_min        – °C, from extracted vitals
 #   any_finding            – true  (at least one finding present)
+# In any / none / any_groups / modified_any a list item may also be a SNOMED CT
+# expression constraint, "<< sctid |term|" (the concept and every descendant)
+# or "< sctid" (descendants only). It is expanded at load time through the
+# IS-A hierarchy in snomed_ct_hierarchy.yaml; the term must match the release.
 # Effects (`then`): add (points), floor (level 1-5), flags (pathway tags).
 #
 # Clinical sources informing the tables (paraphrased, not reproduced):
 # Manchester Triage System discriminators, ESI v4 high-risk criteria,
 # NICE NG51 (sepsis), NICE CG176 (head injury), FAST/BE-FAST stroke screen,
-# NICE NG143 (fever in under-5s), WAO anaphylaxis criteria.
+# NICE NG143 (fever in under-5s), WAO anaphylaxis criteria; from r5 also NICE
+# NG158 (venous thromboembolism), NG141 (cellulitis), CG191 (pneumonia), NG59
+# (low back pain), CG84 (gastroenteritis) and the UK malaria treatment guidelines.
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.12-r3"
+version: "2026.12-r5"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -123,6 +129,10 @@ concept_weights:
   flank_pain: 34
   hematuria: 30
   sneezing: 4
+  # --- added in r5 (gaps found by the external benchmark) ---
+  trismus: 70
+  leg_pain: 16
+  skin_redness: 16
 
 # Per-finding adjustments from contextual modifiers.
 modifier_adjustments:
@@ -136,6 +146,9 @@ modifier_adjustments:
   # --- added in r3: mechanism of injury ---
   penetrating: 20
   high_energy: 12
+  # --- added in r5: risk context stated anywhere in the message ---
+  vte_risk: 6
+  malaria_risk: 6
 
 rules:
   # ======================= ABSOLUTE RED FLAGS ============================
@@ -436,9 +449,14 @@ rules:
   - id: GI_BLEED_SHOCK_SIGNS
     title: "Haemorrhage with signs of shock"
     category: syndrome
-    when: {any_groups: [[hematemesis, melena, hematochezia, bleeding, vaginal_bleeding], [dizziness, syncope, confusion, drowsiness]]}
+    # SNOMED CT subsumption: any kind of bleeding (vaginal, haematemesis, haematochezia, haemoptysis…)
+    # plus melena, which the release files under GI haemorrhage rather than |Bleeding|.
+    when:
+      any_groups:
+        - ["<< 131148009 |Bleeding|", melena]
+        - ["<< 3006004 |Disturbance of consciousness|", dizziness, confusion]
     then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
-    rationale: "Bleeding with dizziness/syncope/altered mentation suggests haemorrhagic shock."
+    rationale: "Bleeding of any kind with dizziness, fainting or altered consciousness suggests haemorrhagic shock."
 
   - id: GI_UPPER_BLEED
     title: "Upper GI bleeding"
@@ -596,3 +614,62 @@ rules:
     when: {all: [dehydration], any: [vomiting, diarrhea]}
     then: {floor: 3, add: 6}
     rationale: "Clinical dehydration with ongoing vomiting/diarrhoea needs same-day assessment (NICE CG84)."
+
+  # ======================= ADDED IN r5 (gaps found by the external benchmark) ==
+  # Each rule is tested on new development sentences (dev_probe_cases.yaml),
+  # never on the external vignettes themselves (REPORT §6.11).
+  - id: RF_TRISMUS
+    title: "Cannot open the mouth (trismus)"
+    category: red_flag
+    when: {any: [trismus]}
+    then: {floor: 2, flags: [AIRWAY_PATHWAY]}
+    rationale: "Inability to open the mouth suggests tetanus, a deep neck infection or a peritonsillar abscess, each of which can threaten the airway."
+
+  - id: VASC_SUSPECTED_DVT
+    title: "Swollen leg with pain or redness (possible DVT)"
+    category: syndrome
+    when: {all: [leg_edema], any: [leg_pain, skin_redness]}
+    then: {floor: 3, add: 6, flags: [VTE_PATHWAY]}
+    rationale: "A swollen, painful or red leg may be a deep-vein thrombosis; NICE NG158 advises a scan within 4 hours, so the same day."
+
+  - id: VASC_DVT_WITH_RISK
+    title: "Leg swelling or pain after hospital, surgery or immobility"
+    category: syndrome
+    when: {modified_any: {vte_risk: [leg_edema, leg_pain]}}
+    then: {floor: 2, flags: [VTE_PATHWAY]}
+    rationale: "Leg symptoms after a hospital stay, an operation, bed rest or a long flight make DVT likely (Wells criteria); a clinician should call back at once to arrange assessment (NICE NG158)."
+
+  - id: SKIN_CELLULITIS_FEVER
+    title: "Red skin with fever (possible cellulitis)"
+    category: syndrome
+    when: {all: [skin_redness, fever]}
+    then: {floor: 3, add: 6}
+    rationale: "Red, often swollen and painful skin with fever suggests cellulitis with systemic features; NICE NG141 asks for urgent review of people who are unwell, so a same-day assessment."
+
+  - id: INF_MALARIA_RISK
+    title: "Fever after possible malaria exposure"
+    category: syndrome
+    when: {modified_any: {malaria_risk: [fever, chills]}}
+    then: {floor: 2, flags: [MALARIA_SUSPECTED]}
+    rationale: "Fever in someone who may have been exposed to malaria is a medical emergency; UK guidelines require blood films the same day."
+
+  - id: RESP_LRTI_OLDER_ADULT
+    title: "Cough with fever at 65 or over"
+    category: demographic
+    when: {all: [cough, fever], age_min: 65}
+    then: {floor: 3}
+    rationale: "A chest infection at 65 or over scores at least 1 on CRB-65, the band in which NICE CG191 advises considering hospital assessment; so a same-day review."
+
+  - id: MSK_BACK_PAIN_NEURO
+    title: "Back pain with numbness"
+    category: syndrome
+    when: {all: [back_pain], any: [numbness]}
+    then: {floor: 3, add: 6}
+    rationale: "Back pain with numbness in a leg or foot suggests a compressed nerve root with a neurological deficit (NICE NG59 red flags); needs prompt assessment."
+
+  - id: PED_BLOODY_DIARRHOEA
+    title: "Bloody diarrhoea in a child"
+    category: demographic
+    when: {all: [diarrhea, hematochezia], age_max: 15.99}
+    then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Bloody diarrhoea in a child may be E. coli O157 infection, which can cause haemolytic uraemic syndrome; NICE CG84 treats blood in the stool as a reason to look beyond simple gastroenteritis."

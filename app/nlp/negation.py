@@ -27,10 +27,19 @@ class NegationDetector:
         """Decide whether the finding covering tokens ``first..last`` is negated."""
         for scan in (self._check_gap(stream, gap),
                      self._check_pre(stream, first),
-                     self._check_post(stream, last)):
+                     self._check_post(stream, first, last)):
             if scan.negated:
                 return scan
         return NOT_NEGATED
+
+    def negated_nearby(self, stream: TokenStream, first: int, last: int, reach: int = 2) -> bool:
+        """True if a negation cue sits right next to tokens ``first..last`` (at most ``reach`` words before)."""
+        for idx in range(first - 1, max(-1, first - 1 - reach), -1):
+            if stream[idx].is_punct:
+                break
+            if self._is_live_cue(stream, idx):
+                return True
+        return last + 1 < len(stream) and self._match_sequence(stream, last + 1, self.cfg.post) is not None
 
     def _is_live_cue(self, stream: TokenStream, idx: int) -> bool:
         tok = stream[idx].text
@@ -49,33 +58,98 @@ class NegationDetector:
 
     def _check_pre(self, stream: TokenStream, first: int) -> NegationResult:
         words = 0
+        window = self.cfg.pre_window
+        in_list: Optional[bool] = None
         idx = first - 1
-        while idx >= 0 and words <= self.cfg.pre_window:
+        while idx >= 0 and words <= window:
             tok = stream[idx]
+            if tok.text in ",()":
+                # "does not have fever, chills, nausea or vomiting": a comma list that ends with
+                # a disjunction stays inside the negation that opens it.
+                if in_list is None:
+                    in_list = self._list_ends_with_disjunction(stream, idx)
+                if in_list:
+                    window = max(window, self.cfg.list_pre_window)
+                    idx -= 1
+                    continue
+                break
             if tok.is_punct or tok.text in self.cfg.terminators:
                 break
-            if self._is_live_cue(stream, idx):
-                return NegationResult(True, tok.text, "pre")
+            if self._is_live_cue(stream, idx) and not (tok.text in self.cfg.short_scope and words > 0):
+                return NegationResult(True, tok.text, "list" if in_list else "pre")
             words += 1
             idx -= 1
         return NOT_NEGATED
 
-    def _check_post(self, stream: TokenStream, last: int) -> NegationResult:
-        start = last + 1
-        for offset in range(self.cfg.post_window):
-            idx = start + offset
-            if idx >= len(stream):
-                break
+    def _list_ends_with_disjunction(self, stream: TokenStream, comma: int) -> bool:
+        """True if the list that continues after ``comma`` reaches a disjunction before the sentence ends."""
+        for k in range(comma + 1, len(stream)):
+            text = stream[k].text
+            if text in self.cfg.disjunctions:
+                return True
+            if text in ".!?;:" or (text in self.cfg.terminators and text not in self.cfg.list_coordinators):
+                return False
+        return False
+
+    def _check_post(self, stream: TokenStream, first: int, last: int) -> NegationResult:
+        idx, counted = last + 1, 0
+        budget = self.cfg.post_window
+        in_list = False
+        while idx < len(stream) and counted < budget:
             tok = stream[idx]
-            if tok.is_punct or tok.text in self.cfg.terminators:
+            if tok.is_punct:
+                after = self._skip_relative_clause(stream, idx)
+                if after is None:
+                    break
+                idx = after
+                continue
+            if tok.text in self.cfg.fillers:
+                idx += 1
+                continue
+            if not in_list and tok.text in self.cfg.list_coordinators and self._may_extend(stream, first, tok.text):
+                # "abdominal pain or fever: none" — keep looking for a cue that ends the clause.
+                in_list, budget = True, counted + 1 + self.cfg.list_window
+                idx += 1
+                counted += 1
+                continue
+            if tok.text in self.cfg.terminators:
                 break
             seq = self._match_sequence(stream, idx, self.cfg.post)
             if seq:
                 nxt = idx + len(seq)
                 if nxt < len(stream) and self.cfg.is_pseudo(stream[nxt].text):
+                    idx += 1
+                    counted += 1
                     continue
-                return NegationResult(True, " ".join(seq), "post")
+                if in_list and not self._ends_clause(stream, nxt):
+                    break
+                return NegationResult(True, " ".join(seq), "list" if in_list else "post")
+            idx += 1
+            counted += 1
         return NOT_NEGATED
+
+    def _skip_relative_clause(self, stream: TokenStream, comma: int, longest: int = 12) -> Optional[int]:
+        """Index after ", который … ," when ``comma`` opens a relative clause, else None."""
+        if stream[comma].text != "," or comma + 1 >= len(stream) \
+                or stream[comma + 1].text not in self.cfg.relative_pronouns:
+            return None
+        for k in range(comma + 2, min(len(stream), comma + 2 + longest)):
+            if stream[k].text in ".!?;:":
+                return None
+            if stream[k].text == ",":
+                return k + 1
+        return None
+
+    def _may_extend(self, stream: TokenStream, first: int, coordinator: str) -> bool:
+        """A list may be negated by a cue after it, except across a Russian «и» after a nominative noun."""
+        if coordinator in self.cfg.conjunctions_need_case:
+            return stream[first].text not in self.cfg.nominative_blockers
+        return True
+
+    def _ends_clause(self, stream: TokenStream, idx: int) -> bool:
+        while idx < len(stream) and stream[idx].text in self.cfg.fillers:
+            idx += 1
+        return idx >= len(stream) or stream[idx].is_punct
 
     @staticmethod
     def _match_sequence(stream: TokenStream, idx: int,

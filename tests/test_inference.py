@@ -135,6 +135,24 @@ class TestDemographicRules:
         assert engine.evaluate(f, PatientContext(temperature_c=41.2)).level.level == 2
 
 
+class TestSnomedSubsumptionRules:
+    """GI_BLEED_SHOCK_SIGNS is written as '<< 131148009 |Bleeding|': haemoptysis is covered because the
+    release files it under Bleeding, not because someone listed it."""
+
+    @pytest.mark.parametrize("text", [
+        "I'm coughing up blood and I fainted",
+        "Кашляю кровью и упал в обморок",
+        "Արյունով հազում եմ, ուշագնաց եղա",
+    ])
+    def test_bleeding_descendant_with_shock_sign_is_p1(self, assess, text):
+        result = assess(text)
+        assert result.priority.level == 1
+        assert "GI_BLEED_SHOCK_SIGNS" in {r.id for r in result.fired_rules}
+
+    def test_bleeding_without_shock_sign_stays_lower(self, assess):
+        assert assess("coughing up a little blood").priority.level == 3
+
+
 class TestEndToEnd:
     def test_request_demographics_override_text(self, assess):
         result = assess("I'm 30 and have chest pain", age_years=60)

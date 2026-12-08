@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import yaml
 
-from app.knowledge.ontology import SnomedOntology
+from app.knowledge.ontology import OntologyError, SnomedOntology
 
 CONTEXT_CATEGORIES = frozenset({"demographic", "vital"})
 KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating", "ongoing",
-                             "penetrating", "high_energy"})
+                             "penetrating", "high_energy", "vte_risk", "malaria_risk"})
 _CONDITION_KEYS = frozenset({
     "all", "any", "min_any", "none", "any_groups", "modifiers_all", "modified_any",
     "age_min", "age_max", "sex", "pregnant", "postpartum", "comorbidities_any", "temperature_min",
@@ -50,6 +50,9 @@ class Condition:
     comorbidities_any: Tuple[str, ...] = ()
     temperature_min: Optional[float] = None
     any_finding: bool = False
+    # SNOMED CT subsumption constraints (e.g. "<< 131148009 |Bleeding|") as written in the rule table;
+    # they are expanded through the IS-A hierarchy into the concept lists above at load time.
+    constraints: Tuple[str, ...] = ()
 
     def referenced_concepts(self) -> List[str]:
         refs = list(self.all) + list(self.any) + list(self.none)
@@ -140,7 +143,7 @@ class RuleBase:
         rules: List[Rule] = []
         seen = set()
         for raw in data["rules"]:
-            rule = _parse_rule(raw)
+            rule = _parse_rule(raw, ontology)
             if rule.id in seen:
                 raise RuleBaseError(f"Duplicate rule id {rule.id}")
             seen.add(rule.id)
@@ -159,7 +162,7 @@ class RuleBase:
         )
 
 
-def _parse_rule(raw: dict) -> Rule:
+def _parse_rule(raw: dict, ontology: SnomedOntology) -> Rule:
     when = raw.get("when", {}) or {}
     then = raw.get("then", {}) or {}
     unknown = set(when) - _CONDITION_KEYS
@@ -169,14 +172,33 @@ def _parse_rule(raw: dict) -> Rule:
     if unknown:
         raise RuleBaseError(f"Rule {raw.get('id')}: unknown effect keys {unknown}")
 
+    constraints: List[str] = []
+
+    def concepts(items: Iterable[str], ecl: bool = True) -> Tuple[str, ...]:
+        """Concept keys, with SNOMED CT constraints ("<< sctid |term|") expanded via the IS-A hierarchy."""
+        keys: List[str] = []
+        for item in items:
+            item = str(item)
+            if item.lstrip().startswith("<"):
+                if not ecl:
+                    raise RuleBaseError(f"Rule {raw.get('id')}: a SNOMED CT constraint is not allowed in 'all'")
+                try:
+                    keys += ontology.expand(item)
+                except OntologyError as exc:
+                    raise RuleBaseError(f"Rule {raw.get('id')}: {exc}") from exc
+                constraints.append(item.strip())
+            else:
+                keys.append(item)
+        return tuple(dict.fromkeys(keys))
+
     cond = Condition(
-        all=tuple(when.get("all", ())),
-        any=tuple(when.get("any", ())),
+        all=concepts(when.get("all", ()), ecl=False),
+        any=concepts(when.get("any", ())),
         min_any=int(when.get("min_any", 1)),
-        none=tuple(when.get("none", ())),
-        any_groups=tuple(tuple(g) for g in when.get("any_groups", ())),
+        none=concepts(when.get("none", ())),
+        any_groups=tuple(concepts(g) for g in when.get("any_groups", ())),
         modifiers_all=tuple((k, tuple(v)) for k, v in (when.get("modifiers_all") or {}).items()),
-        modified_any=tuple((k, tuple(v)) for k, v in (when.get("modified_any") or {}).items()),
+        modified_any=tuple((k, concepts(v)) for k, v in (when.get("modified_any") or {}).items()),
         age_min=when.get("age_min"),
         age_max=when.get("age_max"),
         sex=when.get("sex"),
@@ -185,6 +207,7 @@ def _parse_rule(raw: dict) -> Rule:
         comorbidities_any=tuple(when.get("comorbidities_any", ())),
         temperature_min=when.get("temperature_min"),
         any_finding=bool(when.get("any_finding", False)),
+        constraints=tuple(constraints),
     )
     effect = Effect(
         add=float(then.get("add", 0)),

@@ -38,6 +38,8 @@ def test_wrong_password(page):
     page.locator("input[type=password]").fill("wrong")
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_role("alert")).to_contain_text("Invalid username or password")
+    page.get_by_role("button", name="nurse.hakobyan").click()                 # a fresh attempt: the old error goes
+    expect(page.get_by_role("alert")).to_have_count(0)
 
 
 def test_demo_account_shortcut_fills_form(page):
@@ -107,6 +109,14 @@ def test_roster_switches_only_for_self(page):
     expect(roster.get_by_role("heading", name=re.compile(r"^Step 1: Triage nurses"))).to_be_visible()
 
 
+def ack_window_texts(server: str) -> tuple[str, str]:
+    """The lane sentence and the roster chip for a critical alert, from the server's configured window."""
+    seconds = round(api(server, "/api/v1/alerts/policy", token=token(server, "admin"))["ack_timeouts"]["CRITICAL"])
+    words = "1 minute" if seconds == 60 else f"{seconds} seconds" if seconds < 120 else f"{round(seconds / 60)} minutes"
+    chip = f"{seconds} s" if seconds < 120 and seconds != 60 else f"{round(seconds / 60)} min"
+    return f"Acknowledge within {words}.", f"Critical {chip}"
+
+
 # --------------------------------------------------------------------------- live alerts
 def test_romanized_alert_shows_how_the_text_was_read(page, server):
     """Armenian typed in Latin letters: staff see the language and the transliteration the triage was based on."""
@@ -130,7 +140,7 @@ def test_live_alert_toast_and_acknowledge(page, server):
     expect(card).to_be_visible(timeout=5_000)                                  # pushed over SSE, no reload
     expect(page.get_by_text("CRITICAL alert").first).to_be_visible()           # toast notification
     expect(card.get_by_text("assigned to you")).to_be_visible()
-    expect(card.get_by_text("Facial paresis")).to_be_visible()
+    expect(card.get_by_text("Weakness of face muscles")).to_be_visible()
     expect(card.get_by_text(text)).to_be_visible()                             # patient's own words
     expect(page).to_have_title(re.compile(r"^\(\d+\) Shtap$"))                 # waiting count in the tab title
 
@@ -185,6 +195,10 @@ def test_waiting_queue_is_in_priority_lanes_and_numbered(page, server):
     lanes = page.locator("section.lane h2")
     expect(lanes).to_have_count(3)
     assert [t.split()[0] for t in lanes.all_inner_texts()] == ["Critical", "High", "Normal"]
+    # The windows shown are the server's (4 s here), not the 1-minute default.
+    sentence, chip = ack_window_texts(server)
+    expect(page.get_by_test_id("lane-CRITICAL-window")).to_contain_text(sentence)
+    expect(page.get_by_test_id("ack-windows")).to_contain_text(chip)
 
     def position(marker: str) -> int:
         label = card_for(page, marker).get_attribute("aria-label") or ""

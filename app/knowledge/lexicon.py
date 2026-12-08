@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Pattern, Tuple, Union
+from typing import Dict, List, Optional, Pattern, Tuple, Union
 
 import yaml
 
@@ -60,6 +60,16 @@ class NegationConfig:
     post: List[Tuple[str, ...]]
     pseudo: List[Pattern[str]]
     terminators: frozenset
+    # Negated lists and filler words (lexicon 2.3); see lexicon.yaml → negation.
+    fillers: frozenset = frozenset()
+    list_coordinators: frozenset = frozenset()
+    disjunctions: frozenset = frozenset()
+    conjunctions_need_case: frozenset = frozenset()
+    nominative_blockers: frozenset = frozenset()
+    list_window: int = 0
+    list_pre_window: int = 0
+    relative_pronouns: frozenset = frozenset()
+    short_scope: frozenset = frozenset()
 
     def is_pseudo(self, token: str) -> bool:
         return any(p.fullmatch(token) for p in self.pseudo)
@@ -89,6 +99,7 @@ class Lexicon:
     temporality: TemporalityConfig
     semantic_stopwords: frozenset = frozenset()
     stems: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    modifier_document_scoped: frozenset = frozenset()
 
     def concept_keys(self) -> List[str]:
         return sorted({m.concept_key for m in self.matchers})
@@ -136,6 +147,15 @@ class Lexicon:
             post=_cue_sequences(neg["post"]),
             pseudo=[re.compile(p) for pats in neg["pseudo"].values() for p in pats],
             terminators=frozenset(t for terms in neg["terminators"].values() for t in terms),
+            fillers=_flat(neg.get("fillers")),
+            list_coordinators=_flat(neg.get("list_coordinators")),
+            disjunctions=_flat(neg.get("disjunctions")),
+            conjunctions_need_case=_flat(neg.get("conjunctions_need_case")),
+            nominative_blockers=_flat(neg.get("nominative_blockers")),
+            list_window=int(neg.get("list_window", 0)),
+            list_pre_window=int(neg.get("list_pre_window", 0)),
+            relative_pronouns=_flat(neg.get("relative_pronouns")),
+            short_scope=_flat(neg.get("short_scope")),
         )
 
         demographics = {
@@ -161,6 +181,7 @@ class Lexicon:
             modifiers=modifiers, modifier_attach_window=int(mod["attach_window"]),
             modifier_sentence_scoped=frozenset(mod.get("sentence_scoped", [])),
             modifier_targets={k: frozenset(v) for k, v in (mod.get("targets") or {}).items()},
+            modifier_document_scoped=frozenset(mod.get("document_scoped", [])),
             negation=negation, demographics=demographics,
             temperature_context=temperature_context, temporality=temporality,
             semantic_stopwords=frozenset(
@@ -183,6 +204,10 @@ def _build_matcher(key: str, lang: str, item, stems: Dict[str, Dict[str, str]]) 
             int(item.get("window", 4)),
         )
     raise LexiconError(f"{key}/{lang}: unsupported matcher {item!r}")
+
+
+def _flat(per_lang: Optional[Dict[str, List[str]]]) -> frozenset:
+    return frozenset(w for words in (per_lang or {}).values() for w in words)
 
 
 def _cue_sequences(per_lang: Dict[str, List[str]]) -> List[Tuple[str, ...]]:
