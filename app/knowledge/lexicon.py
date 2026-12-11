@@ -70,6 +70,8 @@ class NegationConfig:
     list_pre_window: int = 0
     relative_pronouns: frozenset = frozenset()
     short_scope: frozenset = frozenset()
+    # Lexicon 2.4: words that flip a phrase's meaning for the fuzzy layer's polarity guard only.
+    fuzzy_polarity: frozenset = frozenset()
 
     def is_pseudo(self, token: str) -> bool:
         return any(p.fullmatch(token) for p in self.pseudo)
@@ -156,6 +158,7 @@ class Lexicon:
             list_pre_window=int(neg.get("list_pre_window", 0)),
             relative_pronouns=_flat(neg.get("relative_pronouns")),
             short_scope=_flat(neg.get("short_scope")),
+            fuzzy_polarity=_flat(neg.get("fuzzy_polarity")),
         )
 
         demographics = {

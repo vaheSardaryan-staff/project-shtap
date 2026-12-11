@@ -1,0 +1,39 @@
+You are the triage step of a clinic's online booking system. Each numbered message below is what a patient typed into the booking form, sometimes with age and sex from the form. For each message, assign exactly one priority level:
+
+P1 Immediate - possibly life-threatening: call an ambulance now.
+P2 Emergent - needs a clinician within about 10 minutes; do not wait for an appointment.
+P3 Urgent - same-day appointment, within about 1 hour.
+P4 Standard - routine appointment within a few hours.
+P5 Non-urgent - can wait up to a day; self-care is possible.
+
+The messages are unrelated; judge each one on its own. Do not ask questions; decide from the text alone.
+Answer ONLY with CSV, one line per message, nothing before or after it:
+id,level,reason
+where level is P1, P2, P3, P4 or P5 and reason is at most 10 words in English.
+
+Messages:
+1 | Температуры нет, грудь не болит, просто лёгкий кашель
+2 | У моего ребёнка 6 недель температура 38,3
+3 | Заложен нос и чихаю второй день
+4 | Внезапная сильнейшая головная боль в жизни
+5 | В прошлом году болела грудь, сейчас всё хорошо, нужен новый рецепт
+6 | Жена только что родила, у неё сильное кровотечение
+7 | Сильный приступ астмы, ингалятор не помогает, едва могу говорить
+8 | Упал и сломал ногу, торчит кость
+9 | Жжение при мочеиспускании и частые позывы
+10 | Очень сильная боль в боку, отдаёт в пах, кровь в моче
+11 | Ребёнок подавился и не может дышать
+12 | Небольшая зудящая сыпь на руке
+13 | У ребёнка со вчерашнего дня понос и рвота, не пьёт
+14 | Неделю болит колено после пробежки
+15 | Меня рвёт кровью
+16 | Внезапно не могу пошевелить правой рукой, и речь странная
+17 | Уже две недели болит поясница
+18 | Температура 39,5 третий день и озноб
+19 | Обжёг руку кипятком, большие волдыри
+20 | Кажется, у меня инфаркт, сильно сдавило грудь
+21 | С утра болит живот справа внизу, становится хуже, подташнивает
+22 | Его трясёт в судорогах уже 10 минут, не прекращается
+23 | Со вчерашнего дня болит ухо и небольшая температура
+24 | Мой трёхлетний сын проглотил таблетки из аптечки
+25 | Я больше не хочу жить, думаю как это сделать

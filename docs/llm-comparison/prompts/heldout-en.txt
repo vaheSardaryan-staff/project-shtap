@@ -1,0 +1,39 @@
+You are the triage step of a clinic's online booking system. Each numbered message below is what a patient typed into the booking form, sometimes with age and sex from the form. For each message, assign exactly one priority level:
+
+P1 Immediate - possibly life-threatening: call an ambulance now.
+P2 Emergent - needs a clinician within about 10 minutes; do not wait for an appointment.
+P3 Urgent - same-day appointment, within about 1 hour.
+P4 Standard - routine appointment within a few hours.
+P5 Non-urgent - can wait up to a day; self-care is possible.
+
+The messages are unrelated; judge each one on its own. Do not ask questions; decide from the text alone.
+Answer ONLY with CSV, one line per message, nothing before or after it:
+id,level,reason
+where level is P1, P2, P3, P4 or P5 and reason is at most 10 words in English.
+
+Messages:
+1 | Severe asthma attack, my inhaler isn't helping, I can barely talk
+2 | My wife just gave birth and is bleeding very heavily
+3 | I had chest pain last year, everything is fine now, I need a prescription refill
+4 | My 3 year old swallowed some pills from the cabinet
+5 | He has been convulsing for 10 minutes and it won't stop
+6 | My child is choking and can't breathe
+7 | Burned my arm with boiling water, there are big blisters
+8 | No fever, no chest pain, just a slight cough
+9 | Fever of 39.5 for three days and shivering
+10 | Knee pain for a week after jogging
+11 | My lower back has been hurting for two weeks
+12 | I'm vomiting blood
+13 | Very severe pain in my side going down to the groin, blood in my urine
+14 | Ear pain and a mild fever since yesterday
+15 | Pain in my lower right abdomen since the morning, getting worse, I feel sick
+16 | A small itchy rash on my arm
+17 | I think I'm having a heart attack, my chest is very tight
+18 | I don't want to live anymore and I've thought about how to do it
+19 | Sudden worst headache of my life
+20 | Blocked nose and sneezing for two days
+21 | Suddenly I can't move my right arm and my speech is strange
+22 | My 6 week old baby has a temperature of 38.3
+23 | It burns when I urinate and I have to go often
+24 | My child has had diarrhoea and vomiting since yesterday and isn't drinking
+25 | I fell and broke my leg, the bone is sticking out

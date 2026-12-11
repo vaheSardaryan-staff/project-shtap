@@ -51,7 +51,10 @@ class TriageService:
         self.settings = settings or Settings()
         semantic = None
         if self.settings.semantic_backend != "none":
-            negation_cues = {seq[0] for seq in kb.lexicon.negation.pre if len(seq) == 1}
+            # Polarity guard of the fuzzy layer: real negation cues plus "can't"-type words
+            # ("i can breathe" must not match "can't breathe").
+            negation_cues = ({seq[0] for seq in kb.lexicon.negation.pre if len(seq) == 1}
+                             | kb.lexicon.negation.fuzzy_polarity)
             semantic = SemanticMatcher(kb.lexicon.exemplars, self.settings.semantic_backend,
                                        self.settings.semantic_threshold,
                                        stopwords=kb.lexicon.semantic_stopwords,

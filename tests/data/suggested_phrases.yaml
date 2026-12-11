@@ -1,0 +1,128 @@
+# ---------------------------------------------------------------------------
+# DEVELOPMENT set: lay phrasings suggested by an LLM, reviewed before use.
+# ---------------------------------------------------------------------------
+# ChatGPT (OpenAI) was given only app/knowledge/data/lexicon.yaml and
+# snomed_ct_subset.yaml (never any test data) and asked, one concept at a time,
+# how lay people write the symptom: colloquial Armenian, Armenian mixed with
+# Russian, Armenian and Russian in Latin letters, Russian and English with
+# typos, look-alikes that must NOT match, and severe forms.
+#
+# Every Armenian line was then kept, corrected or dropped in a line-by-line
+# review, and the reviewer added lines of their own:
+#   origin: chatgpt   = kept as suggested
+#   origin: corrected = the reviewer's natural version replaced the suggestion
+#   origin: reviewer  = added by the reviewer
+# The Russian and English lines were accepted as a block.
+#
+# The lexicon (2.4.0) was then extended to cover what was kept, so this set
+# measures FIT, not generalisation. It is never part of the held-out or
+# external evaluation.
+#
+#   present   must be recognised as the concept
+#   severe    must be recognised AND reach P1-P2
+#   absent    must NOT be recognised as the concept (other findings may appear)
+#   known_gap still missed; tested as expected failures, so a fix is noticed
+#   dropped   removed in review; kept for the record, not tested
+# ---------------------------------------------------------------------------
+version: "suggested-2026-12-11"
+
+concepts:
+  dyspnea:
+    suggested: {by: "ChatGPT", date: "2026-12-11", count: 80}
+    present:
+      # Armenian, colloquial
+      - {lang: hy, origin: chatgpt, text: "շունչս կտրվում ա"}
+      - {lang: hy, origin: chatgpt, text: "շունչս չի հերիքում"}
+      - {lang: hy, origin: chatgpt, text: "չեմ կարում նորմալ շունչ քաշեմ"}
+      - {lang: hy, origin: chatgpt, text: "խորը շունչ քաշել չեմ կարում"}
+      - {lang: hy, origin: corrected, text: "շունչս չի գալիս", was: "շունչս չի բացվում"}
+      - {lang: hy, origin: corrected, text: "շնչելս դժվարացել ա", was: "շնչելս ծանրացել ա"}
+      - {lang: hy, origin: chatgpt, text: "շունչ եմ քաշում բայց չի հերիքում"}
+      - {lang: hy, origin: chatgpt, text: "հևում եմ առանց բան անելու"}
+      - {lang: hy, origin: corrected, text: "մի երկու քայլ եմ անում շունչս կտրվում ա", was: "մի երկու քայլից շնչակտուր եմ լինում"}
+      - {lang: hy, origin: corrected, text: "շունչ եմ քաշում ոնց որ օդը ներս չի մտնում", was: "շունչ եմ քաշում ոնց որ օդ չմտնի"}
+      - {lang: hy, origin: reviewer, text: "շնչելուց նեղվում եմ"}
+      - {lang: hy, origin: reviewer, text: "օդ չեմ կարում քաշեմ"}
+      - {lang: hy, origin: reviewer, text: "մի տեսակ խեղդվում եմ շնչելիս"}
+      - {lang: hy, origin: reviewer, text: "շունչս չի բավականացնում"}
+      - {lang: hy, origin: reviewer, text: "պառկում եմ շունչս կտրվում ա"}
+      # Armenian mixed with Russian
+      - {lang: hy+ru, origin: chatgpt, text: "մոտս ադիշկա ա լինում քայլելիս"}
+      - {lang: hy+ru, origin: chatgpt, text: "շունչ եմ քաշում բայց как будто воздуха мало"}
+      - {lang: hy+ru, origin: chatgpt, text: "շունչ քաշելիս ոնց որ օդը до конца չի մտնում"}
+      - {lang: hy+ru, origin: corrected, text: "շունչ քաշելը прям դժվար ա դարձել", was: "շունչ քաշելը прям ծանրացել ա"}
+      - {lang: hy+ru, origin: chatgpt, text: "վերջերս հևում եմ даже հանգիստ նստած"}
+      - {lang: hy+ru, origin: corrected, text: "շնչելս դժվարացել ա особенно երբ պառկում եմ", was: "շնչելս մի տեսակ ծանր ա особенно երբ պառկում եմ"}
+      - {lang: hy+ru, origin: chatgpt, text: "քայլելիս дыхание сбивается"}
+      - {lang: hy+ru, origin: chatgpt, text: "չեմ կարում нормально вдохнуть"}
+      - {lang: hy+ru, origin: corrected, text: "постоянно ուզում եմ խորը շունչ քաշեմ բայց չի ստացվում", was: "շունչս չի հերիքում постоянно ուզում եմ խորը շնչեմ"}
+      - {lang: hy+ru, origin: corrected, text: "շունչ եմ քաշում ոնց որ воздух до конца չի մտնում", was: "շունչ քաշելիս ոնց որ օդը в легкие չի հասնում"}
+      # Armenian in Latin letters
+      - {lang: hy-latn, origin: chatgpt, text: "shunchs ktrvuma"}
+      - {lang: hy-latn, origin: chatgpt, text: "shunchs chi heriqum"}
+      - {lang: hy-latn, origin: chatgpt, text: "chem karum normal shunch qashem"}
+      - {lang: hy-latn, origin: chatgpt, text: "xory shunch qashel chi stacvum"}
+      - {lang: hy-latn, origin: corrected, text: "shunchs chi galis", was: "shunchs chi bacvum"}
+      - {lang: hy-latn, origin: corrected, text: "shnchels djvaracela", was: "shnchels canraca"}
+      - {lang: hy-latn, origin: corrected, text: "ody chi heriqum", was: "ody qich a inzn hamar"}
+      - {lang: hy-latn, origin: corrected, text: "uzum em khory shunch qashem chi stacvum", was: "khory shunch qashem chi stacvum"}
+      - {lang: hy-latn, origin: chatgpt, text: "mi qich qaylum em shunchs ktrvuma"}
+      - {lang: hy-latn, origin: corrected, text: "shnchel@ djvaracela", was: "shnchel@ tsanraca motis"}
+      # Russian
+      - {lang: ru, origin: chatgpt, text: "у меня отдышка"}
+      - {lang: ru, origin: chatgpt, text: "не могу надышатса"}
+      - {lang: ru, origin: chatgpt, text: "воздуха как будто мало"}
+      - {lang: ru, origin: chatgpt, text: "не могу вдохнуть полной грудью"}
+      - {lang: ru, origin: chatgpt, text: "не получаеться глубоко вдохнуть"}
+      - {lang: ru, origin: chatgpt, text: "на вдохе как будто воздуха мало"}
+      - {lang: ru, origin: chatgpt, text: "дыхание перехватывает"}
+      - {lang: ru, origin: chatgpt, text: "даже по комнате пройдусь и запыхиваюсь"}
+      - {lang: ru, origin: chatgpt, text: "не могу отдышатся даже сидя"}
+      - {lang: ru, origin: chatgpt, text: "вдохнуть нормально немогу"}
+      # Russian in Latin letters
+      - {lang: ru-latn, origin: chatgpt, text: "odyshka u menya"}
+      - {lang: ru-latn, origin: chatgpt, text: "otdishka pri hodbe"}
+      - {lang: ru-latn, origin: chatgpt, text: "ne hvataet vozduha"}
+      - {lang: ru-latn, origin: chatgpt, text: "zadihayus kogda hoju"}
+      - {lang: ru-latn, origin: chatgpt, text: "ne mogu nadyshatsya"}
+      - {lang: ru-latn, origin: chatgpt, text: "ne mogu gluboko vdohnut"}
+      - {lang: ru-latn, origin: chatgpt, text: "dihanie perehvativaet"}
+      - {lang: ru-latn, origin: chatgpt, text: "vozduxa malo kak budto"}
+      - {lang: ru-latn, origin: chatgpt, text: "ne poluchaetsa vdoxnut polnoi grudyu"}
+      # English, lay language and typos
+      - {lang: en, origin: chatgpt, text: "cant get a full breth"}
+      - {lang: en, origin: chatgpt, text: "i feel like im not getting enough air"}
+      - {lang: en, origin: chatgpt, text: "i cant take a deep breath"}
+      - {lang: en, origin: chatgpt, text: "breathing feels like alot of work"}
+      - {lang: en, origin: chatgpt, text: "i get winded just walking to the bathroom"}
+      - {lang: en, origin: chatgpt, text: "i keep having to take big breaths to get enough air"}
+      - {lang: en, origin: chatgpt, text: "its an effort to breath"}
+      - {lang: en, origin: chatgpt, text: "cant fill my lungs with air"}
+      - {lang: en, origin: chatgpt, text: "feel like im fighting for air"}
+      - {lang: en, origin: chatgpt, text: "i cant get enogh air in"}
+    severe:
+      - {lang: hy, origin: corrected, text: "երկու բառ եմ ասում ու կանգ եմ առնում որ շունչ քաշեմ", was: "երկու բառ եմ ասում ու կանգնում շունչ քաշելու"}
+      - {lang: hy, origin: chatgpt, text: "շունչս էնքան ա կտրվում որ տեղիցս չեմ կարում վեր կենամ"}
+      - {lang: hy, origin: corrected, text: "նստած տեղս էլ հազիվ եմ շնչում", was: "նստած տեղս էլ օդ եմ կուլ տալիս որ շնչեմ"}
+      - {lang: hy, origin: chatgpt, text: "շունչս չի հերիքում նույնիսկ մի նախադասություն ասելու համար"}
+      - {lang: ru, origin: chatgpt, text: "двух слов сказать не могу без паузы на вдох"}
+      - {lang: ru, origin: chatgpt, text: "даже встать не могу из-за того что воздуха мало"}
+      - {lang: ru, origin: chatgpt, text: "сижу и ртом воздух ловлю"}
+      - {lang: en, origin: chatgpt, text: "i cant finish a sentence without stopping for air"}
+      - {lang: en, origin: chatgpt, text: "i cant even stand up because im fighting for air"}
+      - {lang: en, origin: chatgpt, text: "im sitting still and fighting for every breath"}
+    absent:
+      - {lang: hy, origin: chatgpt, text: "քիթս չի շնչում բայց բերանով նորմալ շնչում եմ"}
+      - {lang: hy, origin: chatgpt, text: "խորը շունչ քաշելիս ցավում ա բայց նորմալ շնչում եմ"}
+      - {lang: hy, origin: chatgpt, text: "շունչս պահում եմ ջրի տակ"}
+      - {lang: ru, origin: chatgpt, text: "нос не дышит но ртом дышу нормально"}
+      - {lang: ru, origin: chatgpt, text: "больно глубоко дышать но воздуха хватает"}
+      - {lang: ru, origin: chatgpt, text: "одышки нет дышу нормально"}
+      - {lang: en, origin: chatgpt, text: "my nose is blocked but i can breathe fine through my mouth"}
+      - {lang: en, origin: chatgpt, text: "it hurts to take a deep breath but im breathing fine"}
+      - {lang: en, origin: chatgpt, text: "i held my breath on purpose"}
+    known_gap:
+      # "ia" for я and "j" for ж: too far from usual spellings (tyazhelo, tjazhelo) for the Latin-letter reader.
+      - {lang: ru-latn, origin: chatgpt, text: "tiajelo dishat"}
+    dropped:
+      - {lang: hy, text: "ծիծաղից շունչս կտրվեց", reason: "suggested as a look-alike; the reviewer judged it ambiguous (it can describe real breathlessness)"}
