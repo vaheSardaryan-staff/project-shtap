@@ -20,7 +20,7 @@
 # on NFC-normalised, case-folded text (ё→е, Armenian punctuation normalised).
 # YAML single-quoted strings keep backslashes literal; '' is an apostrophe.
 # ---------------------------------------------------------------------------
-version: "2.3.0"
+version: "2.4.0"
 
 stems:
   PAIN:
@@ -198,9 +198,16 @@ concepts:
       hy: ["չի շնչում"]
 
   dyspnea:
-    en: ['short(?:ness)? of breath', 'breathless\w*', 'out of breath', 'can''?t breathe', 'cannot breathe', '(?:difficult\w*|trouble|hard|struggl\w*) (?:to )?breath\w*', 'gasping\w*', 'dyspn\w*', 'can''?t catch (?:my|his|her) breath', 'suffocat\w*', 'barely (?:breath\w*|get air)']
-    ru: ['одышк\w*', 'задыха\w*', '(?:тяжело|трудно|больно) дышать', 'не могу дышать', 'не может дышать', 'нехватк\w* воздуха', 'не хватает воздуха', 'затрудненн\w* дыхани\w*', 'удушь\w*', 'едва (?:могу |может )?дыш\w*']
-    hy: ['շնչահեղձ\w*', 'շնչարգել\w*', 'դժվար(?:ությամբ)? (?:եմ |է )?շնչ\w*', 'չեմ կարողանում շնչել', 'շնչել չեմ կարողանում', 'չի կարողանում շնչել', 'շնչառ\w* դժվար\w*', 'օդ(?:ը)? չի (?:հերիքում|բավականացնում)', 'օդի պակաս\w*', 'խեղդվ\w*', 'հազիվ (?:եմ |է )?շնչ\w*']
+    # Lexicon 2.4: lay and colloquial phrasings added after reviewing ChatGPT suggestions
+    # (tests/data/suggested_phrases.yaml). A negation word inside a phrase ("չի հերիքում",
+    # "не могу вдохнуть", "without stopping for air") stays inside the match, so it is not
+    # read as denying the symptom.
+    en: ['short(?:ness)? of breath', 'breathless\w*', 'out of breath', 'can''?t breathe', 'cannot breathe', '(?:difficult\w*|trouble|hard|struggl\w*) (?:to )?breath\w*', 'gasping\w*', 'dyspn\w*', 'can''?t catch (?:my|his|her) breath', 'suffocat\w*', 'barely (?:breath\w*|get air)',
+         '(?:can''?t|cannot|can not) (?:get|take|catch) a (?:full|deep|proper|good|big) brea?the?', '(?:not|can''?t|cannot) (?:get|getting) enou?gh air', 'breathing (?:feels |is )?(?:like )?(?:a ?lot of |hard )work', '(?:an|such an|a real) effort to brea?the?', '(?:get|got|gets|getting|feel|am|i''?m) winded', '(?:have|having|has) to take (?:big|deep) breaths', '(?:can''?t|cannot) fill (?:my|his|her|their) lungs', 'fighting for (?:air|breath|every breath)', '(?:without )?(?:stop\w*|paus\w*) (?:to catch (?:my|his|her) breath|for (?:air|breath))']
+    ru: ['одышк\w*', 'задыха\w*', '(?:тяжело|трудно|больно) дышать', 'не могу дышать', 'не может дышать', 'нехватк\w* воздуха', 'не хватает воздуха', 'затрудненн\w* дыхани\w*', 'удушь\w*', 'едва (?:могу |может )?дыш\w*',
+         'отдышк\w*', 'не ?(?:могу|может|можем) (?:\w+ )?(?:надыша|отдыша)\w*', 'воздуха (?:\w+ ){0,3}?мало', 'мало воздуха', '(?:не ?(?:могу|может|можем)|не получа\w*) (?:\w+ ){0,2}?вдохн\w*', 'вдохн\w* (?:\w+ )?(?:не ?(?:могу|может)|не получа\w*)', 'дыхани\w* (?:\w+ )?(?:перехватыва|сбива|спира)\w*', '(?:перехватыва|сбива|спира)\w* дыхани\w*', 'запых\w*', '(?:ловлю|ловит|ловят|хватаю|хватает|хватают) (?:ртом )?воздух', '(?:ртом )?воздух (?:ртом )?(?:ловлю|ловит|ловят|хватаю|хватает|хватают)', 'без паузы на вдох\w*', '(?:останавлива\w*|пауз\w*) (?:чтобы |на )(?:вдох\w*|отдыша\w*)']
+    hy: ['շնչահեղձ\w*', 'շնչարգել\w*', 'դժվար(?:ությամբ)? (?:եմ |է )?շնչ\w*', 'չեմ կարողանում շնչել', 'շնչել չեմ կարողանում', 'չի կարողանում շնչել', 'շնչառ\w* դժվար\w*', 'օդ(?:ը)? չի (?:հերիքում|բավականացնում)', 'օդի պակաս\w*', 'խեղդվ\w*', 'հազիվ (?:եմ |է )?շնչ\w*',
+         'շունչ\w* (?:\w+ ){0,3}?կտրվ\w*', '(?:շունչ|օդ|воздух)\w* (?:\w+ ){0,3}?չի (?:հերիքում|բավականացնում|բավարարում|գալիս|մտնում|հասնում)', 'չ(?:եմ|ի|ես|են|ենք) կար(?:ում|ողանում) (?:\w+ ){0,2}?(?:շունչ|օդ)\w* (?:քաշ|առն)\w*', '(?:շունչ|օդ)\w* քաշել չ(?:եմ|ի|ես|են|ենք) կար(?:ում|ողանում)', '(?:շունչ|օդ)\w* չ(?:եմ|ի|ես|են|ենք) կար(?:ում|ողանում) (?:քաշ|առն)\w*', 'չ(?:եմ|ի|ես|են|ենք) կար(?:ում|ողանում) (?:\w+ ){0,2}?(?:շնչ|вдохн|вдыха|дыш)\w*', 'շնչ\w* (?:\w+ ){0,3}?դժվարաց\w*', '(?:շունչ|շնչ)\w* (?:\w+ ){0,3}?դժվար (?:ա|է)(?: դարձել)?', 'շունչ\w* (?:\w+ ){0,2}?քաշ\w* (?:\w+ )?չի ստացվում', 'հևում\w*', 'հևոց\w*', 'շնչակտուր\w*', 'ադիշկ\w*', 'օդիշկ\w*', 'շնչել(?:ուց|իս) (?:\w+ )?նեղվ\w*', 'կանգ (?:եմ |է |ա )?առն\w* (?:որ |որպեսզի )?շունչ (?:քաշ|առն)\w*']
     exemplars:
       en: ["shortness of breath", "difficulty breathing", "can't breathe"]
       ru: ["одышка", "трудно дышать", "не хватает воздуха"]
@@ -781,9 +788,9 @@ modifiers:
     malaria_risk: [fever, chills]
   cues:
     severe:
-      en: ['severe\w*', 'intense\w*', 'excruciat\w*', 'unbearabl\w*', 'terribl\w*', 'worst', 'very bad', 'extreme\w*', 'agoniz\w*', 'really bad', 'crushing', 'heavy', 'a lot of', 'lots of', 'massive', 'heavil\w*', 'sharp', 'barely (?:breathe|breathing|talk|speak)\w*', 'inhaler (?:is not|isn''t|not|doesn''t|does not) (?:help|work)\w*', 'bone (?:is )?(?:sticking|poking|came|coming) (?:out|through)', 'can''?t breathe', 'cannot breathe', 'soak\w* (?:through )?(?:\w+ ){0,2}?(?:pads?|sanitary towels?|towels?)']
-      ru: ['сильн\w*', 'невыносим\w*', 'нестерпим\w*', 'ужасн\w*', 'жутк\w*', 'адск\w*', 'резк(?:ая|ой|ую|ие)', 'острая', 'тяжел(?:ый|ая|ое|ые|ого|ой)', 'обильн\w*', 'ингалятор не помога\w*', 'едва (?:могу |может )?(?:говор|дыш)\w*', 'кость (?:торчит|наружу|прорвала кожу)', 'торчит кость', 'не (?:могу|может) дышать', 'прокладк\w* (?:\w+ )?(?:промока\w*|насквозь)', '(?:промока\w*) (?:\w+ ){0,2}?прокладк\w*']
-      hy: ['ուժեղ\w*', 'սաստիկ\w*', 'անտանելի\w*', 'խիստ\w*', 'ահավոր\w*', 'սարսափելի\w*', 'սուր', 'առատ\w*', 'ծանր', 'շատ ուժեղ', 'ամենա(?:ուժեղ|սաստիկ|վատ|ահավոր)\w*', 'ինհալատոր\w* չի օգնում', 'հազիվ (?:եմ |է )?(?:խոսում|շնչում)', 'ոսկոր\w* դուրս\w*', 'չ(?:եմ|ի) կարողանում շնչել', 'շնչել չ(?:եմ|ի) կարողանում', 'միջադիր\w* (?:\w+ ){0,3}?(?:թրջվ|լցվ)\w*']
+      en: ['severe\w*', 'intense\w*', 'excruciat\w*', 'unbearabl\w*', 'terribl\w*', 'worst', 'very bad', 'extreme\w*', 'agoniz\w*', 'really bad', 'crushing', 'heavy', 'a lot of', 'lots of', 'massive', 'heavil\w*', 'sharp', 'barely (?:breathe|breathing|talk|speak)\w*', 'inhaler (?:is not|isn''t|not|doesn''t|does not) (?:help|work)\w*', 'bone (?:is )?(?:sticking|poking|came|coming) (?:out|through)', 'can''?t breathe', 'cannot breathe', 'soak\w* (?:through )?(?:\w+ ){0,2}?(?:pads?|sanitary towels?|towels?)', 'can''?t (?:even )?finish (?:a |my |his |her )?sentences?', 'fighting for every breath', 'can''?t (?:even )?stand up']
+      ru: ['сильн\w*', 'невыносим\w*', 'нестерпим\w*', 'ужасн\w*', 'жутк\w*', 'адск\w*', 'резк(?:ая|ой|ую|ие)', 'острая', 'тяжел(?:ый|ая|ое|ые|ого|ой)', 'обильн\w*', 'ингалятор не помога\w*', 'едва (?:могу |может )?(?:говор|дыш)\w*', 'кость (?:торчит|наружу|прорвала кожу)', 'торчит кость', 'не (?:могу|может) дышать', 'прокладк\w* (?:\w+ )?(?:промока\w*|насквозь)', '(?:промока\w*) (?:\w+ ){0,2}?прокладк\w*', '(?:двух|пары|нескольких|трех) слов (?:\w+ )?не ?(?:могу|может)', 'не ?(?:могу|может) (?:договорить|закончить|сказать) (?:фразу|предложение)', '(?:встать|подняться) не ?(?:могу|может)', 'не ?(?:могу|может) (?:даже )?(?:встать|подняться)', '(?:ловлю|ловит|хватаю|хватает) (?:ртом )?воздух', '(?:ртом )?воздух (?:ртом )?(?:ловлю|ловит|хватаю|хватает)']
+      hy: ['ուժեղ\w*', 'սաստիկ\w*', 'անտանելի\w*', 'խիստ\w*', 'ահավոր\w*', 'սարսափելի\w*', 'սուր', 'առատ\w*', 'ծանր', 'շատ ուժեղ', 'ամենա(?:ուժեղ|սաստիկ|վատ|ահավոր)\w*', 'ինհալատոր\w* չի օգնում', 'հազիվ (?:եմ |է )?(?:խոսում|շնչում)', 'ոսկոր\w* դուրս\w*', 'չ(?:եմ|ի) կարողանում շնչել', 'շնչել չ(?:եմ|ի) կարողանում', 'միջադիր\w* (?:\w+ ){0,3}?(?:թրջվ|լցվ)\w*', 'երկու բառ (?:\w+ ){0,4}?կանգ (?:եմ |է |ա )?առն\w*', 'չ(?:եմ|ի) կար(?:ում|ողանում) վեր կենա?\w*', 'նախադասություն\w* (?:\w+ )?(?:ասել|ավարտ|վերջացն)\w*']
     mild:
       en: ['mild\w*', 'slight\w*', 'a (?:little|bit)', 'minor']
       ru: ['слаб(?:ая|ый|ое|ые|о)\b', 'небольш\w*', 'легк\w*', 'немного', 'незначительн\w*', 'чуть']
@@ -844,6 +851,12 @@ modifiers:
 negation:
   pre_window: 4
   post_window: 3
+  # New in 2.4. Words that flip a phrase's meaning for the fuzzy layer's polarity
+  # guard only: "i can breathe fine" must not fuzzy-match the exemplar "can't
+  # breathe". They are NOT negation cues ("I can't sleep" is a symptom).
+  fuzzy_polarity:
+    en: ['can''t', 'cant', 'cannot', 'unable', 'couldn''t', 'couldnt']
+    ru: ['немогу']
   pre:
     en: ['no', 'not', 'without', 'denies', 'denied', 'never', 'don''t', 'dont', 'doesn''t', 'doesnt', 'didn''t', 'didnt', 'haven''t', 'havent', 'hasn''t', 'hasnt', 'isn''t', 'isnt', 'aren''t', 'wasn''t', 'nor', 'neither', 'absence', 'negative']
     ru: ['нет', 'не', 'без', 'ни', 'отрицает', 'отсутствует', 'отсутствуют', 'отсутствие']

@@ -149,4 +149,4 @@ Level per language (en / ru / hy); ✗ marks a published level that differs from
 * The Russian and Armenian texts are translations made for this project, not independent originals; English is the external result proper.
 * The 45 vignettes have been public since 2015. Shtap's rules were not built from them, but the authors cannot prove they never read them.
 * The five-to-three level mapping is a choice; it is stated above and was fixed before the run.
-* Run time for all systems: 7.4 s.
+* Run time for all systems: 7.3 s.
