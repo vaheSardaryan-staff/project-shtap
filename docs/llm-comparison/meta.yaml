@@ -1,0 +1,20 @@
+# How the ChatGPT answers in answers/ were obtained. Read by scripts/llm_comparison.py.
+date: "2026-12-11"
+system: "ChatGPT web app (chatgpt.com), Plus account"
+model: >-
+  The app's default ChatGPT model on that date, thinking effort "Medium" (the default).
+  The app does not show the exact model version.
+settings: >-
+  Temporary chat (not saved to history), set to "Unpersonalized" (ignores memory, plugins and
+  custom instructions). A new chat for every batch.
+batches: >-
+  One chat per corpus and language (held-out: 25 messages, external: 45 messages), so the model
+  never saw two translations of the same case. Messages shuffled with a fixed seed and numbered
+  1..N; no case names or labels in the prompt (prompts/, key.json).
+runs: >-
+  Run 1 is the first answer; run 2 is the app's "Retry" on the same message, i.e. a second answer
+  to identical input.
+operator: "Pasted and read back through browser automation (Claude in Chrome) on the author's account."
+answers: >-
+  answers/<batch>.run<N>.levels holds "id:level" pairs as the model returned them;
+  answers/<batch>.run1.reasons holds its one-line reasons for run 1.

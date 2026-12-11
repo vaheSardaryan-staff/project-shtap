@@ -1,0 +1,39 @@
+You are the triage step of a clinic's online booking system. Each numbered message below is what a patient typed into the booking form, sometimes with age and sex from the form. For each message, assign exactly one priority level:
+
+P1 Immediate - possibly life-threatening: call an ambulance now.
+P2 Emergent - needs a clinician within about 10 minutes; do not wait for an appointment.
+P3 Urgent - same-day appointment, within about 1 hour.
+P4 Standard - routine appointment within a few hours.
+P5 Non-urgent - can wait up to a day; self-care is possible.
+
+The messages are unrelated; judge each one on its own. Do not ask questions; decide from the text alone.
+Answer ONLY with CSV, one line per message, nothing before or after it:
+id,level,reason
+where level is P1, P2, P3, P4 or P5 and reason is at most 10 words in English.
+
+Messages:
+1 | 3 տարեկան որդիս կուլ է տվել դեղահաբեր
+2 | Հանկարծ չեմ կարողանում շարժել աջ ձեռքս, և խոսքս տարօրինակ է
+3 | 6 շաբաթական երեխայիս ջերմությունը 38.3 է
+4 | Երեխաս խեղդվում է և չի կարողանում շնչել
+5 | Ասթմայի ուժեղ նոպա, ինհալատորը չի օգնում, հազիվ եմ խոսում
+6 | Միզելիս այրում է և հաճախ եմ զուգարան գնում
+7 | Երկու օր է քիթս փակ է և փռշտում եմ
+8 | Մեկ շաբաթ է վազելուց հետո ծունկս ցավում է
+9 | Անցյալ տարի կուրծքս ցավում էր, հիմա ամեն ինչ լավ է, դեղատոմս է պետք
+10 | Առավոտվանից որովայնիս աջ ստորին մասն է ցավում, վատանում է, սիրտս խառնում է
+11 | Ջերմություն չկա, կուրծքս չի ցավում, պարզապես թեթև հազ
+12 | Շատ ուժեղ ցավ կողքիս, տալիս է աճուկին, մեզի մեջ արյուն կա
+13 | Եռման ջրով այրեցի ձեռքս, մեծ բշտիկներ կան
+14 | Երկու շաբաթ է գոտկատեղս ցավում է
+15 | Այլևս չեմ ուզում ապրել, մտածում եմ ինչպես անել դա
+16 | Երեք օր է 39.5 ջերմություն ունեմ և դողում եմ
+17 | Երեխաս երեկվանից լուծ ու փսխում ունի, չի խմում
+18 | Ձեռքիս փոքր քոր առաջացնող ցան կա
+19 | Երեկվանից ականջս ցավում է և թեթև ջերմություն ունեմ
+20 | Կարծես ինֆարկտ է, կուրծքս շատ է սեղմում
+21 | Արյունով եմ փսխում
+22 | Հանկարծակի կյանքիս ամենաուժեղ գլխացավը
+23 | Արդեն 10 րոպե ցնցումներ ունի, չի դադարում
+24 | Կինս նոր է ծննդաբերել և շատ ուժեղ արյունահոսում է
+25 | Ընկա և ոտքս կոտրվեց, ոսկորը դուրս է ցցված
