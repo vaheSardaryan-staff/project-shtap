@@ -1,5 +1,13 @@
 @import "material-plus-ui/styles.css";
 
+/* Material Plus is built with Tailwind but ships without Tailwind's reset, and a few of its icon buttons (the
+   dialog and snackbar close buttons) rely on it: without it they show the browser's grey button face. This
+   restores just that part. Being in a layer, it loses to every unlayered rule (the library's and ours), so it
+   only ever replaces the browser default. */
+@layer reset {
+  button { background-color: transparent; border-width: 0; border-style: solid; }
+}
+
 /* ------------------------------------------------------------------ theme
    Material Plus derives every MD3 colour role from one source colour: the logo blue. */
 :root {
@@ -110,7 +118,8 @@ code, .code {
 .desktop-only { display: flex; }
 .mobile-only { display: none; }
 @media (max-width: 899px) { .desktop-only { display: none !important; } .mobile-only { display: inline-flex; } }
-@media (max-width: 599px) { .hide-xs { display: none !important; } }
+.show-xs { display: none; }
+@media (max-width: 599px) { .hide-xs { display: none !important; } .show-xs { display: inline; } }
 .account-btn {
   display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 6px; border-radius: 999px;
   color: inherit; font: inherit; cursor: pointer;

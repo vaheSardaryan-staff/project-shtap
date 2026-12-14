@@ -1,6 +1,6 @@
 import { IconAlertTriangle, IconBellRinging, IconLogin, IconShieldCheck, IconStairsUp, IconTags } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { Lang, Level } from "../api/types";
 import { LANDING, LEVEL_OUTCOME } from "../i18n/landing";
 import { LEVEL_TEXT } from "../i18n/patient";
@@ -26,8 +26,10 @@ function DemoCard({ label, level, children }: { label: string; level: Level; chi
 
 export function DemoSection({ lang }: L) {
   return (
-    <section className="landing-section" aria-labelledby="demo-title">
+    <section id="how" className="landing-section" aria-labelledby="demo-title">
+      <div className="section-inner">
       <div className="section-head">
+        <p className="section-eyebrow">{LANDING.howTitle[lang]}</p>
         <h2 id="demo-title">{LANDING.demoTitle[lang]}</h2>
         <p>{LANDING.demoSub[lang]}</p>
       </div>
@@ -42,6 +44,7 @@ export function DemoSection({ lang }: L) {
           <mark className="hl" data-status="present">Кашель</mark> третий день, <mark className="hl" data-status="negated">температуры</mark> нет
         </DemoCard>
       </ul>
+      </div>
     </section>
   );
 }
@@ -71,8 +74,10 @@ export function HeroSteps({ lang }: L) {
 
 export function UrgencyScale({ lang }: L) {
   return (
-    <section className="landing-section" aria-labelledby="scale-title">
+    <section id="levels" className="landing-section" aria-labelledby="scale-title">
+      <div className="section-inner">
       <div className="section-head">
+        <p className="section-eyebrow">{LANDING.navLevels[lang]}</p>
         <h2 id="scale-title">{LANDING.scaleTitle[lang]}</h2>
         <p>{LANDING.scaleSub[lang]}</p>
       </div>
@@ -85,6 +90,7 @@ export function UrgencyScale({ lang }: L) {
           </li>
         ))}
       </ul>
+      </div>
     </section>
   );
 }
@@ -98,8 +104,8 @@ const FEATURES = [
 
 export function ForClinics({ lang }: L) {
   return (
-    <section className="clinics" aria-labelledby="clinics-title">
-      <div className="clinics-grid">
+    <section id="clinics" className="clinics landing-section" aria-labelledby="clinics-title">
+      <div className="section-inner clinics-grid">
         <div>
           <span className="eyebrow-pill">{LANDING.clinicsEyebrow[lang]}</span>
           <h2 id="clinics-title" className="clinics-title">{LANDING.clinicsTitle[lang]}</h2>
@@ -123,22 +129,25 @@ export function ForClinics({ lang }: L) {
 
 /** The disclaimer, as a plain closing line. The emergency numbers are in the red bar at the top. */
 export function LandingNote({ lang }: L) {
-  return <p className="landing-note">{LANDING.disclaimer[lang]}</p>;
+  return <div className="section-inner"><p className="landing-note">{LANDING.disclaimer[lang]}</p></div>;
 }
 
-/** Solid red bar on public pages: what to do in an emergency, before anything else. */
+/** "call {103} or {112}" with each number a phone link. */
+function withPhoneLinks(text: string) {
+  return text.split(/(\{\d+\})/).map((part, i) => {
+    const number = /^\{(\d+)\}$/.exec(part)?.[1];
+    return number ? <a key={i} href={`tel:${number}`}>{number}</a> : <span key={i}>{part}</span>;
+  });
+}
+
+/** Solid red bar on public pages, pinned above the header: what to do in an emergency, before anything else. */
 export function EmergencyBar({ lang }: L) {
-  const parts = LANDING.emergencyBar[lang].split(/(\{\d+\})/);
   return (
     <aside className="emergency-bar" aria-label="Emergency">
       <div className="emergency-bar-inner">
         <IconAlertTriangle size={16} aria-hidden style={{ flex: "none" }} />
-        <span>
-          {parts.map((part, i) => {
-            const number = /^\{(\d+)\}$/.exec(part)?.[1];
-            return number ? <a key={i} href={`tel:${number}`}>{number}</a> : <span key={i}>{part}</span>;
-          })}
-        </span>
+        <span className="hide-xs">{withPhoneLinks(LANDING.emergencyBar[lang])}</span>
+        <span className="show-xs">{withPhoneLinks(LANDING.emergencyShort[lang])}</span>
       </div>
     </aside>
   );
