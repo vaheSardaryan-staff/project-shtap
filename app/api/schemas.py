@@ -5,9 +5,9 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.alerts import Alert
+from app.domain.alerts import Alert, Outcome
 from app.domain.booking import Booking, BookingProgress, RouteAction
 from app.domain.staff import AuditEvent, StaffMember
 from app.domain.triage import COMORBIDITY_KEYS, PatientInfo, TriageInput
@@ -90,6 +90,27 @@ class AcknowledgeRequest(BaseModel):
     """The acknowledging clinician is taken from the access token, never from the body."""
     model_config = ConfigDict(extra="forbid")
     note: Optional[str] = Field(None, max_length=500)
+
+
+class ContactAttemptRequest(BaseModel):
+    """An unanswered call to the patient. The caller is taken from the access token."""
+    model_config = ConfigDict(extra="forbid")
+    note: Optional[str] = Field(None, max_length=500, description="e.g. 'voicemail left'")
+
+
+class ResolveRequest(BaseModel):
+    """How the request ended (closed-loop communication). The clinician is taken from the access token."""
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"outcome": "EMERGENCY_CARE", "note": "Ambulance called; patient on the way to the ED"}]})
+    outcome: Outcome
+    note: Optional[str] = Field(None, max_length=500)
+    safety_net: bool = Field(False, description="The patient was told to call again, or 103 / 112, if worse")
+
+    @model_validator(mode="after")
+    def _other_needs_a_note(self) -> "ResolveRequest":
+        if self.outcome is Outcome.OTHER and not (self.note and self.note.strip()):
+            raise ValueError("explain an 'other' outcome in the note")
+        return self
 
 
 class DutyUpdate(BaseModel):
@@ -260,7 +281,7 @@ class BookingLookupRequest(BaseModel):
 
 
 class ProgressStepOut(_Out):
-    key: Literal["received", "appointment", "notified", "escalated", "handling"]
+    key: Literal["received", "appointment", "notified", "escalated", "handling", "resolved"]
     done: bool
     at: Optional[datetime]
 
@@ -313,6 +334,56 @@ class AlertPolicyOut(BaseModel):
     """The server's escalation timing, so the dashboard shows the real values (they differ in demo mode)."""
     ack_timeouts: Dict[str, float] = Field(description="Seconds to acknowledge, per alert priority")
     max_reminders: int = Field(description="Re-sends at the top of the chain before the alert just stays overdue")
+    min_contact_attempts: int = Field(3, description="Unanswered calls required before closing as 'not reached'")
+
+
+class TelegramStatusOut(BaseModel):
+    """The signed-in clinician's Telegram connection (no chat ID: only the name it was linked to)."""
+    enabled: bool = Field(description="Telegram paging is configured on this server")
+    can_link: bool = Field(False, description="The account is a rostered clinician")
+    linked: bool = False
+    display: Optional[str] = Field(None, description="The Telegram name it is linked to, to check it is yours")
+    linked_at: Optional[datetime] = None
+
+
+class TelegramLinkOut(BaseModel):
+    url: str = Field(description="https://t.me/<bot>?start=<one-time code>")
+    expires_at: datetime
+
+
+class AlertOutcomeOut(BaseModel):
+    code: Outcome
+    by: str = Field(description="Staff ID of the clinician who recorded it")
+    at: datetime
+    note: Optional[str] = None
+    safety_net: bool = False
+
+
+class TimeSummaryOut(BaseModel):
+    median: Optional[float] = Field(None, description="Seconds")
+    p90: Optional[float] = Field(None, description="Seconds; 90% of alerts were faster")
+
+
+class PriorityMetricsOut(BaseModel):
+    raised: int
+    waiting: int = Field(description="Not yet acknowledged")
+    in_progress: int = Field(description="Acknowledged, outcome not yet recorded")
+    resolved: int
+    escalated: int = Field(description="Moved up the on-call chain at least once")
+    overdue: int = Field(description="Waiting past the acknowledgement deadline right now")
+    target_seconds: float = Field(description="Acknowledgement window for this priority")
+    acknowledged_within_target: int
+    time_to_acknowledge: TimeSummaryOut
+    time_to_first_contact: TimeSummaryOut = Field(description="To the first call to the patient, answered or not")
+    time_to_resolve: TimeSummaryOut
+
+
+class AlertMetricsOut(BaseModel):
+    """Response times measured from the moment each alert was raised."""
+    hours: float
+    since: datetime
+    priorities: Dict[str, PriorityMetricsOut]
+    outcomes: Dict[str, int]
 
 
 class AlertOut(BaseModel):
@@ -333,10 +404,13 @@ class AlertOut(BaseModel):
     created_at: datetime
     ack_deadline: Optional[datetime]
     acknowledged_by: Optional[str]
+    contact_attempts: int = Field(0, description="Unanswered calls to the patient so far")
+    outcome: Optional[AlertOutcomeOut] = Field(None, description="Set once the request is resolved")
     history: List[AlertEventOut]
 
     @classmethod
     def from_domain(cls, a: Alert) -> "AlertOut":
+        outcome = a.details.get("outcome")
         return cls(
             alert_id=a.alert_id, priority=a.priority.name, status=a.status.value, title=a.title,
             summary=a.summary, triage_level=a.triage_level, flags=list(a.flags), details=dict(a.details),
@@ -344,6 +418,8 @@ class AlertOut(BaseModel):
             assessment_id=a.assessment_id, assigned_to=a.assigned_to,
             escalation_step=a.escalation_step, created_at=a.created_at,
             ack_deadline=a.ack_deadline, acknowledged_by=a.acknowledged_by,
+            contact_attempts=a.contact_attempts,
+            outcome=AlertOutcomeOut.model_validate(outcome) if outcome else None,
             history=[AlertEventOut.model_validate(e) for e in a.history],
         )
 

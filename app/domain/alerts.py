@@ -23,12 +23,24 @@ class AlertStatus(str, Enum):
     QUEUED = "QUEUED"
     DISPATCHED = "DISPATCHED"
     ESCALATED = "ESCALATED"
-    ACKNOWLEDGED = "ACKNOWLEDGED"
+    ACKNOWLEDGED = "ACKNOWLEDGED"  # a clinician is handling it; escalation stops
     UNASSIGNED = "UNASSIGNED"      # nobody on duty; retried
+    RESOLVED = "RESOLVED"          # the outcome is recorded: the loop is closed
 
     @property
     def is_open(self) -> bool:
-        return self is not AlertStatus.ACKNOWLEDGED
+        """Still waiting for someone to take it (escalation runs only while open)."""
+        return self not in (AlertStatus.ACKNOWLEDGED, AlertStatus.RESOLVED)
+
+
+class Outcome(str, Enum):
+    """How a clinician closed the loop on a call-back or review (closed-loop communication)."""
+    EMERGENCY_CARE = "EMERGENCY_CARE"            # ambulance called, or sent to an emergency department
+    SEEN_TODAY = "SEEN_TODAY"                    # seen or booked the same day
+    APPOINTMENT_BOOKED = "APPOINTMENT_BOOKED"    # a later, routine appointment
+    ADVICE_GIVEN = "ADVICE_GIVEN"                # advice or self-care; no appointment needed
+    NOT_REACHED = "NOT_REACHED"                  # unanswered after the required number of attempts
+    OTHER = "OTHER"                              # explained in the note (duplicate, handled elsewhere…)
 
 
 @dataclass
@@ -65,3 +77,12 @@ class Alert:
 
     def log(self, event: str, detail: str = "") -> None:
         self.history.append(AlertEvent(utcnow(), event, detail))
+
+    @property
+    def contact_attempts(self) -> int:
+        """Unanswered calls to the patient so far."""
+        return sum(e.event == "contact_attempt" for e in self.history)
+
+    def first(self, event: str) -> Optional[datetime]:
+        """When ``event`` first happened, if it has."""
+        return next((e.at for e in self.history if e.event == event), None)
