@@ -1,5 +1,5 @@
 import { MPCard } from "material-plus-ui";
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/AuditPage";
