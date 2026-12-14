@@ -84,6 +84,10 @@ class TemporalityConfig:
     scope_breakers: frozenset
     event_anchors: List[Pattern[str]] = field(default_factory=list)   # births, operations
     event_recent: List[Pattern[str]] = field(default_factory=list)    # units read as "recent"
+    # Lexicon 2.5, ConText "experiencer": family history and a relative's past illness.
+    family_history: List[Pattern[str]] = field(default_factory=list)
+    relative_history: List[Pattern[str]] = field(default_factory=list)
+    relative_targets: frozenset = frozenset()
 
 
 @dataclass
@@ -169,6 +173,10 @@ class Lexicon:
             re.compile(p) for pats in data["vitals"]["temperature_context"].values() for p in pats
         ]
         temp = data.get("temporality") or {}
+        relative_targets = frozenset(temp.get("relative_targets") or ())
+        for key in relative_targets:
+            if not ontology.has(key):
+                raise LexiconError(f"Temporality relative target {key!r} is not in the ontology")
         temporality = TemporalityConfig(
             historical=[compile_bounded(p) for pats in (temp.get("historical") or {}).values() for p in pats],
             current=[compile_bounded(p) for pats in (temp.get("current") or {}).values() for p in pats],
@@ -178,6 +186,11 @@ class Lexicon:
                            for p in pats],
             event_recent=[compile_bounded(p) for pats in (temp.get("event_recent") or {}).values()
                           for p in pats],
+            family_history=[compile_bounded(p) for pats in (temp.get("family_history") or {}).values()
+                            for p in pats],
+            relative_history=[compile_bounded(p) for pats in (temp.get("relative_history") or {}).values()
+                              for p in pats],
+            relative_targets=relative_targets,
         )
         return cls(
             version=str(data["version"]), matchers=matchers, exemplars=exemplars,
