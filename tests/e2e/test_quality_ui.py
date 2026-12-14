@@ -16,7 +16,7 @@ AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-c
 
 def test_knowledge_base_search_tabs_and_languages(page):
     page.goto("/knowledge")
-    expect(page.locator("tbody tr")).to_have_count(67)
+    expect(page.locator("tbody tr")).to_have_count(77)
     page.get_by_label("Search").fill("95666008")
     expect(page.locator("tbody tr")).to_have_count(1)
     expect(page.get_by_text("Weakness of face muscles (finding)")).to_be_visible()
@@ -36,15 +36,19 @@ def test_knowledge_base_search_tabs_and_languages(page):
 CHECKER_TITLE = "Describe the symptoms in your own words"
 
 
-def test_visitor_header_is_minimal(page):
-    """Visitors see the logo, the name and Staff sign in; nothing else competes with the symptom form."""
+def test_visitor_header_links_to_the_landing_sections(page):
+    """Visitors see the logo, links to the page's own sections and Staff sign in; no staff navigation or status."""
     page.goto("/")
     header = page.locator(".app-header")
     expect(header.get_by_role("link", name="Shtap home")).to_be_visible()
     expect(header.get_by_role("link", name="Staff sign in")).to_be_visible()
-    expect(header.get_by_role("navigation")).to_have_count(0)
+    sections = header.get_by_role("navigation", name="Sections")
+    expect(sections.get_by_role("link")).to_have_text(["Symptom check", "How it works", "Urgency levels", "For clinics"])
+    expect(header.get_by_role("navigation", name="Main")).to_have_count(0)  # staff pages are not advertised
     expect(header.get_by_role("status")).to_have_count(0)                  # no server-status pill
-    expect(header.get_by_role("link")).to_have_count(2)
+    sections.get_by_role("link", name="Urgency levels").click()
+    expect(page).to_have_url(re.compile(r"#levels$"))
+    expect(page.get_by_role("heading", name="Five levels of urgency")).to_be_in_viewport()
     page.locator("footer").get_by_role("link", name="Knowledge base").click()
     expect(page).to_have_url(re.compile(r".*/knowledge$"))
     header.get_by_role("link", name="Shtap home").click()
@@ -58,7 +62,8 @@ def test_staff_navigation(page):
     expect(page).to_have_url(re.compile(r".*/knowledge$"))
     nav.get_by_role("link", name="Symptom checker").click()
     expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
-    nav.get_by_role("link", name="Staff dashboard").click()
+    expect(nav.get_by_role("link")).to_have_text(["Alert queue", "Knowledge base", "Symptom checker"])   # work first
+    nav.get_by_role("link", name="Alert queue").click()
     expect(page).to_have_url(re.compile(r".*/staff$"))
 
 
@@ -72,7 +77,13 @@ def test_not_found_page(page):
 def test_mobile_menu(page_factory):
     page = page_factory(width=390, height=844)
     page.goto("/")
-    expect(page.get_by_label("Open menu")).to_have_count(0)                 # visitors have nothing to navigate
+    expect(page.get_by_role("navigation", name="Sections")).to_be_hidden()  # no room for the links on a phone …
+    page.get_by_label("Open menu").click()                                  # … so the same menu button holds them
+    expect(page.get_by_role("navigation", name="Mobile").get_by_role("link")).to_have_text(
+        ["Symptom check", "How it works", "Urgency levels", "For clinics", "Knowledge base", "Staff sign in"])
+    page.get_by_role("navigation", name="Mobile").get_by_role("link", name="Urgency levels").click()
+    expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)  # the menu closes on the way
+    expect(page.get_by_role("heading", name="Five levels of urgency")).to_be_in_viewport()
     login(page, "dr.grigoryan")
     expect(page.get_by_role("navigation", name="Main")).to_be_hidden()      # desktop nav hidden, drawer closed
     expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)
