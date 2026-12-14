@@ -46,8 +46,8 @@ A patient opens the clinic website and describes their symptoms in their own wor
 | Assignment requirement | Where it lives |
 |---|---|
 | NLP over Armenian, Russian, English symptom text | `app/nlp/` (normaliser, language ID, romanized-input reader, tokenizer, extractor, negation, temporality) |
-| Structured medical taxonomy: **SNOMED CT** | `app/knowledge/data/snomed_ct_subset.yaml` (67 concepts + 7 comorbidities), verified against the International Edition by `scripts/snomed_sync.py`, with its IS-A hierarchy in `snomed_ct_hierarchy.yaml`; validated by `app/knowledge/ontology.py` (§6.1) |
-| Custom **rule inference tables** over symptom combinations and **demographics** | `app/knowledge/data/inference_rules.yaml` (72 rules; conditions may use SNOMED CT subsumption, `<< sctid \|term\|`), executed by `app/engine/inference.py` |
+| Structured medical taxonomy: **SNOMED CT** | `app/knowledge/data/snomed_ct_subset.yaml` (77 concepts + 7 comorbidities), verified against the International Edition by `scripts/snomed_sync.py`, with its IS-A hierarchy in `snomed_ct_hierarchy.yaml`; validated by `app/knowledge/ontology.py` (§6.1) |
+| Custom **rule inference tables** over symptom combinations and **demographics** | `app/knowledge/data/inference_rules.yaml` (85 rules; conditions may use SNOMED CT subsumption, `<< sctid \|term\|`), executed by `app/engine/inference.py` |
 | Clinical risk priority output | P1–P5, score 0–100, max wait, flags, full score breakdown (`app/engine/triage_service.py`) |
 | Priority router that **intercepts the booking loop** | `app/orchestration/router.py` + `app/orchestration/booking.py` |
 | **Alerts on-duty staff via high-priority notification queues** | `app/orchestration/notifications.py` (priority queue, escalation), live dashboard via SSE |
@@ -60,9 +60,9 @@ A patient opens the clinic website and describes their symptoms in their own wor
 | | |
 |---|---|
 | Backend code | ~5,000 lines of Python in `app/` |
-| Knowledge base | 67 SNOMED CT concepts (verified against the 2026-07-01 International Edition; 237-concept IS-A hierarchy), 72 rules, 958 lexicon matchers, 26 morphological stems |
+| Knowledge base | 77 SNOMED CT concepts (verified against the 2026-07-01 International Edition; 283-concept IS-A hierarchy), 85 rules, 1,158 lexicon matchers, 27 morphological stems |
 | Frontend | ~3,400 lines of TypeScript/React (without tests) |
-| Tests | 970 backend (pytest) + 96 browser (Playwright E2E) + 33 frontend unit (Vitest), plus a load test, the evaluation and the threshold tuning; branch coverage ~96% |
+| Tests | 1,266 backend (pytest) + 99 browser (Playwright E2E) + 54 frontend unit (Vitest), plus a load test, the evaluation and the threshold tuning; branch coverage ~96% |
 | Held-out agreement | **61/75** inputs agree with reference levels assigned by the authors in the blind run (25 vignettes × 3 languages; 95% CI 66.7–94.7% by vignette bootstrap); 35/36 reference-urgent inputs flagged P1/P2 (v1: 32/75). 63/75 after two disclosed fixes (not blind; REPORT §6.9) |
 | Speed | Triage call about 1.3 ms p50 (single thread, Apple M5, no HTTP/DB; the CLI demo shows ~3 ms because it includes first-call overhead). HTTP: ~365–460 requests/s on one process with SQLite. Booking → alert on dashboard: p50 ≈ 0.1 s, p95 ≈ 0.55 s under that load. Exact figures of the last run: `docs/evaluation.md` §6 and `scripts/load_test.py` |
 
@@ -167,6 +167,7 @@ persistence/    implements the ports with SQLAlchemy
 | `core/security.py` | scrypt password hashing, JWT create/decode (HS256), dummy hash against user enumeration |
 | `core/ratelimit.py` | Sliding-window rate limiter (per IP + path) for public endpoints |
 | `core/middleware.py` | Plain ASGI middleware: request IDs, access log, security headers, Content-Security-Policy |
+| `core/logsafety.py` | Log hygiene: the HTTP client's per-request lines are off and a filter on every handler masks anything shaped like a bot token, so the Telegram token never reaches a log line |
 | **`domain/`** | |
 | `domain/triage.py` | `TriageInput`, `PatientInfo`, `Assessment` (the full explainable result) and its parts |
 | `domain/booking.py` | `Booking`, `BookingStatus`, `RouteAction`, `RoutingDecision`, `Appointment` |
@@ -178,10 +179,10 @@ persistence/    implements the ports with SQLAlchemy
 | `knowledge/ontology.py` | SNOMED CT subset, **Verhoeff check-digit** validation of every SCTID, lookups by key or code, **IS-A hierarchy**: `is_a`, `ancestors`, `parents`, ECL `expand("<< sctid \|term\|")` |
 | `knowledge/lexicon.py` | Compiles `lexicon.yaml` into regex matchers (phrase + proximity), modifiers, negation, temporality, demographics, stopwords |
 | `knowledge/rules.py` | Typed model of `inference_rules.yaml`: levels, weights, conditions, effects; strict validation |
-| `knowledge/data/snomed_ct_subset.yaml` | 67 concepts (SCTID, FSN, body system, hy/ru/en terms) + 7 comorbidities |
+| `knowledge/data/snomed_ct_subset.yaml` | 77 concepts (SCTID, FSN, body system, hy/ru/en terms) + 7 comorbidities |
 | `knowledge/data/snomed_ct_hierarchy.yaml` | Generated by `scripts/snomed_sync.py`: release FSN, direct parents and all ancestors of each concept (2026-07-01 International Edition) |
 | `knowledge/data/lexicon.yaml` | How each concept is *said* in 3 languages: stems, matchers, exemplars, modifiers, negation, temporality, demographics, vitals |
-| `knowledge/data/inference_rules.yaml` | Levels, acuity weights, modifier adjustments, scoring constants, 72 rules with rationales |
+| `knowledge/data/inference_rules.yaml` | Levels, acuity weights, modifier adjustments, scoring constants, 85 rules with rationales |
 | **`nlp/`** | |
 | `nlp/normalizer.py` | Unicode NFC, lower-case, Armenian in-word marks, punctuation mapping, ё→е |
 | `nlp/language.py` | Script-based language identification (Armenian / Cyrillic / Latin), mixed-language flag |
@@ -200,36 +201,41 @@ persistence/    implements the ports with SQLAlchemy
 | `orchestration/notifications.py` | `AlertService`: priority queue, dispatcher, watchdog, escalation, retry of unassigned, optimistic read-modify-write; notification channels |
 | `orchestration/staff.py` | `select_responder()` (escalation chain logic) + demo roster |
 | `orchestration/events.py` | In-process `EventBus` for live updates (bounded queues, resync on overflow) |
+| `orchestration/telegram.py` | **Connect Telegram**: `TelegramBot` (Bot API calls, errors without the token), `TelegramLinks` (one-time link codes, redeeming `/start <code>`, `/stop`, where to page a clinician), `TelegramPoller` (long polling for the bot's messages) |
 | `orchestration/accounts.py` | Authentication (timing-safe) and demo seeding |
 | **`persistence/`** | |
-| `persistence/db.py` | SQLAlchemy models (6 tables), `UTCDateTime` type, `Database` (engine, sessions, SQLite pragmas) |
+| `persistence/db.py` | SQLAlchemy models (8 tables, including the Telegram links and their hashed one-time codes), `UTCDateTime` type, `Database` (engine, sessions, SQLite pragmas) |
 | `persistence/repositories.py` | SQL implementations of the ports; maps rows ↔ domain objects |
 | **`api/`** | |
 | `api/schemas.py` | **The only Pydantic models**: request validation + response DTOs (`from_attributes` / `from_domain`) |
 | `api/deps.py` | FastAPI dependencies: services, `current_user`, `require_roles`, `staff_only`, `admin_only`, `public_rate_limit` |
-| `api/routers/*.py` | One router per resource: `triage`, `bookings`, `alerts`, `staff`, `auth`, `events` (SSE), `knowledge`, `ops` |
+| `api/routers/*.py` | One router per resource: `triage`, `bookings`, `alerts`, `staff`, `auth`, `events` (SSE), `knowledge`, `telegram` (connect / disconnect your own Telegram), `ops` |
 
 ### Frontend: `frontend/src/`
 
 | File | What it does |
 |---|---|
-| `main.tsx` | Entry: fonts (Inter, Noto Serif, Noto Serif Armenian, Noto Sans Armenian), styles, saved colour scheme, `MPTooltipProvider`, `MPSnackbarProvider` (toasts), router, `AuthProvider` |
+| `main.tsx` | Entry: fonts (Montserrat, Inter, Noto Sans Armenian), styles, saved colour scheme, `MPTooltipProvider`, `MPSnackbarProvider` (toasts), router, `AuthProvider` |
 | `App.tsx` | Routes: `/`, `/login`, `/staff`, `/knowledge`, `/audit`, 404 |
 | `theme/theme.ts` | Level and priority colour mapping, level texts |
 | `theme/scheme.ts` | Light/dark toggle via Material Plus's `data-mp-scheme` attribute, remembered per browser |
-| `app.css` | Imports Material Plus; base source colour; five triage-level colours for both schemes; layout helpers |
-| `brand.css` | Brand layer loaded after `app.css`: overrides the Material Plus colour roles with the brand blue (`#1f4ed8`), warm page background, serif headings, landing and result-dialog styles; light and dark; every text/background pair checked for WCAG AA |
+| `app.css` | Imports Material Plus (plus the small button reset it expects); base source colour; five triage-level colours for both schemes; layout helpers |
+| `brand.css` | Brand layer loaded after `app.css`: the Material Plus colour roles in the brand blue (`#2563EB`), Montserrat headings, the pinned emergency bar and header, the landing page (hero photograph, form card, sections, footer), the public form controls, the dashboard cards; light and dark; every text/background pair checked for WCAG AA |
 | `components/ui.tsx` | `Tag` (read-only status label), `PageHead`, `usePhone()` |
+| `components/form.tsx` | The public pages' own form controls: native `input`, `textarea`, `select` and `details` with the label above each field, help and error text read with the field, a solid button with a loading state, toggle chips |
+| `components/TelegramConnect.tsx` | *Connect Telegram* on the dashboard: QR code and link to the clinic's bot, waits for *Start*, shows the linked Telegram name, *Disconnect* |
 | `api/types.ts` | TypeScript mirror of the backend DTOs |
 | `api/client.ts` | `fetch` wrapper: base URL, auth header, readable `ApiError`s |
 | `api/sse.ts` | Server-Sent Events over `fetch` (spec parser + reconnect with back-off) |
 | `auth/AuthContext.tsx` | Session in `sessionStorage`, login/logout, expiry, **synchronous** token for the client |
 | `auth/RequireAuth.tsx` | Route guard (UX only; the server enforces permissions) |
 | `hooks/useLiveAlerts.ts` | REST snapshot + live SSE merge for alerts and roster |
+| `hooks/useDesktopAlerts.ts` | Opt-in sound and system notifications for critical and high alerts, with no patient details |
+| `components/ResponsePanel.tsx` | Response times per priority for the last 24 h (`GET /alerts/metrics`) |
 | `i18n/patient.ts` | Patient UI strings in hy/ru/en + example sentences, patient-detail and conflict texts |
 | `i18n/landing.ts` | Landing-page strings in hy/ru/en (headline, steps, sample messages, urgency scale, section for clinics) |
 | `i18n/track.ts` | "Check my request" strings in hy/ru/en (stage titles, headlines, clinician roles) |
-| `components/Layout.tsx` | App shell: header (visitors: logo, *Check my request*, *Staff sign in*; staff: nav, server status, user menu, burger + drawer on mobile), footer with knowledge base and theme toggle |
+| `components/Layout.tsx` | App shell: the emergency bar and header pinned together (the bar on every page except the staff work pages); the same header layout for everyone: logo, text links (visitors: the landing sections; staff: Alert queue, Audit log for admins, Knowledge base, Symptom checker), actions on the right (visitors: *Check my request*, *Staff sign in*; staff: server status, account menu), one menu button below 1024 px; footer with patient links, the emergency numbers and the theme toggle |
 | `components/Landing.tsx` | Landing sections around the symptom form: numbered steps, sample messages as the engine reads them, the five urgency levels, a section for clinics, a closing note |
 | `components/ResultCard.tsx` | Assessment result: verdict, booking outcome, advice, the patient details given and which of them a rule used, contradictions to check, findings, pipeline, reasoning |
 | `components/HighlightedText.tsx` | The patient's own text with the understood words marked (present / negated / past / approximate) |
@@ -255,12 +261,15 @@ persistence/    implements the ports with SQLAlchemy
 | `scripts/snomed_sync.py` | Checks the SNOMED CT subset against the International Edition (FHIR terminology server) and writes `snomed_ct_hierarchy.yaml`; `--check` reports drift |
 | `scripts/load_test.py` | Concurrency test: 550 requests + 10 live dashboards |
 | `scripts/e2e_demo.py` | One-shot browser run of the demo flow |
+| `scripts/screenshots.py` | Re-captures the eight README screenshots (`make screenshots`) |
+| `scripts/manage_staff.py` | A clinic's team: add clinicians and administrators, change passwords, deactivate leavers |
+| `scripts/telegram_setup.py` | Telegram paging setup: checks the bot, lists who pressed Start, sends a test page; never prints the token |
 | `scripts/demo.py` | Command-line triage |
 | `docs/` | This guide, architecture, ADRs, evaluation report, threshold-tuning report (`tuning.md`), project report (`REPORT.md`), defence guide, screenshots |
 | `Dockerfile`, `docker-compose.yml` | Multi-stage image (Node build → Python runtime); API + PostgreSQL |
 | `deploy/ovh/deploy.sh` | One-command deploy of the public demo to a VPS with Docker, nginx and certbot (§16) |
 | `deploy/ovh/nginx-shtap.conf` | nginx site template: reverse proxy to the container, unbuffered SSE location |
-| `.github/workflows/ci.yml` | CI: lint, types, tests, coverage gate, evaluation, frontend, E2E, load test, Docker build |
+| `.github/workflows/ci.yml` | CI: lint, types, tests, coverage gate, evaluation, frontend, E2E, load test, Docker build; then deploy to the public demo from `main` |
 | `Makefile` | Every command in one place (§16) |
 | `pyproject.toml`, `requirements*.txt` | Python tool settings (pytest, coverage, ruff, mypy) and dependency lists (runtime, dev, optional HuggingFace) |
 | `.env.example` | Template for the environment variables (§13) |
@@ -356,7 +365,7 @@ sequenceDiagram
 
 **11. Routing (`orchestration/router.py`)**: P1 → `EMERGENCY_INTERCEPT`, booking intercepted, alert priority **CRITICAL**.
 
-**12. Booking (`orchestration/booking.py`)**: status `INTERCEPTED_EMERGENCY`, no appointment slot. The message is in Armenian: «Հնարավոր է կյանքին սպառնացող վիճակ։ Անմիջապես զանգահարեք շտապ օգնություն (911 / 103)…». The booking (with the full assessment), its alert and the audit entries `booking.created` and `alert.created` are committed in **one transaction** (§9.2).
+**12. Booking (`orchestration/booking.py`)**: status `INTERCEPTED_EMERGENCY`, no appointment slot. The message is in Armenian: «Հնարավոր է կյանքին սպառնացող վիճակ։ Անմիջապես զանգահարեք շտապ օգնություն (103 / 112)…». The booking (with the full assessment), its alert and the audit entries `booking.created` and `alert.created` are committed in **one transaction** (§9.2).
 
 **13. Alert (`orchestration/notifications.py`)**: `Alert(CRITICAL, "P1 IMMEDIATE · ACS_PATHWAY")` with `details` (coded findings in English, age, the patient's name, phone and original words). It is stored as `QUEUED` in that same transaction; only after the commit does `schedule()` push it to every open dashboard and put it on the dispatch queue. The dispatcher picks the responder: CRITICAL alerts skip nurses (min rank 2) → **Dr. Grigoryan (D-01)**, who also speaks Armenian. Status `DISPATCHED`, acknowledgement deadline now + 60 s.
 
@@ -378,10 +387,10 @@ Each concept has:
   body_system: cardiovascular
   terms: {en: "Chest pain", ru: "Боль в груди", hy: "Կրծքավանդակի ցավ"}
 ```
-* **67 concepts** from SNOMED CT [1] across 17 body systems (neurological 15, respiratory 8, GI 8 …) plus **7 comorbidities** (diabetes, hypertension, heart disease, asthma, COPD, immunocompromised, pregnancy).
+* **77 concepts** from SNOMED CT [1] across 18 body systems (neurological 16, respiratory 8, GI 8 …) plus **7 comorbidities** (diabetes, hypertension, heart disease, asthma, COPD, immunocompromised, pregnancy).
 * **Validation:** every SCTID must be 6–18 digits with no leading zero, have a concept partition (`00`, or `10` for a long-format concept from a namespace, such as 154091000119106 |Decline in functional status|, which the International Edition contains), and have a valid **Verhoeff check digit** [19] (the checksum SNOMED uses). Keys and codes must be unique, and all 3 translations must exist.
 * **Checked against the release.** A check digit only catches typos, not a *wrong* concept. `scripts/snomed_sync.py` asks a FHIR R4 terminology server (default https://tx.fhir.org/r4, which serves the International Edition) for every concept. `CodeSystem/$lookup` confirms that the concept is active and that its FSN equals the subset's. `ValueSet/$expand` with the ECL constraint `>> sctid` returns its ancestors. The first run (2026-07-01 edition) found 7 problems: Otalgia 16001004 is inactive (→ Pain of ear 301354004); 50582007 is *Hemiplegia* (→ Hemiparesis 20022000); 280816001 is *Facial palsy* (→ Weakness of face muscles 95666008); and four FSNs had different wording. `make snomed-check` repeats the comparison and exits non-zero on any drift.
-* **IS-A hierarchy** (`snomed_ct_hierarchy.yaml`, generated): each concept's direct parents and transitive ancestors up to 138875005 |SNOMED CT Concept|, 237 ancestor concepts in all, with their preferred terms. At start-up the app checks that every concept has an entry, sits under 404684003 |Clinical finding| and has the release's FSN. `ontology.is_a()`, `ancestors()`, `parents()` and `expand("<< sctid |term|")` use it. The API returns `is_a` and `ancestors` per concept, and the Knowledge page shows the parents.
+* **IS-A hierarchy** (`snomed_ct_hierarchy.yaml`, generated): each concept's direct parents and transitive ancestors up to 138875005 |SNOMED CT Concept|, 283 ancestor concepts in all, with their preferred terms. At start-up the app checks that every concept has an entry, sits under 404684003 |Clinical finding| and has the release's FSN. `ontology.is_a()`, `ancestors()`, `parents()` and `expand("<< sctid |term|")` use it. The API returns `is_a` and `ancestors` per concept, and the Knowledge page shows the parents.
 
 ### 6.2 Lexicon: `lexicon.yaml` + `lexicon.py`
 
@@ -433,7 +442,7 @@ Negative look-aheads avoid traps: `голов(?!окруж)` stops "голово
 
 **Scoring constants**: burden factor 0.15, burden cap 15, context cap 10, semantic weight factor 0.85, lexicon confidence 0.95.
 
-**72 rules** (36 syndrome, 21 demographic, 13 red flag, 2 vital). Each has conditions, effects and a written **clinical rationale**:
+**85 rules** (46 syndrome, 22 demographic, 15 red flag, 2 vital). Each has conditions, effects and a written **clinical rationale**:
 ```yaml
 - id: NEURO_STROKE_MULTI
   title: "Suspected stroke (≥2 FAST signs)"
@@ -548,6 +557,7 @@ An adaptation of NegEx [2] (trigger cues with a limited scope, pseudo-triggers a
 * **Pseudo-negation:** a cue followed by a pseudo word is ignored, because it expresses persistence or inability, not absence: "doesn't **go away**", «**չի անցնում**», "**не могу** дышать".
 * **Safety bias:** because "and" ends the scope, "no fever **and** chest pain" reports chest pain as **present**. When a sentence is ambiguous, the system chooses over-triage.
 * **Russian «и» in a negated list** (lexicon 2.3) counts only when the earlier noun is not nominative: «Боли в животе и температуры нет» (genitive) negates both, «боль в груди и температуры нет» keeps the chest pain. A list cue must end the clause.
+* **A cue inside another finding's phrase** (lexicon 2.5) negates nothing else: in «**не** чувствую ног после падения» the «не» belongs to «не чувствую ног» (numbness), so the fall stays present.
 * **Relative clauses** are skipped: «Температура, **которая была вначале,** уже прошла» negates the fever. **Armenian «առանց»** ("without") negates only the next word, so «առանց արյան լուծ» ("diarrhoea without blood") keeps the diarrhoea.
 
 ### 7.6 Semantic fallback (`semantic.py`)
@@ -574,6 +584,11 @@ A simplified form of the temporality part of ConText [3]: cue words decide wheth
 | "Severe bleeding after giving birth **2 weeks ago**" | present: the time phrase dates the birth (event anchor) |
 | "Chest pain after my operation **3 years ago**" | past history: only recent (weeks) phrases are re-read |
 | "A woman with a **history of** asthma **has** shortness of breath" | asthma context only; breathlessness → present (lexicon 2.3: the main verb ends a "history of" phrase) |
+| "My father **died of** a heart attack, I want a cholesterol test" | heart attack → history (lexicon 2.5: a relative's past illness) |
+| "My mother had a stroke **an hour ago**" | present: "an hour ago" is a current cue |
+| "My husband had a seizure" | present: a relative's symptom is never made history |
+
+**Family history** (lexicon 2.5), the *experiencer* property of ConText [3]. `family_history` cues ("family history", "runs in the family", «наследственн…», «ժառանգական») make every finding in the segment history. `relative_history` cues, a parent, grandparent, sibling, aunt or uncle with a past-tense verb ("my father died", «у отца был», «մայրս … տարել է»), do so only for `relative_targets`: the diagnoses people name, heart attack and stroke. A spouse or child is not in the list, because people book appointments for them, and a symptom is never a target. Current cues still win, and lexicon 2.5 adds minutes, hours and days ago, "just now" and "last night" to them.
 
 **Event anchors** (lexicon 2.1): a recent time phrase (weeks) within three words after, or two words before, a birth or an operation (gave birth, после родов, ծննդաբերելուց, surgery, операции, վիրահատ…) says when that event happened, so it does not make the symptom historical. Armenian puts the time first («երկու շաբաթ առաջ ծննդաբերելուց հետո»), hence both directions. Phrases in months or years keep their past-history reading. Safety bias: when in doubt, the symptom stays current.
 
@@ -622,7 +637,7 @@ if a floor raised the level: score = max(score, that level's min_score)
 
 | Level | Action | Booking | Alert |
 |---|---|---|---|
-| P1 | `EMERGENCY_INTERCEPT` | **stopped**; patient told to call 911 / 103 | CRITICAL |
+| P1 | `EMERGENCY_INTERCEPT` | **stopped**; patient told to call 103 / 112 | CRITICAL |
 | P2 | `CLINICIAN_CALLBACK` | **paused**; call-back within 10 min | HIGH |
 | P3 | `FAST_TRACK` | same-day slot (+30 min, physician) | NORMAL (heads-up) |
 | P4 | `STANDARD_BOOKING` | standard slot (+3 h) | none |
@@ -654,10 +669,14 @@ stateDiagram-v2
   UNASSIGNED --> DISPATCHED: someone starts a shift / watchdog retry
   DISPATCHED --> ESCALATED: deadline passed
   ESCALATED --> ESCALATED: deadline passed again (next rank)
-  DISPATCHED --> ACKNOWLEDGED
+  DISPATCHED --> ACKNOWLEDGED: I'm handling this, or a first call
   ESCALATED --> ACKNOWLEDGED
   UNASSIGNED --> ACKNOWLEDGED
   QUEUED --> ACKNOWLEDGED
+  ACKNOWLEDGED --> ACKNOWLEDGED: unanswered call (contact_attempt)
+  ACKNOWLEDGED --> RESOLVED: outcome recorded
+  DISPATCHED --> RESOLVED: outcome recorded at once (also acknowledges)
+  RESOLVED --> [*]
 ```
 
 * **Priority queue:** `asyncio.PriorityQueue` of `(priority, sequence, alert_id)`. CRITICAL (0) before HIGH (1) before NORMAL (2), first-in-first-out within a priority.
@@ -669,8 +688,16 @@ stateDiagram-v2
   * **retries UNASSIGNED** alerts, so an alert raised while nobody was on duty is delivered as soon as someone starts a shift (a v1 bug).
 * **Shift start:** `PATCH /staff/{id}` with `on_duty=true` also triggers an immediate retry.
 * **Crash recovery:** on start-up, every `QUEUED` and `UNASSIGNED` alert is re-queued from the database. Because the booking and its alert are committed together (§9.2), every intercepted booking has a recoverable alert. Overdue `DISPATCHED` alerts are escalated by the watchdog. This was tested by restarting the Docker container.
-* **Side effects after commit:** notification channels (log, optional webhook with retries) run only after the state change is saved.
+* **Side effects after commit:** notification channels run only after the state change is saved: the log, an optional webhook with retries, and optional **Telegram** paging (`TelegramChannel`). A failing channel is recorded as `alert.channel_error` and never stops the others or the dashboard.
+* **Telegram paging:** only CRITICAL and HIGH alerts (normal ones stay on the dashboard: alarm fatigue), only to clinicians who connected their Telegram (or are mapped by hand in `TRIAGE_TELEGRAM_CHAT_IDS`), on every dispatch, escalation and reminder.
+* **Connect Telegram** (Telegram's *deep linking*): *Connect Telegram* on the dashboard asks `POST /telegram/link` for a one-time code and shows `https://t.me/<bot>?start=<code>` as a link and a QR code. Pressing *Start* in the bot sends `/start <code>`; `TelegramPoller` fetches it by long polling (outbound requests only, so it works behind nginx and on a laptop) and `TelegramLinks` redeems it. The code is random (192 bits), single use, expires after 10 minutes and is stored only as a SHA-256 hash, bound to the clinician who asked for it. Group chats and messages older than a code's lifetime are ignored. The dashboard shows the Telegram name it was linked to, so the clinician can check it is theirs; *Disconnect* (`DELETE /telegram/link`) or `/stop` in the chat removes it. Links and unlinks are audited; the clinician's own link takes precedence over the hand-made mapping. The message is the priority, the time left, a link and the alert reference: no name, phone, words or findings, because a chat is a third party and a phone can show it on a locked screen. Acknowledging stays on the signed-in dashboard, so identity comes from the account, not from a chat. The bot token is part of Telegram's URL, so errors are re-raised without it, the HTTP client's request logging is off, and a log filter masks anything shaped like a token (`core/logsafety.py`); all three are tested.
 * **Acknowledgement** is idempotent: the second click changes nothing, and the identity comes from the token.
+* **Closing the loop** (closed-loop communication: an alert is *sent, received, acknowledged and acted upon*):
+  * `record_attempt()` logs an unanswered call (`contact_attempt` in the history). Calling is handling, so it acknowledges an open alert.
+  * `resolve(outcome, note, safety_net)` sets `RESOLVED` and stores the outcome in `details.outcome` (code, who, when, note, whether safety-net advice was given). The codes follow the NHS Wales 111 final outcomes: `EMERGENCY_CARE`, `SEEN_TODAY`, `APPOINTMENT_BOOKED`, `ADVICE_GIVEN`, `NOT_REACHED`, `OTHER`. Resolving an alert nobody took yet acknowledges it too. Idempotent once resolved.
+  * **Never closed silently:** `NOT_REACHED` needs `TRIAGE_MIN_CONTACT_ATTEMPTS` (default 3, as in NHS 111 and GP call-back practice) logged calls, and on a critical or high alert a note on what was done next; `OTHER` needs a note. A breach is `AlertStateError` (HTTP 409).
+  * Escalation and dispatch treat a resolved alert like an acknowledged one: nobody is paged. The patient's tracker adds a final *dealt with* step, never the outcome itself.
+* **Metrics** (`metrics(hours)`, `GET /alerts/metrics`): per priority, alerts raised, waiting, in progress, resolved, escalated and overdue; median and 90th percentile of time to acknowledge, to first contact (the first call, answered or not: the NHS 111 call-back clock) and to resolve, all measured from when the alert was raised; how many were acknowledged within their window; and the outcome mix.
 
 **Optimistic read-modify-write** (`_mutate`): load the alert → apply the change → `save()` with a version check → on `ConcurrencyError`, reload and re-apply (up to 5 times). If the alert is already acknowledged, the change becomes a no-op. This guarantees an acknowledgement can never be overwritten by a dispatch that started earlier (tested deterministically).
 
@@ -680,6 +707,7 @@ Each SSE client subscribes and gets a bounded `asyncio.Queue` (100). Every alert
 ### 9.5 Accounts (`accounts.py`)
 * `authenticate()` always runs a password hash, even for unknown users (a dummy hash), so response time doesn't reveal which usernames exist. Both successful and failed logins are audited.
 * `seed_demo()` (dev only): creates the 5-person roster plus 6 accounts with the demo password.
+* **A real team** (`scripts/manage_staff.py`, which calls `AccountService`): `create_clinician` adds a roster entry and its account together (role → step in the on-call chain: nurse 1, physician 2, senior physician 3; languages from hy/ru/en; off shift until they start one), `create_admin`, `set_password` and `set_active`. Deactivating blocks sign-in and ends the shift, so no alert is routed to someone who left, while the roster entry and history stay for the audit trail. Passwords need at least 10 characters and must not contain the username (length over complexity rules, NIST SP 800-63B). Every change is audited with the actor `cli`.
 
 ---
 
@@ -767,6 +795,9 @@ New history events are inserted in the same transaction. The audit log is append
 | GET | `/api/v1/bookings`, `/bookings/{id}` | staff | List (summary, no text) / full booking |
 | GET | `/api/v1/alerts?status=`, `/alerts/{id}` | staff | Alert feed (open first, most urgent first) / one alert |
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user**; body `{note}` only |
+| POST | `/api/v1/alerts/{id}/attempts` | rostered clinician | Log an unanswered call; body `{note}`; 409 once resolved |
+| POST | `/api/v1/alerts/{id}/resolve` | rostered clinician | Record the outcome; body `{outcome, note, safety_net}`; 409 if closing too early, 422 for `OTHER` without a note |
+| GET | `/api/v1/alerts/metrics?hours=24` | staff | Response times and outcomes per priority |
 | GET | `/api/v1/events` | staff | Live stream (`text/event-stream`) |
 | GET | `/api/v1/staff?on_duty=` | staff | Roster |
 | PATCH | `/api/v1/staff/{id}` | staff (self) or admin | Duty status (`{"on_duty": true}` also retries unassigned alerts) |
@@ -842,10 +873,16 @@ All settings are environment variables (`app/core/config.py`; template in `.env.
 | `TRIAGE_SEMANTIC_THRESHOLD` | 0.62 / 0.96 (tuned, `docs/tuning.md`) | fuzzy-match cut-off |
 | `TRIAGE_TRANSFORMER_DIR` | empty (HF Hub cache) | folder with the MiniLM ONNX model and tokenizer; the HF Docker image sets `/srv/models/minilm` |
 | `TRIAGE_REVIEW_CONFIDENCE` | 0.75 | below → nurse review |
-| `TRIAGE_EMERGENCY_NUMBER` | `911 / 103` | shown to patients (Armenia) |
+| `TRIAGE_EMERGENCY_NUMBER` | `103 / 112` | shown to patients (Armenia) |
 | `TRIAGE_ACK_TIMEOUT_CRITICAL/HIGH/NORMAL` | 60 / 300 / 1800 | seconds before escalation |
 | `TRIAGE_ESCALATION_INTERVAL` | 5 | watchdog period (s) |
-| `TRIAGE_ALERT_WEBHOOK_URL` | none | POST alerts to a pager/SMS/Telegram bridge |
+| `TRIAGE_ALERT_WEBHOOK_URL` | none | POST alerts to a pager/SMS bridge |
+| `TRIAGE_MIN_CONTACT_ATTEMPTS` | `3` | Unanswered calls required before *could not reach the patient* |
+| `TRIAGE_TELEGRAM_BOT_TOKEN` | none | Turns on Telegram paging for critical and high alerts |
+| `TRIAGE_TELEGRAM_CHAT_IDS` | none | Optional hand-made mapping, `STAFF_ID=chat_id` pairs, e.g. `N-01=123456789`; a clinician's own *Connect Telegram* link takes precedence |
+| `TRIAGE_TELEGRAM_BOT_USERNAME` | asked from Telegram | The bot's username for the connect link (saves one call at start-up) |
+| `TRIAGE_TELEGRAM_POLL` | `true` | Fetch the bot's messages (needed for *Connect Telegram*); turn off when another process already reads them |
+| `TRIAGE_PUBLIC_URL` | `http://localhost:8000` | Dashboard address used in Telegram pages |
 | `TRIAGE_FRONTEND_DIST` | `frontend/dist` | built SPA location |
 | `TRIAGE_LOG_LEVEL` | `INFO` | |
 
@@ -854,14 +891,14 @@ All settings are environment variables (`app/core/config.py`; template in `.env.
 ## 14. Frontend
 
 ### Stack
-React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 6, **Material Plus** (Material Design 3 components on Base UI, re-themed in `brand.css`), Tabler icons, and the Inter, Noto Serif, Noto Serif Armenian and Noto Sans Armenian fonts bundled locally (no CDN, so the CSP stays strict). Tests use Vitest + Testing Library + jsdom.
+React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Router 7, **Material Plus** (Material Design 3 components on Base UI, re-themed in `brand.css`) for the staff screens and dialogs, our own native form controls (`components/form.tsx`) on the public forms, Tabler icons, and the Montserrat (headings), Inter (text) and Noto Sans Armenian fonts bundled locally (no CDN, so the CSP stays strict). Tests use Vitest 4 + Testing Library + jsdom. `npm audit` reports no known vulnerabilities (production and development dependencies).
 
 ### Pages
 | Route | Page | Who |
 |---|---|---|
-| `/` | **Symptom checker**, under a red emergency bar (tap-to-call 103 / 911): the headline and three numbered steps beside one form (text, examples, optional patient details) and one button, *Check urgency*. Below: example messages, the five urgency levels as a reference table, and a section for clinics. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. A booking outcome shows the request's reference (`BKG-…`), remembered on that device; *Check my request* in the header opens a dialog that shows the request's stages by that reference (`POST /bookings/track`, refreshed every 20 s while it is still moving). No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
+| `/` | **Symptom checker**, under a red emergency bar (tap-to-call 103 / 112) that stays pinned with the header: over a full-width photograph, the headline and three numbered steps beside the form card (text, examples, optional patient details) and one button, *Check urgency*. Below: example messages, the five urgency levels as cards, and a section for clinics. On phones and tablets the photograph becomes a banner above the headline, so text never sits on it. The result opens in a dialog (full screen on phones) showing the patient's message with the understood words highlighted. From there, *Request appointment* asks for name and phone and sends the checked text through the booking router, which may intercept it; the outcome replaces the result in the same dialog. "Show last result" reopens it after closing. A booking outcome shows the request's reference (`BKG-…`), remembered on that device; *Check my request* in the header opens a dialog that shows the request's stages by that reference (`POST /bookings/track`, refreshed every 20 s while it is still moving). No language switch: the server detects the language from the text (any alphabet) and the result comes back in it; the form's own labels follow the browser language | everyone |
 | `/login` | Staff sign-in, plus demo accounts | staff |
-| `/staff` | **Alert queue**: live badge; summary tiles; views (Waiting / In progress / Mine / All). Waiting alerts sit in **priority lanes** (Critical → High → Normal), each saying what to do and how fast, and are **numbered** in the order to handle them (priority, then oldest first). Cards show only what is needed to act (who, phone, what to do, their words, one status line such as "Moved up to Dr. L. Sargsyan · reminded 2×"); codes and history are under *Details*. Side panel **Who gets alerts**: the on-call chain as steps 1 → 2 → 3 with who is on shift, a switch for your own shift, and the time limits | staff |
+| `/staff` | **Alert queue**: live badge; summary tiles; views (Waiting / In progress / Mine / All). Taking a request moves the view to *In progress*, scrolls to the card, highlights it and moves the keyboard focus to it; every action (taken, unanswered call, closed, failed) answers with a message, and the closing message has a *View* link to the closed card. Waiting alerts sit in **priority lanes** (Critical → High → Normal), each saying what to do and how fast, and are **numbered** in the order to handle them (priority, then oldest first). Cards show only what is needed to act (who, phone, what to do, their words, one status line such as "Moved up to Dr. L. Sargsyan · reminded 2×"); codes and history are under *Details*. Side panel **Who gets alerts**: the on-call chain as steps 1 → 2 → 3 with who is on shift, a switch for your own shift, and the time limits | staff |
 | `/knowledge` | Concepts table (search, term language, acuity bars) and rules list | everyone |
 | `/audit` | Audit log with filter | admin |
 
@@ -872,7 +909,7 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 * **`api/sse.ts`**: a small spec-compliant parser (handles split chunks, multi-line data, comments, CRLF) plus a reconnect loop with exponential back-off (1 s → 30 s).
 
 ### Design and accessibility
-* A calm clinical look (`brand.css`): flat colour, a warm page background with white cards, serif headings. Brand blue (`#1f4ed8`) is for actions and links; red is kept for urgency (the emergency bar, P1, the headline's accent words). The urgency colours red/orange/yellow/green/blue are otherwise used only for priority. Light and dark mode follow the OS, with a manual toggle.
+* A clinic-website look (`brand.css`): a cool light page with white cards, Montserrat headings over Inter text, a photograph of medical instruments behind the landing hero and the sign-in page (generated by the authors), and coral and blue accent shapes used only as decoration. Brand blue (`#2563EB`, 5.2:1 with white) is for actions and links; red is kept for urgency (the emergency bar, P1). The urgency colours red/orange/yellow/green/blue are otherwise used only for priority. Light and dark mode follow the OS, with a manual toggle.
 * **Accessibility:** the browser tests run the automated **axe-core** checks [21] for WCAG 2.0 level A and AA (axe tags `wcag2a`, `wcag2aa`) on the main pages, in both colour schemes, and fail on any serious or critical violation; none is reported. WCAG 2.1 [20] keeps these criteria and adds others that were not checked automatically. That is the evidence; no manual screen-reader testing was done. Fixes made to pass:
   - darker "dimmed" text;
   - explicit badge colours (white on orange failed);
@@ -895,24 +932,30 @@ React 19, TypeScript (`strict` + `noUncheckedIndexedAccess`), Vite 6, React Rout
 
 | Suite | Count | What it proves | Run |
 |---|---:|---|---|
-| `test_cross_lingual.py` | 430 | Every vignette (dev corpora and the adversarial regression set) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev; scenario IDs unique | `make test` |
+| `test_cross_lingual.py` | 545 | Every vignette (dev corpora and the adversarial regression set) in hy/ru/en reaches the expected level and codes; **same level in all 3 languages**; admin messages produce no findings; held-out file unchanged (SHA-256) and not overlapping dev; scenario IDs unique | `make test` |
 | `test_romanized.py` | 181 | Romanized Armenian / Russian: each of 62 inputs gives the native-script language, findings and priority; English (dev corpora) stays English; spelling gate, ties, short text; transliteration and pattern widening | |
-| `test_nlp.py` | 138 | Normaliser, language ID, negation (all scopes, pseudo, safety bias, **negated lists**, relative clauses, resolved symptoms), proximity, modifiers, temperature, demographics (incl. infant ages in weeks and months, Russian «у + genitive»), temporality (incl. the reach of "history of"), **risk context** read from anywhere in the message, semantic guards and false matches | |
-| `test_orchestration.py` | 44 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, event bus, booking interception, request progress by reference, **booking + alert atomicity** | |
-| `test_api.py` | 43 | HTTP contract, auth, roles, rate limit, SPA fallback, prod config refusal, booking → alert → ack, contact details reaching staff, request tracking by reference, patient details named by fired rules, SSE, alert policy, SNOMED IS-A in the knowledge API | |
+| `test_nlp.py` | 149 | Normaliser, language ID, negation (all scopes, pseudo, safety bias, **negated lists**, relative clauses, resolved symptoms, a cue inside another finding's phrase), **family history** (a relative's heart attack or stroke is history, a recent one or a spouse's symptom is not), proximity, modifiers, temperature, demographics (incl. infant ages in weeks and months, Russian «у + genitive»), temporality (incl. the reach of "history of"), **risk context** read from anywhere in the message, semantic guards and false matches | |
+| `test_orchestration.py` | 63 | Router table, responder selection, priority queue, dispatch, escalation, unassigned retry, **crash recovery**, **ack-vs-dispatch race**, **closing the loop** (attempts, outcomes, the never-closed-silently rules, metrics), **Telegram paging** (no patient details, token never in an error), event bus, booking interception, request progress by reference, **booking + alert atomicity** | |
+| `test_api.py` | 47 | HTTP contract, auth, roles, rate limit, SPA fallback, prod config refusal, booking → alert → ack, contact details reaching staff, request tracking by reference, patient details named by fired rules, SSE, alert policy, SNOMED IS-A in the knowledge API | |
 | `test_inference.py` | 39 | Scoring, burden cap, context cap, safety floors, demographic/comorbidity/temperature rules, demographics merge, **conflicting patient details** held for review, **SNOMED subsumption rule** (haemoptysis + fainting → P1 in 3 languages) | |
-| `test_knowledge_base.py` | 39 | Verhoeff (short and long format), ontology↔lexicon↔rules integrity, **SNOMED hierarchy** (release FSNs, under Clinical finding, transitive closure, subsumption, ECL expansion and its errors), fail-fast on broken YAML or FSN drift | |
+| `test_knowledge_base.py` | 40 | Verhoeff (short and long format), ontology↔lexicon↔rules integrity, **SNOMED hierarchy** (release FSNs, under Clinical finding, transitive closure, subsumption, ECL expansion and its errors), fail-fast on broken YAML or FSN drift | |
 | `test_highlights.py` | 21 | Offsets survive normalisation on every corpus sentence; highlights for present / negated / past / approximate findings, Armenian proximity matches and romanized text, never overlapping; "nothing recognised" gives no verdict and no self-care advice | |
 | `test_security.py` | 17 | SQLi/XSS/template/null-byte/RTL/emoji input, oversized and malformed requests, CORS, `alg:none` JWT, privilege checks, no text in logs, **fuzzing with 4,500 random strings** | |
 | `test_transformer.py` | 9 | HuggingFace backend (int8 ONNX, no PyTorch) loads, cross-lingual similarity, polarity guard, same decisions, **default threshold is the tuned one** (skipped if `make install-ml` was not run) | |
 | `test_tuning.py` | 3 | Probes really exercise the fuzzy layer (the lexicon misses them), no held-out sentence is used, **char-trigram default is the tuned threshold** | |
+| `test_suggested_phrases.py` | 90 | Lay phrasings suggested by an LLM and reviewed before use (lexicon 2.4): each is recognised, severe forms are urgent, look-alikes do not match, "can't" is not a negation cue; one recorded known gap is marked `xfail` | |
+| `test_llm_comparison.py` | 14 | The ChatGPT comparison's saved files: each saved prompt is what the script builds, prompts carry no labels (blind), the answer key matches, every batch has both runs | |
 | `test_external_benchmark.py` | 6 | External benchmark file unchanged (SHA-256), 45 vignettes with 15 per gold level in 3 languages, only age and sex in the form, the mapping in the file is the script's, comparator totals match the public datasets, no overlap with any development data, the report states its protocol. **Never asserts a score** | |
-| **Backend total (pytest)** | **970** | 961 without the optional HuggingFace tests | `make test` |
-| `frontend/**/*.test.ts(x)` (Vitest) | 33 | SSE parser, error mapping, sort order, result card, deadline ring, alert ownership, infant age wording, localised reasoning panel and tracker, login flow (error cleared by a demo account), **auth-on-reload regression** | `make test-frontend` |
-| `tests/e2e/` (Playwright) | 96 | Every page and flow in a **real browser**: all levels, examples, languages (romanized input included), booking outcomes, request tracking, login/logout/roles, live alerts + toast, **real escalation**, nobody-on-duty, reconnect, two doctors, audit, knowledge base, mobile menu, no overflow at 6 widths, **axe accessibility** light/dark | `make e2e` |
+| `test_manage_staff.py` | 15 | A real clinic's team from an empty database: added clinician signs in and receives the page, starts off shift, invalid input and duplicates refused with nothing half-created, password rules, generated passwords, password change, deactivation blocks sign-in and ends the shift, audit trail | |
+| `test_telegram_links.py` | 18 | Connect Telegram: a fresh code links the chat; only its hash is stored; it works once, a new code cancels the previous one, an expired one is refused; other messages get an explanation, groups and empty messages are ignored; `/stop` unlinks every clinician on that chat and *Disconnect* says goodbye; a clinician's own link wins over the hand-made mapping and pages go there; unknown staff get no code; a failing reply does not break linking; Bot API errors never show the token; the poller confirms what it handled and starts only when wanted; the status, connect and disconnect endpoints |
+| `test_logsafety.py` | 4 | Without the filter httpx would log the token (why it exists); with it no log line contains the token, from any library; ordinary messages are untouched; a `/start` queued while Shtap was down gets no reply |
+| `test_telegram_setup.py` | 5 | The setup helper lists only private chats that pressed Start, explains what to do when nobody has, sends a test page with no patient details, and never shows the token, even when Telegram refuses it | |
+| **Backend total (pytest)** | **1,266** | 1,257 without the optional HuggingFace tests; 1,265 pass and the one recorded gap is `xfail`; branch coverage 96.5% | `make test` |
+| `frontend/**/*.test.ts(x)` (Vitest) | 54 | SSE parser, error mapping, sort order, result card, deadline ring, alert ownership, closing the loop on a card, Connect Telegram dialog, the public form controls (labels, help and errors read with the field, loading button, chips), infant age wording, localised reasoning panel and tracker, login flow (error cleared by a demo account), **auth-on-reload regression** | `make test-frontend` |
+| `tests/e2e/` (Playwright) | 99 | Every page and flow in a **real browser**: all levels, examples, languages (romanized input included), booking outcomes, request tracking, login/logout/roles, live alerts + toast, the view following a taken request and a message after every action, **real escalation**, nobody-on-duty, reconnect, two doctors, closing the loop, audit, knowledge base, header links and the phone menu, no overflow at 6 widths, **axe accessibility** light/dark | `make e2e` |
 | `scripts/load_test.py` | — | 550 concurrent requests + 10 live dashboards: 0 errors, every alert delivered to every dashboard, 4 simultaneous acks → exactly one winner | `make load-test` |
 
-Coverage gate: **≥ 90% branch coverage** (currently 96.4%). The full suite, browser tests and load test also passed against **Docker + PostgreSQL**.
+Coverage gate: **≥ 90% branch coverage** (currently 96.5%). The full suite, browser tests and load test also passed against **Docker + PostgreSQL**.
 
 ### Evaluation methodology (`scripts/evaluate.py`, `docs/evaluation.md`)
 * **Development corpus** (70 vignettes × 3 languages = 210 cases) was used for building and tuning, so 100% here measures *fit* only.
@@ -969,7 +1012,7 @@ The tables below are the **blind run** (commit `07d3fe2`). Two of its errors wer
 | `run` / `dev` | build + serve on :8000 / hot reload (:8000 + :5173) |
 | `test`, `test-frontend`, `coverage` | unit tests |
 | `lint`, `typecheck` | ruff + ESLint / mypy + tsc |
-| `e2e`, `load-test` | 96 browser tests / concurrency test (each starts its own server) |
+| `e2e`, `load-test` | 99 browser tests / concurrency test (each starts its own server) |
 | `evaluate` | regenerates `docs/evaluation.md` and `docs/external-benchmark.md` |
 | `benchmark` / `external-check` | regenerates `docs/external-benchmark.md` / re-downloads its public sources and checks the data file (network) |
 | `tune` | regenerates `docs/tuning.md` (semantic thresholds, development data only) |
@@ -977,13 +1020,15 @@ The tables below are the **blind run** (commit `07d3fe2`). Two of its errors wer
 | `check` / `check-all` | fast checks / **everything** |
 | `docker`, `docker-hf`, `compose` | single image / the same with the HuggingFace model baked in / API + PostgreSQL |
 | `deploy` | build and run the public demo on the server (`deploy/ovh/deploy.sh`, below) |
+| `screenshots` | re-capture `docs/screenshots/*.png` in a real browser, on a throw-away server with demo data only (`scripts/screenshots.py`) |
 | `frontend`, `clean` | build the React app / remove build output, caches and the local DB |
 
-### CI (`.github/workflows/ci.yml`), on every push to `main` and every pull request
+### CI/CD (`.github/workflows/ci.yml`), on every push to `main` and every pull request
 1. **backend**: ruff, mypy, pytest with the coverage gate, evaluation report (uploaded as an artifact).
 2. **frontend**: ESLint, tsc, Vitest, build.
-3. **e2e**: Playwright browser tests (96) and the load test.
+3. **e2e**: Playwright browser tests (99) and the load test.
 4. **docker**: image build, plus the HuggingFace image (`SEMANTIC_BACKEND=transformer`), which is run with no network and must answer with the transformer backend.
+5. **deploy** (continuous deployment): only on `main` (a merged pull request, or *Run workflow* in the Actions tab) and only after jobs 1–4 pass. It defines the `ovh` SSH alias on the runner from secrets of the GitHub environment `production` (a key used only by CI, the server's pinned host key) and runs `make deploy`, the same script as from a laptop. Pull requests never deploy, and GitHub gives no secrets to runs started from forks. Deploys run one at a time; without the secrets the job is skipped with a notice. Setup: README → Deployment.
 
 ### Docker
 * `Dockerfile` is multi-stage: `node:24-alpine` builds the SPA, then `python:3.13-slim` runs the app as a **non-root** user, with a health check and `--proxy-headers`.
@@ -1014,7 +1059,7 @@ The live site runs in **demo mode on purpose** (`TRIAGE_ENV=dev`, demo roster an
 * **Single process:** the event bus, rate limiter and dispatch queue live in one process. The scaling path is Redis pub/sub or PostgreSQL LISTEN/NOTIFY, Redis, and a `SELECT … FOR UPDATE SKIP LOCKED` worker. All three sit behind interfaces already.
 * **Tokens** can't be revoked before they expire (8 h). The production answer is hospital SSO (OIDC).
 * **Patient identity** isn't verified on public bookings (a risk of fake urgent bookings). The production answer is SMS verification or the hospital patient portal, while emergency advice stays instant.
-* **SNOMED CT** is a subset of 67 concepts, checked against the International Edition with their IS-A hierarchy (§6.1). It is not the full terminology. Production needs a SNOMED CT licence, ideally with live queries to a licensed terminology server.
+* **SNOMED CT** is a subset of 77 concepts, checked against the International Edition with their IS-A hierarchy (§6.1). It is not the full terminology. Production needs a SNOMED CT licence, ideally with live queries to a licensed terminology server.
 * **Browsers:** automated tests run in Chromium only.
 
 ---
@@ -1056,7 +1101,7 @@ Clinical and terminology sources informed the rules and vocabulary. They are **p
 
 **Terminology**
 
-1. SNOMED International. SNOMED CT International Edition. London: SNOMED International. https://www.snomed.org/ (used in §6.1). The 67-concept subset was curated by hand, then every concept was checked against the 2026-07-01 International Edition through the HL7 FHIR terminology server https://tx.fhir.org/r4 (`scripts/snomed_sync.py`), which also supplied the IS-A hierarchy. Production use requires a licence.
+1. SNOMED International. SNOMED CT International Edition. London: SNOMED International. https://www.snomed.org/ (used in §6.1). The 77-concept subset was curated by hand, then every concept was checked against the 2026-07-01 International Edition through the HL7 FHIR terminology server https://tx.fhir.org/r4 (`scripts/snomed_sync.py`), which also supplied the IS-A hierarchy. Production use requires a licence.
 
 **Clinical NLP**
 
