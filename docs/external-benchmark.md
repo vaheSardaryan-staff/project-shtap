@@ -36,7 +36,7 @@ The gaps this run exposed were then fixed (lexicon 2.3.0, rules 2026.12-r5; REPO
 | System | Inputs | 3-level accuracy | 95% CI | Emergency sensitivity | Emergency specificity |
 |---|---:|---:|---:|---:|---:|
 | Shtap (default engine) | 135 | 102/135 (75.6%) | 62%–87% | 36/45 (80.0%) | 87/90 (96.7%) |
-| Shtap + HuggingFace MiniLM fallback | 135 | 100/135 (74.1%) | 61%–86% | 36/45 (80.0%) | 86/90 (95.6%) |
+| Shtap + HuggingFace MiniLM fallback | 135 | 101/135 (74.8%) | 61%–87% | 36/45 (80.0%) | 87/90 (96.7%) |
 | Keyword baseline | 135 | 61/135 (45.2%) | 33%–59% | 4/45 (8.9%) | 89/90 (98.9%) |
 
 Default engine, 95% CIs: emergency sensitivity 57%–100%; specificity 89%–100%.
@@ -149,4 +149,4 @@ Level per language (en / ru / hy); ✗ marks a published level that differs from
 * The Russian and Armenian texts are translations made for this project, not independent originals; English is the external result proper.
 * The 45 vignettes have been public since 2015. Shtap's rules were not built from them, but the authors cannot prove they never read them.
 * The five-to-three level mapping is a choice; it is stated above and was fixed before the run.
-* Run time for all systems: 7.3 s.
+* Run time for all systems: 8.2 s.

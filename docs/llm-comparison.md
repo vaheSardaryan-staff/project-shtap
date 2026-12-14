@@ -23,7 +23,7 @@ P4 Standard - routine appointment within a few hours.
 P5 Non-urgent - can wait up to a day; self-care is possible.
 ```
 
-* **Shtap:** the current code (ontology `2026-12-snomed-triage-subset-2.2`, lexicon `2.4.0`, rules `2026.12-r5`), one message at a time, with the same age and sex fields. It gave the same answer twice for every input. Shtap's figures here are **not blind**: errors found on these corpora were fixed before this run (blind figures: held-out 61/75, external 80/135 with 24/45 emergencies; see [evaluation.md](evaluation.md), [external-benchmark.md](external-benchmark.md)).
+* **Shtap:** the current code (ontology `2026-12-snomed-triage-subset-2.3`, lexicon `2.5.0`, rules `2026.12-r6`), one message at a time, with the same age and sex fields. It gave the same answer twice for every input. Shtap's figures here are **not blind**: errors found on these corpora were fixed before this run (blind figures: held-out 61/75, external 80/135 with 24/45 emergencies; see [evaluation.md](evaluation.md), [external-benchmark.md](external-benchmark.md)).
 * **References:** external = physicians' labels (Semigran et al., BMJ 2015), mapped P1–P2 → emergency, P3–P4 → non-emergency care, P5 → self-care; held-out = the authors' labels.
 
 ## Results at a glance

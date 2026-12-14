@@ -402,8 +402,10 @@ def adversarial_section(svc: TriageService) -> List[str]:
     return [
         "### Adversarial regression set", "",
         f"`tests/data/adversarial_cases.yaml`: {len(cases) // len(LANGS)} vignettes × 3 = {len(cases)} inputs "
-        "that a pre-defence review typed to break the system (stab and gunshot wounds, falls from a height, "
-        "overdoses, dated postpartum bleeding, \"my heart hurts\") plus look-alikes that must stay low. "
+        "that two pre-defence reviews typed to break the system (stab and gunshot wounds, falls from a height, "
+        "overdoses, dated postpartum bleeding, \"my heart hurts\"; then numb legs after a fall, overdoses stated "
+        "as a number of tablets, snake bite, testicular pain, labour and reduced fetal movements, and a "
+        "relative's heart attack mistaken for the patient's) plus look-alikes that must stay as they are. "
         "Written after seeing the failures and used to fix them, so this is fit, not generalisation.", "",
         f"* Agree with the reference: {frac(agree, len(cases))}",
         "", *(misses or ["No disagreements."]),
