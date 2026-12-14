@@ -390,3 +390,39 @@ class TestFalseMatchesFixed:
 
     def test_watery_discharge_is_not_vaginal_bleeding(self, assess):
         assert "vaginal_bleeding" not in keys(assess("Из уха водянистые выделения").findings)
+
+
+class TestNegationInsideAnotherPhrase:
+    """Lexicon 2.5: «не» in «не чувствую ног» belongs to that phrase and negates nothing else."""
+
+    def test_cue_inside_a_phrase_does_not_negate_a_neighbour(self, extract):
+        r = extract("Не чувствую ног после падения с лестницы")
+        assert {"numbness", "injury"} <= keys(r.findings)
+
+    def test_a_free_cue_still_negates(self, extract):
+        r = extract("Падения не было, болит колено")
+        assert "injury" in keys(r.negated) and "joint_pain" in keys(r.findings)
+
+
+class TestFamilyHistory:
+    """Lexicon 2.5, ConText "experiencer": a relative's past illness is not the patient's."""
+
+    @pytest.mark.parametrize("text,key", [
+        ("My father died of a heart attack", "suspected_mi"),
+        ("my mother had a stroke, I want to know my risk", "suspected_stroke"),
+        ("Stroke runs in my family", "suspected_stroke"),
+        ("У отца был инфаркт", "suspected_mi"),
+        ("Մայրս ինսուլտ է տարել", "suspected_stroke"),
+    ])
+    def test_relative_history_is_not_current(self, extract, text, key):
+        r = extract(text)
+        assert key in keys(r.historical) and key not in keys(r.findings)
+
+    @pytest.mark.parametrize("text,key", [
+        ("My mother had a stroke an hour ago", "suspected_stroke"),   # current cue wins
+        ("Час назад у мамы случился инсульт", "suspected_stroke"),
+        ("My husband had a heart attack", "suspected_mi"),            # people book for a spouse
+        ("My father had chest pain", "chest_pain"),                   # symptoms are never targets
+    ])
+    def test_acute_or_symptom_stays_current(self, extract, text, key):
+        assert key in keys(extract(text).findings)

@@ -106,12 +106,17 @@ stateDiagram-v2
   UNASSIGNED --> DISPATCHED: someone starts a shift / watchdog retry
   DISPATCHED --> ESCALATED: deadline passed
   ESCALATED --> ESCALATED: deadline passed again (next rank)
-  DISPATCHED --> ACKNOWLEDGED
+  DISPATCHED --> ACKNOWLEDGED: I'm handling this, or a first call
   ESCALATED --> ACKNOWLEDGED
   UNASSIGNED --> ACKNOWLEDGED
   QUEUED --> ACKNOWLEDGED
-  ACKNOWLEDGED --> [*]
+  ACKNOWLEDGED --> ACKNOWLEDGED: unanswered call (contact_attempt)
+  ACKNOWLEDGED --> RESOLVED: outcome recorded
+  DISPATCHED --> RESOLVED: outcome recorded at once (also acknowledges)
+  RESOLVED --> [*]
 ```
+
+Acknowledging stops escalation; resolving closes the loop with an outcome (NHS Wales 111 final-outcome categories) and refuses to close a request silently: "could not reach the patient" needs three logged calls and, when urgent, a note on what was done next.
 
 ### Concurrency
 
@@ -204,12 +209,12 @@ All timestamps are stored in UTC by a custom column type (`UTCDateTime`), becaus
 * **State**: React state and context. The only global state is the session. The dashboard keeps a `Map<alert_id, Alert>`, loaded from a REST snapshot and then merged with SSE events. After every reconnect or `resync` hint it reloads the snapshot, so no update missed while offline is lost.
 * **SSE over fetch()**: `EventSource` cannot send an `Authorization` header, and a token in the URL would leak into logs. `api/sse.ts` is a small spec-compliant stream parser with exponential back-off.
 * **Typed contract**: `api/types.ts` mirrors the Pydantic DTOs. TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`.
-* **Design system**: [Material Plus](https://github.com/jooy2/material-plus-ui), a Material Design 3 component library built on Base UI. A brand layer (`brand.css`) overrides its colour roles for light and dark: brand blue `#1f4ed8` for actions and links, red kept for urgency, a warm page background and serif headings, with every text/background pair checked for WCAG AA. Material 3 has four colour roles, so the five triage levels use our own checked palette in `app.css`. Tabler icons and self-hosted fonts (Inter, Noto Serif, Noto Serif Armenian, Noto Sans Armenian) mean no CDN is needed and the CSP stays strict.
+* **Design system**: [Material Plus](https://github.com/jooy2/material-plus-ui), a Material Design 3 component library built on Base UI, for the staff screens and dialogs; the public forms use our own native controls (`components/form.tsx`: the label above each field, help and errors read with it). One brand layer (`brand.css`) styles both, light and dark: brand blue `#2563EB` for actions and links, red kept for urgency (the emergency bar pinned with the header, P1), Montserrat headings over Inter text, with every text/background pair checked for WCAG AA. Material 3 has four colour roles, so the five triage levels use our own checked palette in `app.css`. Tabler icons and self-hosted fonts (Montserrat, Inter, Noto Sans Armenian) mean no CDN is needed and the CSP stays strict. Routing uses React Router 7.
 * **Accessibility**: semantic landmarks, labelled controls, `aria-live` for results and connection state, visible focus, `prefers-reduced-motion`, dark mode.
 
 ## 8. Deployment
 
-`Dockerfile` is multi-stage: Node builds the SPA, then a slim Python image serves the API and the static files as a non-root user, with a health check. `docker-compose.yml` adds PostgreSQL. CI (`.github/workflows/ci.yml`) runs the following on every push to `main` and every pull request: ruff, mypy, pytest with a 90% branch-coverage gate, the evaluation report, ESLint, `tsc`, Vitest, the frontend build, the Playwright browser tests (96), the load test and the Docker build.
+`Dockerfile` is multi-stage: Node builds the SPA, then a slim Python image serves the API and the static files as a non-root user, with a health check. `docker-compose.yml` adds PostgreSQL. CI (`.github/workflows/ci.yml`) runs the following on every push to `main` and every pull request: ruff, mypy, pytest with a 90% branch-coverage gate, the evaluation report, ESLint, `tsc`, Vitest, the frontend build, the Playwright browser tests (99), the load test and the Docker build.
 
 **Public demo.** https://shtap.doq.am runs as one Docker container on an OVH VPS behind nginx with a Let's Encrypt certificate; DNS is a Cloudflare A record in *DNS only* mode. `make deploy` (`deploy/ovh/deploy.sh`) rsyncs the source without `.git`, `.env*` or databases, builds the image on the server and replaces the container. The container listens on `127.0.0.1` only, the SQLite database lives in the `shtap-data` volume, and the JWT secret is generated on the server. The nginx site (`deploy/ovh/nginx-shtap.conf`, unbuffered SSE) and the certificate are installed only if missing, and the script ends with a `/health` check over HTTPS. The site runs in demo mode on purpose, with the public demo accounts, so the jury can sign in; a real deployment would set `TRIAGE_ENV=prod` and use PostgreSQL. Details: [HOW_IT_WORKS.md §16](HOW_IT_WORKS.md#public-demo-deployment-ovh).
 

@@ -150,7 +150,8 @@ def test_invalid_age_shows_a_readable_error(page):
     page.get_by_label("Age (years)").fill("200")
     page.get_by_label("Age (years)").blur()
     page.get_by_role("button", name="Check urgency").click()
-    # Mantine clamps the field to max=120 on blur; either way no server error may leak through
+    # The field clamps to 0–120 on blur (200 becomes 120); either way no server error may leak through
+    expect(page.get_by_label("Age (years)")).to_have_value("120")
     expect(page.get_by_test_id("result").or_(page.get_by_role("alert"))).to_be_visible()
 
 
@@ -437,7 +438,7 @@ def test_emergency_status_repeats_the_call_now_instruction_in_the_patients_langu
     dialog.get_by_role("button", name="Отправить заявку").click()
     page.get_by_test_id("reference").get_by_role("button", name="Проверить статус").click()
     dialog = page.get_by_role("dialog", name="Статус заявки")
-    expect(dialog.get_by_test_id("track-emergency")).to_contain_text("звоните 911 / 103")
+    expect(dialog.get_by_test_id("track-emergency")).to_contain_text("звоните 103 / 112")
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
 
 
@@ -459,8 +460,7 @@ def test_pregnancy_options_exclude_each_other_and_are_hidden_for_men(page):
     page.get_by_role("button", name="Gave birth < 6 weeks ago").click()
     expect(page.get_by_role("button", name="Pregnant")).to_have_attribute("aria-pressed", "false")
     expect(page.get_by_role("button", name="Gave birth < 6 weeks ago")).to_have_attribute("aria-pressed", "true")
-    page.get_by_label("Sex").click()
-    page.get_by_role("option", name="Male", exact=True).click()
+    page.get_by_label("Sex").select_option("male")
     expect(page.get_by_role("button", name="Pregnant")).to_have_count(0)
     expect(page.get_by_role("button", name="Gave birth < 6 weeks ago")).to_have_count(0)
 
@@ -475,8 +475,7 @@ def test_contradictory_details_are_flagged_in_the_form_and_the_result(page):
     page.goto("/")
     page.get_by_label("Symptoms").fill("I gave birth two weeks ago and I am bleeding heavily")
     page.get_by_text("Patient details (optional)").click()
-    page.get_by_label("Sex").click()
-    page.get_by_role("option", name="Male", exact=True).click()
+    page.get_by_label("Sex").select_option("male")
     page.get_by_role("button", name="Check urgency").click()
     expect(page.get_by_test_id("patient-conflicts")).to_contain_text("Sex is male, but a recent birth is given.")
     assert level(page) == 1

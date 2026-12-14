@@ -20,19 +20,21 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 ```
 
 <p>
-  <img src="docs/screenshots/landing.png" alt="Landing page: the symptom form" width="49%">
+  <img src="docs/screenshots/landing.png" alt="Landing page: the symptom form beside the headline, under the red emergency bar" width="49%">
   <img src="docs/screenshots/symptom-checker.png" alt="Result for an Armenian description, with the understood words highlighted" width="49%">
   <img src="docs/screenshots/staff-dashboard.png" alt="Staff alert queue with priority lanes and the on-call chain" width="49%">
+  <img src="docs/screenshots/staff-handling.png" alt="After I'm handling this: the view moves to In progress, the card is highlighted and a message says where it went" width="49%">
   <img src="docs/screenshots/request-status.png" alt="Check my request: the stages of a request by its reference" width="49%">
+  <img src="docs/screenshots/knowledge.png" alt="Knowledge base: the SNOMED CT concepts with their IS-A parents and acuity weights" width="49%">
 </p>
 
 | | |
 |---|---|
 | **Backend** | Python 3.13 · FastAPI · SQLAlchemy 2 (async) · SQLite / PostgreSQL · JWT auth · Server-Sent Events |
-| **Frontend** | React 19 · TypeScript (strict) · Vite · **Material Plus** (Material Design 3 components on Base UI; theme generated from the logo colour) · Tabler icons · Vitest + Testing Library · Playwright E2E |
-| **Knowledge** | **SNOMED CT** subset (67 concepts) verified against the International Edition through a FHIR terminology server, with its **IS-A hierarchy**; 72 inference rules, which can be written as SNOMED CT subsumption constraints (`<< 131148009 \|Bleeding\|`) |
+| **Frontend** | React 19 · TypeScript (strict) · Vite · React Router 7 · own native form controls on the public pages, **Material Plus** (Material Design 3 components on Base UI) on the staff screens, one brand layer for both · Montserrat, Inter and Noto Sans Armenian, self-hosted · Tabler icons · Vitest + Testing Library · Playwright E2E |
+| **Knowledge** | **SNOMED CT** subset (77 concepts) verified against the International Edition through a FHIR terminology server, with its **IS-A hierarchy**; 85 inference rules, which can be written as SNOMED CT subsumption constraints (`<< 131148009 \|Bleeding\|`) |
 | **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback with a threshold **tuned on development data** ([docs/tuning.md](docs/tuning.md)): char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** as an int8 ONNX model (118 MB, no PyTorch; one build flag puts it in the Docker image) |
-| **Quality** | 970 backend + 33 frontend + 96 browser (Playwright, incl. axe WCAG 2 A/AA scans: no serious or critical issues) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
+| **Quality** | 1,266 backend + 54 frontend + 99 browser (Playwright, incl. axe WCAG 2 A/AA scans: no serious or critical issues) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
 | **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels in the blind run (v1: 32/75; keyword baseline: 17/75); 63/75 after fixing two errors that run found (no longer blind). See [docs/evaluation.md](docs/evaluation.md). **External benchmark** on 45 published, physician-labelled vignettes: 59% correct in the blind run, vs 53% for 22 symptom checker apps and 61% for 91 laypeople; emergencies were its weak spot. After fixing what it found: 76%, 80% of emergencies (not blind) ([docs/external-benchmark.md](docs/external-benchmark.md)). **Against plain ChatGPT** on the same cases: ChatGPT is more accurate on the physicians' cases (81% vs 76%, emergencies 93% vs 80%), but asked twice it changed 18 of 210 answers, 6 of them across the urgent line, and its level sometimes depended on the language; Shtap changed none ([docs/llm-comparison.md](docs/llm-comparison.md)) |
 | **Hosting** | **OVH** VPS (Docker container behind nginx, Let's Encrypt HTTPS) · DNS on **Cloudflare** · one-command deploy (`make deploy`); live at https://shtap.doq.am |
 
@@ -46,17 +48,17 @@ The project brief (topic 11, *Multilingual Automated Medical Triage Classifier*)
 
 | The brief asks for | Where it is | How to check |
 |---|---|---|
-| NLP that evaluates symptoms written in **Armenian, Russian or English** | `app/nlp/`: language detection, regex-semantic extractor, trilingual negation and temporality, and a reader for Armenian and Russian typed in Latin letters | `tests/test_cross_lingual.py` (430 tests); in the held-out run every vignette got the same priority in all three languages (25/25) |
+| NLP that evaluates symptoms written in **Armenian, Russian or English** | `app/nlp/`: language detection, regex-semantic extractor, trilingual negation and temporality, and a reader for Armenian and Russian typed in Latin letters | `tests/test_cross_lingual.py` (545 tests); in the held-out run every vignette got the same priority in all three languages (25/25) |
 | …matched to a **structured medical taxonomy** | every finding is a SNOMED CT concept with its code (`app/knowledge/data/snomed_ct_subset.yaml`) | each result lists the SCTIDs; *How this was decided* → SNOMED CT codes |
 | …with **clinical risk priorities** as output | five levels, P1–P5 (informed by MTS and ESI), with the score breakdown and every rule that fired | held-out: 61/75 blind agreement with the authors' labels, κ<sub>w</sub> 0.87 ([evaluation](docs/evaluation.md)); 45 published physician-labelled vignettes: 59% blind ([external benchmark](docs/external-benchmark.md)) |
-| Knowledge layer **built on the SNOMED CT ontology** | 67 concepts checked against the 2026-07-01 International Edition through a FHIR terminology server (`scripts/snomed_sync.py`); their IS-A hierarchy (237 ancestor concepts) is stored and used for subsumption in the rules. The app refuses to start if a code's name differs from the release | `python -m scripts.snomed_sync --check`; `tests/test_knowledge_base.py::TestSnomedHierarchy`; the *Is a* column on the Knowledge page |
-| **Rule inference tables** scoring **symptom combinations** and **demographic variables** | `app/knowledge/data/inference_rules.yaml`: 72 rules, of which 36 cover symptom combinations (some read risk context such as a recent operation or malaria travel), 21 demographics (age bands, pregnancy, recent birth, chronic conditions), 13 red flags and 2 vital signs | `tests/test_inference.py`; the Rules tab of the Knowledge page |
+| Knowledge layer **built on the SNOMED CT ontology** | 77 concepts checked against the 2026-07-01 International Edition through a FHIR terminology server (`scripts/snomed_sync.py`); their IS-A hierarchy (283 ancestor concepts) is stored and used for subsumption in the rules. The app refuses to start if a code's name differs from the release | `python -m scripts.snomed_sync --check`; `tests/test_knowledge_base.py::TestSnomedHierarchy`; the *Is a* column on the Knowledge page |
+| **Rule inference tables** scoring **symptom combinations** and **demographic variables** | `app/knowledge/data/inference_rules.yaml`: 85 rules, of which 46 cover symptom combinations (some read risk context such as a recent operation or malaria travel), 22 demographics (age bands, pregnancy, recent birth, chronic conditions), 15 red flags and 2 vital signs | `tests/test_inference.py`; the Rules tab of the Knowledge page |
 | A **priority router** that **intercepts the booking loop** for high-urgency classifications | `app/orchestration/router.py` + `booking.py`: P1 booking stopped ("call an ambulance"), P2 paused for a call-back, unclear text held for a nurse | `tests/test_orchestration.py`; the booking demo on the live site |
-| …and **alerts on-duty staff** through **high-priority notification queues** | `app/orchestration/notifications.py`: a priority queue, the on-duty roster, escalation nurse → physician → senior on-call, acknowledgement deadlines, a live dashboard (SSE) and an optional webhook | `tests/test_orchestration.py`; `scripts/load_test.py` (100 urgent bookings reach all 10 open dashboards) |
+| …and **alerts on-duty staff** through **high-priority notification queues** | `app/orchestration/notifications.py`: a priority queue, the on-duty roster, escalation nurse → physician → senior on-call, acknowledgement deadlines, a live dashboard (SSE) with sound and desktop notifications, optional Telegram paging, and a closed loop: unanswered calls and the outcome are recorded | `tests/test_orchestration.py`; `scripts/load_test.py` (100 urgent bookings reach all 10 open dashboards) |
 | A **FastAPI** backend | `app/main.py`, `app/api/` | OpenAPI docs at `/docs` |
 | **Lightweight HuggingFace transformers**… | `paraphrase-multilingual-MiniLM-L12-v2` as an int8 ONNX model (118 MB, ONNX Runtime, no PyTorch), a selectable backend for the semantic layer. `docker build --build-arg SEMANTIC_BACKEND=transformer` puts the model in the image; CI builds that image and checks it offline | `tests/test_transformer.py`; evaluation §1, §5, §6 |
 | …**or fine-tuned regex-semantic classifiers** | the default engine: regex lexicon plus a character-trigram semantic fallback whose threshold `scripts/tune.py` chooses on development data only | [docs/tuning.md](docs/tuning.md); `tests/test_tuning.py` fails if the default leaves the tuned range |
-| A **comprehensive test suite of cross-lingual symptom queries** | 970 backend tests. The cross-lingual ones require the same priority and the same SNOMED CT codes in every language. Also 33 frontend and 96 browser tests | `make check-all` |
+| A **comprehensive test suite of cross-lingual symptom queries** | 1,266 backend tests. The cross-lingual ones require the same priority and the same SNOMED CT codes in every language. Also 54 frontend and 99 browser tests | `make check-all` |
 
 Production runs the regex-semantic engine with the char-trigram fallback. On the development probes MiniLM recovered 4 of 34 misspellings and paraphrases at its tuned threshold, against 19 of 34 for char trigrams; only one of its four ("tooth ake") was one the trigrams missed ([docs/tuning.md](docs/tuning.md)). The HuggingFace backend stays one flag away.
 
@@ -69,13 +71,22 @@ Production runs the regex-semantic engine with the char-trigram fallback. On the
 * **Describe the symptoms in your own words**, in any of the three languages, in any alphabet.
 * **Check urgency**: the result opens in a dialog with one of five levels, what to do now, and **your own message with the understood words highlighted** (negated ones struck through). *How this was decided* shows every rule and point. Nothing is booked at this step.
 * **Request appointment** from the result, with a name and phone number. Urgent requests are not booked: at P1 the patient is told to call an ambulance and the doctor on duty is alerted; at P2 the booking is paused and staff are alerted to call back; unclear text is held for a nurse's review.
-* Every request gets a **reference number** (`BKG-…`). **Check my request** in the header shows where it is: received → sent to the clinic team → (moved up) → picked up by a clinician. It shows the stage only, never names, phone numbers or symptoms.
+* The page works the same on a phone: the photograph becomes a banner, the emergency bar and the header stay pinned, and the section links move into a menu.
+
+<p><img src="docs/screenshots/landing-phone.png" alt="The landing page on a phone, in Armenian: the emergency bar pinned above the header, the photograph as a banner, the headline and the three steps" width="30%"></p>
+
+* Every request gets a **reference number** (`BKG-…`). **Check my request** in the header shows where it is: received → sent to the clinic team → (moved up) → picked up by a clinician → dealt with by the clinic. It shows the stage only, never names, phone numbers, symptoms or the clinical outcome, and once the request is closed it repeats the safety-net advice (contact the clinic again, or 103 / 112, if things get worse).
 
 **For clinic staff** (sign-in)
 
-* **Alert queue**, updated live: waiting alerts in **priority lanes** (Critical → High → Normal), **numbered in the order to handle them** (most urgent first, oldest first within a lane). Each card shows the patient, a tap-to-call phone number, what to do, their own words and the findings; codes and history are under *Details*. **I'm handling this** (with an optional note) acknowledges the alert.
+* **Alert queue**, updated live: waiting alerts in **priority lanes** (Critical → High → Normal), **numbered in the order to handle them** (most urgent first, oldest first within a lane). Each card shows the patient, a tap-to-call phone number, what to do, their own words and the findings; codes and history are under *Details*. **I'm handling this** (with an optional note) acknowledges the alert and stops escalation; the view then follows the card to *In progress*, highlights it and moves the keyboard focus to it. Every action answers with a short message (taken, unanswered call logged, closed with its outcome and a *View* link, or what failed).
+* **Closing the loop** (*In progress*): after acknowledging, the clinician logs each unanswered call with **No answer**, then **Record outcome**: sent to emergency care, seen or booked today, appointment booked, advice given, could not reach the patient, or other (the categories of the NHS Wales 111 final outcomes). A request is never closed silently: *could not reach* needs three logged calls (NHS 111 and GP call-back practice) and, for an urgent request, a note on what was done next; *other* needs a note. A tick records that safety-net advice was given.
+* **Reaching staff who are not looking at the dashboard**: each clinician can turn on a **sound** and **desktop notifications** for critical and high alerts on their device; with a bot token configured, the person the alert is assigned to is also paged on **Telegram**: each clinician links their own account from the dashboard with **Connect Telegram** (a QR code or link that opens the clinic's bot; one press of *Start*), and can disconnect there or with `/stop`. Notifications and pages carry the priority and a link only, never the patient's name, words or findings, because they can appear on a locked screen or pass through a third party. Normal alerts stay on the dashboard (alarm fatigue).
+* **Response times** (last 24 h, per priority): median time to pick up, how many were picked up within their window, and how requests ended. The API also gives the 90th percentile, time to first contact, time to resolve and the overdue count.
 * **Who gets alerts**: the on-call chain. An alert goes to someone on shift at step 1 (nurses); if nobody acknowledges in time (Critical 1 min, High 5 min, Normal 30 min) it moves to step 2 (physicians), then step 3 (senior on-call). Critical alerts start with the physicians. At the top of the chain the alert is re-sent up to three times and then stays overdue at the top of the queue. With nobody on shift, alerts wait as *Unassigned* and go out as soon as someone starts a shift. Each clinician switches their own shift on and off.
-* **Audit log** (admin): every sign-in, booking, alert, escalation, acknowledgement and shift change. **Knowledge base** (public): the SNOMED CT concepts and rules behind every score.
+<p><img src="docs/screenshots/staff-outcome.png" alt="Closing the loop: after one unanswered call the clinician records the outcome; could not reach the patient stays locked until three calls" width="60%"></p>
+
+* **Audit log** (admin): every sign-in, booking, alert, escalation, acknowledgement, call attempt, outcome and shift change. **Knowledge base** (public): the SNOMED CT concepts and rules behind every score.
 
 ## Quick start
 
@@ -96,9 +107,10 @@ Demo accounts (seeded in dev only, refused in prod): `nurse.hakobyan`, `nurse.iv
 2. Pick the *Possible stroke* example and press **Check urgency**. The example is in Russian, so the result answers in Russian: press **Записаться на приём** (Request appointment), enter any name and phone number, then **Отправить заявку** (Send request).
 3. The booking is stopped, and the CRITICAL alert appears in the queue at once. Note the reference number the patient got.
 4. Press **Check my request** in the patient tab: the request is *with the clinic team*. Press **I'm handling this** on the dashboard, then **Refresh**: *a clinician has picked up your request*.
-5. Sign in as `admin` and open **Audit log** to see the whole trail.
+5. On the dashboard open **In progress**, press **Record outcome**, choose *Sent to emergency care* and **Save and close**. **Refresh** in the patient tab: *your request has been dealt with*. The *Response times* panel now counts it.
+6. Sign in as `admin` and open **Audit log** to see the whole trail.
 
-Other commands: `make e2e` (96 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (lint, types, unit tests: CI's backend and frontend jobs) · `make check-all` (adds the browser and load tests) · `make evaluate` · `make tune` (semantic thresholds) · `make snomed-check` (subset vs the SNOMED CT release) · `make docker-hf` (image with the HuggingFace model) · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
+Other commands: `make e2e` (99 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (lint, types, unit tests: CI's backend and frontend jobs) · `make check-all` (adds the browser and load tests) · `make evaluate` · `make tune` (semantic thresholds) · `make snomed-check` (subset vs the SNOMED CT release) · `make screenshots` (re-capture the README images in a real browser) · `make docker-hf` (image with the HuggingFace model) · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
 
 ## Deployment
 
@@ -117,6 +129,54 @@ Builds and runs Shtap on any server with Docker, nginx and certbot, over SSH. De
 5. checks `/health` over HTTPS.
 
 It is safe to re-run. Point the domain's DNS record at the server before the first run (for shtap.doq.am: the Cloudflare A record above), because certbot checks it. `make docker` and `make compose` (API + PostgreSQL) run the same image locally.
+
+### Setting up a clinic's team
+
+Demo accounts exist only in demo mode, and `TRIAGE_ENV=prod` refuses them. A real clinic adds its own clinicians with `scripts/manage_staff.py`, on the server inside the container:
+
+```bash
+ssh ovh 'sudo docker exec -it shtap python -m scripts.manage_staff add --username dr.avagyan \
+  --name "Dr. A. Avagyan" --role physician --staff-id D-03 --languages hy,ru'     # password asked twice, hidden
+ssh ovh 'sudo docker exec -it shtap python -m scripts.manage_staff list'
+```
+
+Roles are `triage_nurse` (step 1 of the on-call chain), `physician` (step 2) and `senior_physician` (step 3); `--rank` overrides the step. `add-admin` creates an administrator, `passwd` sets a new password, and `deactivate` blocks the account and ends the shift of someone who left (reversible with `activate`, history kept). Passwords need at least 10 characters and are stored as scrypt hashes; every change is in the audit log.
+
+**Telegram paging (optional).** One bot per clinic, created once by whoever runs Shtap; after that each clinician connects their own Telegram from the dashboard.
+
+1. In Telegram, open @BotFather, send `/newbot`, and save the token to a file outside the repository (it is a password).
+2. In the server's `shtap.env`, set `TRIAGE_TELEGRAM_BOT_TOKEN` and `TRIAGE_PUBLIC_URL=https://shtap.doq.am`; the next deploy picks them up. `python -m scripts.telegram_setup --token-file ~/.shtap_telegram_token` checks the bot first; the token is never printed.
+3. Each clinician signs in, presses **Connect Telegram** on the dashboard, scans the QR code (or opens the link) and presses *Start* in the bot. The dashboard then shows the Telegram name it was linked to. The link code is random (192 bits), works once, expires after 10 minutes and is stored only as a SHA-256 hash; Shtap fetches the *Start* message by long polling, so no public webhook is needed.
+4. Optional, for staff who cannot use the dashboard button: `TRIAGE_TELEGRAM_CHAT_IDS=D-01=<chat id>` maps a staff ID to a chat by hand (`scripts/telegram_setup.py` lists the chats that pressed *Start* and `--test <chat id>` sends a test page). A clinician's own link takes precedence.
+
+Each page says only the priority, the time left, a link and the alert reference; acknowledging stays on the signed-in dashboard. Every link and unlink is in the audit log. The token is part of Telegram's request URLs, so the HTTP client's request logging is switched off and a log filter masks anything shaped like a bot token (`app/core/logsafety.py`, tested). On the public demo only Dr. Grigoryan (D-01) is mapped, so a stranger's test emergency sends one page, not a chain of reminders.
+
+### Continuous deployment
+
+The last CI job, **deploy**, runs the same `make deploy` from GitHub Actions: on `main` only (a merged pull request, or **Actions → CI → Run workflow**), and only after the backend, frontend, browser and Docker jobs have passed. Pull requests never deploy, and GitHub gives no secrets to runs started from forks. Until the secrets below exist, the job is skipped with a notice.
+
+One-time setup (needs `gh` signed in and the `ovh` SSH alias working):
+
+```bash
+# 1. A key used only by GitHub Actions, made in a temporary folder outside the repository: it ends up only in the GitHub secret
+D=$(mktemp -d) && ssh-keygen -t ed25519 -N "" -C shtap-github-actions -f "$D/key"
+
+# 2. Allow it on the server, without agent or port forwarding and without a terminal
+ssh ovh "echo 'no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty $(cat "$D/key.pub")' >> ~/.ssh/authorized_keys"
+
+# 3. The "production" environment and its secrets; the host key is read over the SSH connection you already trust
+REPO=vaheSardaryan-staff/project-shtap
+HOST=$(ssh -G ovh | awk '/^hostname /{print $2}')
+gh api -X PUT "repos/$REPO/environments/production" >/dev/null
+gh secret set DEPLOY_SSH_KEY --repo "$REPO" --env production < "$D/key"
+gh secret set DEPLOY_HOST    --repo "$REPO" --env production --body "$HOST"
+gh secret set DEPLOY_USER    --repo "$REPO" --env production --body ubuntu
+ssh ovh 'cat /etc/ssh/ssh_host_ed25519_key.pub' | awk -v h="$HOST" '{print h, $1, $2}' \
+  | gh secret set DEPLOY_KNOWN_HOSTS --repo "$REPO" --env production
+rm -r "$D"
+```
+
+Recommended: in **Settings → Environments → production**, add yourself under *Required reviewers*, so each deploy waits for one click (useful on the day of a live demo, since a redeploy restarts the container), and limit *Deployment branches* to `main`. To revoke CI's access, delete the `shtap-github-actions` line from `~/.ssh/authorized_keys` on the server.
 
 ---
 
@@ -181,6 +241,9 @@ LICENSE           MIT (code); SNOMED CT content excluded
 | POST | `/api/v1/auth/login` · GET `/auth/me` | public, rate-limited / token | Staff sign-in (JWT) |
 | GET | `/api/v1/alerts[/{id}]` | staff | Alert feed, open and most urgent first |
 | POST | `/api/v1/alerts/{id}/acknowledge` | rostered clinician | Acknowledge **as the signed-in user** (stops escalation) |
+| POST | `/api/v1/alerts/{id}/attempts` | rostered clinician | Log an unanswered call to the patient (acknowledges an open alert) |
+| POST | `/api/v1/alerts/{id}/resolve` | rostered clinician | Record the outcome and close the loop (`{"outcome": "SEEN_TODAY", "note": …, "safety_net": true}`) |
+| GET | `/api/v1/alerts/metrics?hours=24` | staff | Response times and outcomes per priority |
 | GET | `/api/v1/events` | staff | Live updates, `text/event-stream` |
 | GET · PATCH | `/api/v1/staff[/{id}]` | staff (self or admin) | Roster and duty status |
 | GET | `/api/v1/bookings[/{id}]` | staff | Booking records |
@@ -226,7 +289,9 @@ Shtap is in the range of commercial apps and laypeople overall and best on non-e
 
 **Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 74 English inputs still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (evaluation report §7).
 
-**Adversarial review:** before the defence we ran 53 inputs meant to break it. 16 came back too low, including "gunshot wound to the chest" (P4) and "I took a whole bottle of pills" (P5). Lexicon 2.1 / rules r3 fix 12; the other 4 follow deliberate rules (e.g. a self-reported heart attack is P2, as in ESI). The fixed cases and harmless look-alikes are a regression set, `tests/data/adversarial_cases.yaml` (14 vignettes × 3 languages, 42/42), and the held-out result is unchanged ([report](docs/REPORT.md) §6.8).
+**Adversarial review:** before the defence we ran 53 inputs meant to break it. 16 came back too low, including "gunshot wound to the chest" (P4) and "I took a whole bottle of pills" (P5). Lexicon 2.1 / rules r3 fix 12; the other 4 follow deliberate rules (e.g. a self-reported heart attack is P2, as in ESI). The fixed cases and harmless look-alikes are a regression set, `tests/data/adversarial_cases.yaml`, and the held-out result is unchanged ([report](docs/REPORT.md) §6.8).
+
+**Second adversarial review:** we then typed 75 inputs a clinician on the jury might try, in all three languages. 16 disagreed with the level we expected: a fall followed by numb legs got P4, "sudden loss of vision in one eye" P3, and overdoses stated as a number of tablets («Выпил 30 таблеток»), a snake bite, testicular pain, a nosebleed that won't stop and an electric shock were not recognised at all (held for a nurse); "my father died of a heart attack" alerted staff as if it were the patient's. Follow-up probes found the same for heat stroke, broken waters, labour, reduced fetal movements and sexual assault. SNOMED CT subset 2.3 / lexicon 2.5 / rules r6 add ten verified concepts, thirteen rules, family history (ConText's *experiencer*) and a negation-scope fix; two inputs stay P2 by a deliberate rule ("I can't breathe"). All 75 now pass, the regression set is 37 vignettes × 3 languages (111/111), and the held-out (63/75) and external (76%) results are unchanged ([report](docs/REPORT.md) §6.12).
 
 ## Configuration
 
@@ -236,13 +301,13 @@ All settings are environment variables. See [.env.example](.env.example). With `
 
 * **Clinical validity**: reference levels for the development and held-out sets come from the authors' MTS/ESI reasoning, and the held-out set was written by the same people. The external benchmark uses physicians' labels, but on 45 written vignettes; its blind run showed Shtap missing emergencies that depend on context. Those gaps are fixed, but the improvement is measured on the same vignettes, so a fresh external set is needed to confirm it. Clinician-labelled real messages with inter-rater agreement are required before any clinical claim. Software of this kind would likely fall under medical-device regulation; no classification has been assessed.
 * **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the authors (evaluation report §7); unusual spellings can still be missed. The evaluation's two real phrasing gaps (a Russian possessive infant age, English "isn't drinking") are fixed, but other phrasings will exist.
-* **Follow-up**: Shtap records that a clinician picked a request up, not whether the patient was reached or seen; the patient's status page says so. The acknowledgement time limits are demo defaults, not clinically validated.
+* **Follow-up**: Shtap records the outcome the clinician reports (and every unanswered call), but it is not connected to a telephone system or a medical record, so it cannot confirm that a call happened or that the patient was seen. The acknowledgement time limits are demo defaults, not clinically validated. Desktop notifications reach a browser that is open; push to a locked phone (Web Push, which on iPhone needs the site installed as an app) is future work, and Telegram paging needs each clinician to start the bot once.
 * **Scale**: one API process. The event bus, rate limiter and alert queue are in-process. The interfaces are designed so they can be replaced with Redis or PostgreSQL LISTEN/NOTIFY ([ADR-0004](docs/adr/0004-live-updates-sse.md)).
-* **SNOMED CT**: a subset of 67 concepts, checked against the 2026-07-01 International Edition with their IS-A hierarchy (`scripts/snomed_sync.py`, via a public FHIR terminology server). It is not the full terminology. Production use needs a SNOMED CT licence, and ideally the app would query a licensed terminology server at run time.
+* **SNOMED CT**: a subset of 77 concepts, checked against the 2026-07-01 International Edition with their IS-A hierarchy (`scripts/snomed_sync.py`, via a public FHIR terminology server). It is not the full terminology. Production use needs a SNOMED CT licence, and ideally the app would query a licensed terminology server at run time.
 * **Schema migrations** use `create_all`. Alembic would be added before the first production deployment.
 
 ## Licence
 
-The code is released under the [MIT licence](LICENSE), © 2026 Vahe Sardaryan and Ani Hayrapetyan.
+The code is released under the [MIT licence](LICENSE), © 2026 Vahe Sardaryan and Ani Hayrapetyan. The photograph on the landing and sign-in pages (`frontend/public/images/`) was generated by the authors. The notification bell icon comes from [SVG Repo](https://www.svgrepo.com); the Telegram logo is Telegram's trademark and appears only on the button that links to Telegram.
 
 `app/knowledge/data/snomed_ct_subset.yaml` and `snomed_ct_hierarchy.yaml` contain a small set of SNOMED CT® concept identifiers, descriptions and IS-A relationships. SNOMED CT® is a registered trademark of SNOMED International. That content is not covered by the MIT licence: its use is governed by the SNOMED CT Affiliate Licence Agreement, and any use beyond this academic prototype needs a SNOMED CT licence.

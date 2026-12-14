@@ -13,6 +13,10 @@ Object.defineProperty(window, "matchMedia", {
 });
 window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 window.HTMLElement.prototype.scrollIntoView = () => undefined;
+// jsdom has no PointerEvent; Base UI's radio dispatches one on click.
+if (!("PointerEvent" in window)) {
+  (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent = class PointerEvent extends MouseEvent {} as typeof MouseEvent;
+}
 
 afterEach(() => {
   cleanup();

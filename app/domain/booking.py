@@ -60,7 +60,7 @@ class Booking:
 @dataclass(frozen=True)
 class ProgressStep:
     """One stage of a request as the patient sees it."""
-    key: str                      # received | appointment | notified | escalated | handling
+    key: str                      # received | appointment | notified | escalated | handling | resolved
     done: bool
     at: Optional[datetime] = None
 

@@ -198,7 +198,10 @@ function when(iso: string, lang: Lang): string {
 const capitalise = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
 function headline(p: BookingProgress): keyof typeof HEADLINE {
-  if (p.stage === "complete") return p.steps.some((s) => s.key === "handling") ? "handled" : "booked";
+  if (p.stage === "complete") {
+    if (p.steps.some((s) => s.key === "resolved")) return "closed";
+    return p.steps.some((s) => s.key === "handling") ? "handled" : "booked";
+  }
   return p.stage === "notified" ? "sending" : "waiting";
 }
 

@@ -153,10 +153,11 @@ def test_live_alert_toast_and_acknowledge(page, server):
     card.get_by_role("button", name="Add note").click()
     card.get_by_label("Note").fill("e2e note")
     card.get_by_role("button", name="I’m handling this").click()
-    expect(card).to_have_count(0)                                              # left "Waiting"
+    expect(page.get_by_text("It’s now under In progress", exact=False)).to_be_visible()   # said where it went …
+    expect(card).to_be_focused()                                               # … and went there with it
     page.get_by_text(re.compile(r"^All \(")).click()
-    expect(card.get_by_text("Acknowledged by Dr. S. Grigoryan", exact=False)).to_be_visible()
-    expect(card.get_by_text("Handled by", exact=False)).to_have_count(0)
+    expect(card.get_by_text("Being handled by Dr. S. Grigoryan", exact=False)).to_be_visible()
+    expect(card.get_by_test_id("still-open")).to_contain_text("Outcome not recorded yet")
 
 
 def test_filters_and_kpis(page, server):
@@ -208,6 +209,7 @@ def test_waiting_queue_is_in_priority_lanes_and_numbered(page, server):
     expect(page.locator("#lane-CRITICAL").locator("article").filter(has_text=critical_marker)).to_have_count(1)
     expect(page.locator("#lane-NORMAL").locator("article").filter(has_text=normal_marker)).to_have_count(1)
     for marker in (critical_marker, normal_marker):
+        page.get_by_text(re.compile(r"^Waiting \(")).click()      # taking one moves the view to "In progress"
         card_for(page, marker).get_by_role("button", name="I’m handling this").click()
 
 
@@ -277,7 +279,7 @@ def test_audit_log_records_and_filters(page, server):
     expect(page.get_by_text("alert.dispatched").first).to_be_visible()
 
 
-def test_callback_card_states_the_action_and_stays_open_after_ack(page, server):
+def test_callback_card_states_the_action_and_waits_for_an_outcome(page, server):
     text, marker = unique("My son had a seizure")
     api(server, "/api/v1/bookings", {"patient_id": f"E2E-{time.time_ns() % 10**9}", "text": text,
                                      "contact_phone": "+374 10 000000"})
@@ -287,11 +289,11 @@ def test_callback_card_states_the_action_and_stays_open_after_ack(page, server):
     expect(card.get_by_role("link", name="+374 10 000000")).to_have_attribute("href", "tel:+37410000000")
     card.get_by_role("button", name="I’m handling this").click()
     page.get_by_text(re.compile(r"^All \(")).click()
-    expect(card.get_by_text("Acknowledged by Dr. S. Grigoryan", exact=False)).to_be_visible()
-    expect(card.get_by_test_id("still-open")).to_contain_text("Patient request still open")
+    expect(card.get_by_text("Being handled by Dr. S. Grigoryan", exact=False)).to_be_visible()
+    expect(card.get_by_test_id("still-open")).to_contain_text("Booking paused until you record what happened")
 
 
-def test_nurse_review_card_stays_open_after_ack(page, server):
+def test_nurse_review_card_waits_for_its_outcome(page, server):
     text, marker = unique("Hello, I need an appointment")
     book(server, text)
     login(page, "nurse.hakobyan")
@@ -299,7 +301,7 @@ def test_nurse_review_card_stays_open_after_ack(page, server):
     expect(card.get_by_test_id("alert-action")).to_have_text("Review the request")
     card.get_by_role("button", name="I’m handling this").click()
     page.get_by_text(re.compile(r"^All \(")).click()
-    expect(card.get_by_test_id("still-open")).to_contain_text("booking stays on hold")
+    expect(card.get_by_test_id("still-open")).to_contain_text("Booking on hold until you record the review's outcome")
 
 
 def test_in_progress_view_keeps_acknowledged_open_requests_with_their_owner(page, server):
@@ -308,9 +310,83 @@ def test_in_progress_view_keeps_acknowledged_open_requests_with_their_owner(page
     login(page, "dr.grigoryan")
     card = card_for(page, marker)
     card.get_by_role("button", name="I’m handling this").click()
-    expect(card).to_have_count(0)                                  # left "Waiting"
-    page.get_by_text(re.compile(r"^In progress \(")).click()
+    # The view follows the card to "In progress" instead of letting it vanish from "Waiting".
+    expect(page.get_by_text("You’re handling", exact=False)).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Requests you are handling"))).to_be_visible()
+    expect(card).to_be_focused()
+    expect(card).to_be_in_viewport()
     expect(card.get_by_test_id("still-open")).to_be_visible()
+
+
+def test_call_back_loop_is_closed_with_an_outcome(page_factory, server):
+    """No answer, then the outcome: the card closes, the patient's tracker says so, the figures update."""
+    text, marker = unique("My son had a seizure")
+    booking = api(server, "/api/v1/bookings", {"patient_id": f"E2E-{time.time_ns() % 10**9}", "text": text,
+                                               "contact_phone": "+374 10 000000"})
+    page = page_factory()
+    login(page, "nurse.hakobyan")
+    card = card_for(page, marker)
+    card.get_by_role("button", name="I’m handling this").click()
+    page.get_by_text(re.compile(r"^In progress \(")).click()
+    card.get_by_role("button", name="No answer").click()
+    expect(card.get_by_test_id("attempts")).to_have_text(" · 1 unanswered call")
+    expect(page.get_by_text("Unanswered call 1 of 3 logged", exact=False)).to_be_visible()
+    card.get_by_role("button", name="Record outcome").click()
+    form = card.get_by_test_id("outcome-form")
+    expect(form.get_by_role("radio", name=re.compile("Could not reach"))).to_have_attribute("aria-disabled", "true")
+    expect(form.get_by_text("After 3 unanswered calls (1 so far)")).to_be_visible()
+    form.get_by_role("radio", name=re.compile("Seen or booked today")).click()
+    form.get_by_label("Note (optional)").fill("Seen at 14:30")
+    form.get_by_role("checkbox", name=re.compile("Safety-net advice given")).click()
+    form.get_by_role("button", name="Save and close").click()
+    expect(card).to_have_count(0)                                         # no longer in progress
+    expect(page.get_by_text("Closed: the request · Seen or booked today", exact=False)).to_be_visible()
+    page.get_by_role("button", name="View", exact=True).click()           # the message finds the closed card
+    expect(card).to_be_focused()
+    expect(card.get_by_test_id("outcome")).to_contain_text("Seen or booked today")
+    expect(card.get_by_test_id("outcome")).to_contain_text("safety-net advice given")
+    expect(card.get_by_text("Resolved by Triage Nurse A. Hakobyan", exact=False)).to_be_visible()
+    expect(page.get_by_test_id("metrics-HIGH")).not_to_contain_text("—")    # a median now exists
+
+    patient = page_factory(390, 844)
+    patient.goto("/")
+    patient.get_by_role("banner").get_by_role("button", name="Check my request").click()
+    dialog = patient.get_by_role("dialog")
+    dialog.locator("#track-reference").fill(booking["booking_id"])
+    dialog.get_by_role("button", name="Check status").click()
+    status = dialog.get_by_test_id("track-result")
+    expect(status.get_by_role("heading", name="Your request has been dealt with")).to_be_visible()
+    expect(status.get_by_text("Dealt with by the clinic")).to_be_visible()
+    expect(status.get_by_text("14:30")).to_have_count(0)                  # the outcome itself stays with staff
+
+
+def test_desktop_notification_has_no_patient_details(page_factory, server):
+    """A background tab gets a system notification for a critical alert: the priority only, no patient data."""
+    page = page_factory()
+    page.add_init_script("""
+      window.__shown = [];
+      window.Notification = class { constructor(t, o) { window.__shown.push(t + " | " + (o && o.body)); } close() {} };
+      window.Notification.permission = "granted";
+      window.Notification.requestPermission = async () => "granted";
+      Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    """)
+    login(page, "dr.grigoryan")
+    page.get_by_test_id("notify-row").get_by_role("switch", name="Desktop notifications").click()
+    text, marker = unique("Moja babushka ne dyshit")
+    book(server, text)
+    expect(card_for(page, marker)).to_be_visible(timeout=5_000)
+    page.wait_for_function("window.__shown.length > 0")
+    shown = page.evaluate("window.__shown")
+    assert shown == ["Critical alert in Shtap | A patient may need emergency care. Open Shtap to act now."]
+    assert marker not in shown[0] and "babushka" not in shown[0]
+
+
+def test_no_telegram_button_without_a_bot(page, server):
+    """The e2e server has no bot token: Connect Telegram is hidden, the device switches stay."""
+    login(page, "dr.grigoryan")
+    row = page.get_by_test_id("notify-row")
+    expect(row.get_by_role("switch", name="Sound")).to_be_visible()
+    expect(row.get_by_test_id("telegram-connect")).to_have_count(0)
 
 
 def test_in_progress_is_per_owner(page, server):

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional, Protocol, Sequence
+from typing import List, Optional, Protocol, Sequence, Tuple
 
 from app.domain.alerts import Alert, AlertStatus
 from app.domain.booking import Booking
-from app.domain.staff import AuditEvent, StaffMember, User
+from app.domain.staff import AuditEvent, StaffMember, TelegramLink, User
 
 
 class ConcurrencyError(RuntimeError):
@@ -29,6 +29,8 @@ class AlertRepository(Protocol):
     async def list(self, status: Optional[AlertStatus] = None, limit: int = 200) -> List[Alert]: ...
     async def list_due_for_escalation(self, now: datetime) -> List[Alert]: ...
     async def list_by_status(self, *statuses: AlertStatus) -> List[Alert]: ...
+    async def list_since(self, since: datetime) -> List[Alert]:
+        """Alerts created at or after ``since`` (response-time metrics)."""
 
 
 class StaffRepository(Protocol):
@@ -42,6 +44,21 @@ class UserRepository(Protocol):
     async def get(self, username: str) -> Optional[User]: ...
     async def add(self, user: User) -> None: ...
     async def count(self) -> int: ...
+    async def all(self) -> List[User]: ...
+    async def set_password(self, username: str, password_hash: str) -> bool: ...
+    async def set_active(self, username: str, active: bool) -> bool: ...
+
+
+class TelegramLinkRepository(Protocol):
+    async def replace_code(self, staff_id: str, code_hash: str, expires_at: datetime) -> None:
+        """Store a new one-time code for ``staff_id``; any older code of theirs stops working."""
+    async def pop_code(self, code_hash: str) -> Optional[Tuple[str, datetime]]:
+        """Remove the code and return (staff_id, expires_at), or None if unknown (single use)."""
+    async def link(self, link: TelegramLink) -> None: ...
+    async def get(self, staff_id: str) -> Optional[TelegramLink]: ...
+    async def unlink(self, staff_id: str) -> Optional[TelegramLink]: ...
+    async def unlink_chat(self, chat_id: str) -> List[str]:
+        """Unlink every clinician using this chat; returns their staff IDs."""
 
 
 class AuditLog(Protocol):

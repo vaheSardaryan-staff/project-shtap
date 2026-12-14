@@ -1,14 +1,14 @@
 import { screen } from "@testing-library/react";
 import { renderUi as render } from "../test/render";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { vi } from "vitest";
 import { AuthProvider } from "../auth/AuthContext";
 import { LoginPage } from "./LoginPage";
 
 function renderLogin() {
   return render(
-    <MemoryRouter initialEntries={["/login"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={["/login"]}>
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

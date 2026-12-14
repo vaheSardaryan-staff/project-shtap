@@ -26,7 +26,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
-          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|@remix-run\/router)\//.test(id)) {
+          if (/node_modules\/(react|react-dom|react-router|scheduler)\//.test(id)) {
             return "react";
           }
           if (id.includes("@tabler")) return "icons";

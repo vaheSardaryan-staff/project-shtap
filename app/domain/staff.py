@@ -36,6 +36,15 @@ class User:
 
 
 @dataclass
+class TelegramLink:
+    """A clinician's Telegram chat, linked by the clinician through a one-time code (Connect Telegram)."""
+    staff_id: str
+    chat_id: str
+    display: str                     # the Telegram name shown back to the clinician, e.g. "Vahe S. @vahe"
+    linked_at: datetime
+
+
+@dataclass
 class AuditEvent:
     actor: str                       # username, "system" or "public"
     action: str

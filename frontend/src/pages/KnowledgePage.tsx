@@ -54,7 +54,7 @@ export function KnowledgePage() {
             <div className="scroll-x" style={{ padding: 16 }}>
               <MPTable striped hoverable size="sm" items={filteredConcepts} getRowKey={(c) => c.key} style={{ minWidth: 880 }}
                 headers={[
-                  { key: "sctid", label: "SCTID", render: (c) => <code>{c.sctid}</code> },
+                  { key: "sctid", label: "SCTID", render: (c) => <code className="sctid">{c.sctid}</code> },
                   { key: "term", label: "Term", render: (c) => <span className="semibold">{c.term}</span> },
                   { key: "fsn", label: "Fully specified name", render: (c) => <span className="muted">{c.fsn}</span> },
                   { key: "is_a", label: "Is a (SNOMED CT)", render: (c) => (

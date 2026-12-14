@@ -31,7 +31,7 @@ Show `docs/evaluation.md` §1–§3:
 Say the limitation before they ask: the labels and corpora are ours, so this is agreement, not clinical accuracy. **Then answer it yourself** with `docs/external-benchmark.md`: on the 45 published, physician-labelled vignettes used to audit symptom checkers, run once with a frozen protocol, Shtap scored 59%, against 53% for 22 commercial apps and 61% for 91 laypeople. Give the weak spot in the same breath: it recognised 53% of emergencies, fewer than laypeople (67%).
 
 **3. Failure handling: the engineering beyond classification (2 min).**
-Create a fresh emergency now (an alert from earlier would have escalated minutes ago). In the patient window pick the *Possible stroke* example (Russian), press **Check urgency**, then **Записаться на приём** (*Request appointment*), any name and phone, and **Отправить заявку** (*Send request*). On the dashboard the new CRITICAL card says **"Sent to Dr. S. Grigoryan"** (CRITICAL alerts skip the nurses). Don't acknowledge it. After about 20 s it changes to **"Moved up to Dr. L. Sargsyan"** (the senior on-call) live, with no refresh. Left alone, it is then re-sent to the senior on-call three times, 20 s apart, and stays overdue at the top of the queue. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested).
+Create a fresh emergency now (an alert from earlier would have escalated minutes ago). In the patient window pick the *Possible stroke* example (Russian), press **Check urgency**, then **Записаться на приём** (*Request appointment*), any name and phone, and **Отправить заявку** (*Send request*). On the dashboard the new CRITICAL card says **"Sent to Dr. S. Grigoryan"** (CRITICAL alerts skip the nurses). Don't acknowledge it. After about 20 s it changes to **"Moved up to Dr. L. Sargsyan"** (the senior on-call) live, with no refresh. Left alone, it is then re-sent to the senior on-call three times, 20 s apart, and stays overdue at the top of the queue. Then sign in as `admin` → *Audit log* to show `alert.created → alert.dispatched → alert.escalated`. Mention that the booking and its alert are written in one transaction, so a crash can never leave an intercepted booking without an alert (tested). Then close the loop on the dashboard: **I'm handling this**, **No answer** once ("1 unanswered call"), **Record outcome** → *Sent to emergency care*, tick *Safety-net advice given*, **Save and close**. Point at *Could not reach the patient*: it stays locked until three calls are logged. The *Response times* panel updates at once.
 
 ## Methodology
 
@@ -76,6 +76,11 @@ The first three are labelling questions or safe over-triage, and we left them. T
 **"Did you try to break it?"**
 Yes, before the defence (report §6.8). We ran 53 inputs an examiner might try. 16 came back too low; the worst were "gunshot wound to the chest" at P4 and "I took a whole bottle of pills" at P5, where the fuzzy fallback even matched "pills" to *chills*. Lexicon 2.1 / rules r3 fix 12: penetrating and high-energy injury modifiers with their own floors, more overdose phrasings, "pills" barred from fuzzy matching, and "after giving birth 2 weeks ago" now dates the birth, not the bleeding. The other 4 are deliberate rules: a self-reported heart attack is P2 (ESI level 2), and choking or facial swelling without breathing difficulty is P2. Every fixed case is a test in three languages, with look-alikes that must stay low ("a stabbing headache"). The frozen held-out set was not touched, and its result is unchanged. Try any of them live: `gunshot wound`, `I took a whole bottle of pills`, «Болит сердце». → `tests/data/adversarial_cases.yaml`
 
+Then a **second round** (report §6.12): 75 inputs a clinician on the jury might type, in all three languages. 16 disagreed with the level we expected. The worst: "I can't feel my legs after falling off a ladder" got P4 (and in Russian the «не» of «не чувствую ног» negated the fall four words later); "I took 30 paracetamol tablets", a snake bite, testicular pain and a nosebleed that won't stop were not recognised at all. SNOMED CT subset 2.3 / lexicon 2.5 / rules r6 add ten concepts (each verified against the release), thirteen rules, family history and a negation-scope fix. All 75 now pass, and the held-out (63/75) and external (76%) results did not move. Say the honest part yourself: **every round finds new gaps**, which is exactly why the next step is cases written by clinicians, not by us. Try live: `I can't feel my legs after falling off a ladder`, `took 20 sleeping pills`, «Меня укусила змея», `my water broke at 34 weeks`.
+
+**"My father died of a heart attack. Does that alert the doctor?"**
+No longer. That was a real error found in the second review: Shtap read negation and time but not *who* had the condition. Now a relative's past heart attack or stroke ("my father died of", «у отца был инфаркт», «մայրս ինսուլտ է տարել») and "runs in the family" are history, the third property of ConText (Harkema 2009, which the report cites). Two safeguards: a present-time cue still wins ("my mother had a stroke **an hour ago**" → P2), and only named diagnoses are affected, never symptoms or a spouse ("my husband had a seizure" → P2, because people book for their family). A bare "my mother had a stroke", with no time, is read as history and held for a nurse, not booked. → `tests/test_nlp.py::TestFamilyHistory`
+
 **"Wasn't the held-out set used indirectly?"**
 Yes, and the report says so (§5.1, §8, §6.9). Its sentences were never used for tuning. Two of v2's held-out errors were fixed only after the blind result was recorded, and that is disclosed. Also, v1 was scored on it first, and we then wrote the development corpus to cover the phenomena behind v1's failures (choking, postpartum bleeding, past history…). About half of the held-out vignettes have a development counterpart of the same phenomenon, in different words. So the v1 → v2 jump (32 → 61/75) is optimistic; the v2 figure is the more honest one, and measuring any later change needs a fresh held-out set.
 
@@ -86,10 +91,21 @@ Yes. The semantic layer has a HuggingFace backend: `paraphrase-multilingual-Mini
 The fuzzy layer accepts a match only above a similarity threshold. `scripts/tune.py` sweeps that threshold on development data only: the level corpus plus 55 probes (34 misspellings or paraphrases the regex misses, 21 look-alikes that must not match). The objective is no lost triage decisions first, then the most net correct matches, then the middle of the best range. The chosen thresholds are the defaults (0.62 for char trigrams, 0.96 for MiniLM), and `tests/test_tuning.py` fails if a default leaves the tuned range. The lexicon and rules were also developed against the development corpus. We did not fine-tune MiniLM's weights: 50 vignettes are far too few, and the brief asks for one or the other. → `docs/tuning.md`
 
 **"Is it really built on SNOMED CT, or did you just copy some codes?"**
-Both the codes and the structure come from the release. `scripts/snomed_sync.py` checks every concept against the 2026-07-01 International Edition through a FHIR terminology server: the concept must be active and its name must match. It also stores each concept's IS-A ancestors (235 concepts up to the root). Rules can be written with SNOMED's own constraint syntax, `<< 131148009 |Bleeding|`, and are expanded through that hierarchy. So the shock rule covers coughing up blood because SNOMED files it under *Bleeding*, not because we listed it. The first run caught seven errors the check digit couldn't: an inactive code, two codes that named a different concept (Hemiplegia instead of hemiparesis, Facial palsy instead of facial weakness) and four outdated names. All are fixed, and the app now refuses to start on a mismatch. It is a 64-concept subset, not the full terminology, because the full release needs a licence. The *Is a* column on the Knowledge page shows the hierarchy. → `make snomed-check`, report §6.9
+Both the codes and the structure come from the release. `scripts/snomed_sync.py` checks every concept against the 2026-07-01 International Edition through a FHIR terminology server: the concept must be active and its name must match. It also stores each concept's IS-A ancestors (283 concepts up to the root). Rules can be written with SNOMED's own constraint syntax, `<< 131148009 |Bleeding|`, and are expanded through that hierarchy. So the shock rule covers coughing up blood because SNOMED files it under *Bleeding*, not because we listed it. The first run caught seven errors the check digit couldn't: an inactive code, two codes that named a different concept (Hemiplegia instead of hemiparesis, Facial palsy instead of facial weakness) and four outdated names. All are fixed, and the app now refuses to start on a mismatch. It is a 77-concept subset, not the full terminology, because the full release needs a licence. The ten concepts added after the second adversarial review went through the same check before use. The *Is a* column on the Knowledge page shows the hierarchy. → `make snomed-check`, report §6.9
 
 **"Why not a neural model / BERT / an LLM?"**
 There is no labelled Armenian triage data to train or validate one. Every decision must be explainable point by point, and the system must be deterministic for an audit. An embedding model is supported as an optional fallback (`TRIAGE_SEMANTIC_BACKEND=transformer`). The ablation shows that the fallback adds nothing on these corpora, and it once caused a dangerous error (it dropped a negation), which is why it now has a polarity guard. → ADR-0001, `app/nlp/semantic.py`
+
+**"In 2026, why not just use ChatGPT?"**
+We tested exactly that (report §6.13, `docs/llm-comparison.md`): the same cases, the same five levels, plain ChatGPT, each batch asked twice.
+* **Be honest first:** on the physicians' cases ChatGPT is more accurate, 81% against our 76%, and recognises more emergencies, 93% against 80%. We don't claim otherwise.
+* **Then the point:** asked the same thing twice, ChatGPT changed **18 of 210** answers, **6 of them across the line** between "stop the booking" and "book it", including emergencies moved below it; for some cases its level depended on the language. Shtap changed **0 of 210** and gives the same level in all three languages (45/45 vs 41/45).
+* **For a booking system that matters more:** a decision that changes when you press Retry cannot be audited, and every ChatGPT answer means sending the patient's health data to an outside company (Armenian law treats health data as a special category).
+* **The literature agrees** (report §2): in a 2026 *Nature Medicine* trial with 1,298 people, members of the public helped by an LLM chose the right action no more often than people without one; another 2026 *Nature Medicine* study found ChatGPT Health under-triaged about half of emergencies. And in the 2024 SNOMED CT entity-linking challenge, a mainly dictionary-based system beat the encoder and LLM entries.
+* **Where an LLM belongs:** as a second reader that can only send a message to a nurse, never lower a level; the rules keep the decision (report §10).
+
+**"ChatGPT was more cautious on your held-out set. Isn't that better?"**
+On our own held-out cases ChatGPT agreed with our labels less often (42–45/75 vs 63/75), almost always by choosing a *more* urgent level. Our labels are our own, so this shows it is more cautious, not that it is wrong. But over-triage has a cost: it raised 8–10 non-urgent cases to P1–P2, each one an intercepted booking and a staff alert. Clinician labels would settle who is right.
 
 **"How is this different from existing symptom checkers?"**
 Published audits test symptom checkers the same way we test Shtap: written vignettes with reference dispositions. One audit of 23 checkers found appropriate triage advice in 80% of emergent cases and was risk-averse overall (Semigran et al., BMJ 2015). Those tools only advise the patient. Shtap's output changes what happens to the booking and alerts staff, with escalation if nobody responds, and it reads Armenian and Russian, for which no comparable tool or labelled corpus exists that we know of. → `REPORT.md` §2
@@ -120,6 +136,50 @@ Traffic is one-way, server to client. SSE is plain HTTP and reconnects automatic
 **"Why do the tests use a temporary file instead of an in-memory database?"**
 In-memory SQLite has to share one connection. When the dispatcher and a request handler used it concurrently, one session's rollback erased the other's write. We found this in testing and now test against conditions like production. → ADR-0003
 
+## The doctor's side
+
+**"How does a doctor even know there is an alert?"**
+Four layers, most urgent first (report §7):
+* **The dashboard**, live over SSE: the card appears at once with a countdown ring, a toast pops up, and the tab title shows the waiting count.
+* **Sound and desktop notifications**, which each clinician turns on for their own device ("Notify me on this device"). They fire for critical and high alerts only; a desktop notification appears when the tab is in the background.
+* **Telegram** (optional): the clinician the alert is assigned to gets a message, again on every escalation and reminder. Each clinician connects their own Telegram from the dashboard (QR code → the clinic's bot → *Start*). We chose Telegram because its bot interface is free with no business verification. Viber bots now cost €100 a month, and WhatsApp needs Meta-approved templates.
+* **Escalation** if nobody acknowledges: nurse → physician → senior on-call (1 / 5 / 30 min, demo defaults), then three reminders.
+
+Normal alerts stay on the dashboard on purpose: alarm fatigue is the commonest contributing factor in alarm-related harm (Joint Commission Sentinel Event Alert 50).
+
+**"Isn't sending patient data to Telegram a privacy problem?"**
+We send none. The message is "CRITICAL alert · P1, acknowledge within 55 s, open Shtap, Ref ALR-…": no name, phone, words or findings. The same goes for desktop notifications, which can appear on a locked screen. Acknowledging happens on the signed-in dashboard, so identity comes from the account, not from a chat. The bot token is part of Telegram's URL, so the code strips it from every error, the HTTP client's request logging is off, and a log filter masks anything shaped like a token (tested: without the filter the token would appear in the log). This follows NHS England's guidance on minimising patient data in messaging, and Armenian law on special-category data.
+
+**"What happens after 'I'm handling this'?"**
+Before, nothing: the app itself said it didn't record the outcome. Now the loop is closed (report §7):
+* **No answer** logs each unanswered call.
+* **Record outcome** offers six choices taken from the NHS Wales 111 final-outcome categories: sent to emergency care, seen or booked today, appointment booked, advice given, could not reach the patient, other.
+* **It refuses to close a request silently.** "Could not reach" needs three logged calls, as in NHS 111 and GP call-back practice, and for an urgent request a note on what was done next. "Other" needs a note.
+* A tick records **safety-net advice** ("call again or 103 / 112 if worse").
+* The patient's tracker then says "dealt with" plus that advice, never the clinical outcome.
+
+The principle is the Joint Commission's closed loop: "sent, received, acknowledged, and acted upon". Try it live: *In progress* → **No answer** → **Record outcome**.
+
+**"How do you know the team is fast enough?"**
+The *Response times* panel shows the last 24 hours per priority: alerts, median time to pick up, and how many were picked up within their window. The API (`GET /alerts/metrics`) adds the 90th percentile, time to first contact, time to resolve and overdue alerts.
+* Time to first contact is the NHS 111 call-back clock: it stops at the first call, answered or not.
+* Everything is measured from the moment the alert was raised, because that's when the patient starts waiting.
+
+**"How would a real clinic add its doctors? Your demo accounts are refused in production."**
+With `scripts/manage_staff.py`, run on the server inside the container: `add --username dr.avagyan --name "Dr. A. Avagyan" --role physician --staff-id D-03 --languages hy,ru`.
+* The role sets the step in the on-call chain; languages steer who gets which patient.
+* New clinicians start off shift.
+* The password is typed twice at a hidden prompt: at least 10 characters, never containing the username (NIST SP 800-63B), stored as scrypt.
+* `deactivate` blocks sign-in and ends the shift of someone who left, so no alert goes to them, while the history stays for the audit.
+* Every change is in the audit log.
+* A test builds a team from an empty database and checks that the new doctor receives the page.
+
+**"How does a doctor connect Telegram? Do you collect their phone numbers?"**
+No phone numbers. The doctor presses *Connect Telegram* on the dashboard and scans the QR code; it opens the clinic's bot with a one-time code, and pressing *Start* links that chat to their account. The code is random (192 bits), works once, expires after 10 minutes and is stored only as a hash, so someone who sees an old QR code cannot use it. The dashboard shows the Telegram name it linked, so the doctor can check it is theirs. *Disconnect* on the dashboard or `/stop` in the chat removes it, and every link and unlink is in the audit log. Shtap reads the bot's messages by long polling, so it needs no public webhook.
+
+**"What if a doctor closes the browser?"**
+Then the dashboard, sound and desktop notification can't reach them. That's why escalation exists, and why Telegram reaches the phone. Push to a locked phone without Telegram (Web Push, which on iPhone needs the site installed as an app) is future work, and we say so (report §8, §10).
+
 ## Security
 
 **"Can a nurse acknowledge an alert as a doctor?"**
@@ -149,10 +209,37 @@ Safety floors make sure a high-risk pattern (for example fever in an infant unde
 No. Temporality marks it as past history, but only if no present-time cue appears in the same clause: "chest pain *since* last year" stays current. → `TestTemporality`
 
 **"Is this a medical device?"**
-No. Software of this kind would likely fall under medical-device regulation, but we haven't assessed a classification. This is a decision-support prototype, and every output says so.
+The prototype is a research demo that is not on the market, with no real patient data. A version used in a clinic would be one; see *Regulation, data and ethics* below for the classes, and report §9.
 
 **"What if the server crashes right after a patient is told staff were alerted?"**
 The booking, its alert and both audit entries are committed in **one transaction**, and the alert is queued only after the commit. A crash before the commit leaves nothing. A crash after it leaves a `QUEUED` alert that start-up recovery dispatches. Both are tested (`TestBookingAlertAtomicity`), and the restart case was also checked on Docker + PostgreSQL. An external review of the docs found the earlier three-transaction version; it is now fixed.
+
+## Regulation, data and ethics
+
+Full text with sources: report §9.
+
+**"What class of medical device would it be?"**
+* **EU (MDR, Rule 11):** software whose output drives decisions is class IIa; IIb if a wrong decision could seriously harm; III if it could kill. Triage that can delay an emergency is **at least IIb**. (Commercial triage products report IIa or IIb certification.)
+* **Armenia (Eurasian Economic Union rules, Decision 65 of 2023):** software for emergency care is "category A": **class 2b** if a clinician confirms the output, **class 3** if it calls for immediate action by itself. The rules make AI software automatically class 3, but they define AI as finding solutions "without a predetermined algorithm", and our rules are a predetermined algorithm.
+* **The important part:** those rules say category A software is used **only by trained medical workers**. That is exactly why Shtap's design leaves every decision to staff: the patient only hears "call 103 / 112" or "we will call you back". Before real use, what we show patients would have to be reviewed. We have not done any conformity assessment.
+
+**"Does the EU AI Act apply?"**
+Annex III lists "emergency healthcare patient triage systems" as **high-risk**; after the 2026 amendment those duties start on 2 December 2027. But the Act's definition excludes systems built only on rules written by people (recital 12): that is our default engine. The optional MiniLM backend is machine-learned, so it would count. The Act doesn't apply in Armenia; we use it as the most detailed benchmark.
+
+**"What about patient data?"**
+Armenia's Law on Protection of Personal Data (2015) makes health data a **special category**: it needs the person's consent, and the Personal Data Protection Agency must be notified **before** processing starts. A real deployment needs a consent tick-box and that notification. What we already do: logs and webhooks carry IDs, codes and levels but no free text; a reference number shows the stage, never names or symptoms; the demo holds no real data; and Shtap runs on the clinic's own server, so nothing is sent to an outside AI company.
+
+**"Do you need a SNOMED CT licence? The codes are on GitHub."**
+Since March 2026, SNOMED's free **Global Patient Set** covers every concept ID and English name, so publishing those is fine with the trademark notice we have. Our Armenian and Russian words are our own lexicon, mapped to the IDs. The stored IS-A relationships are not in the free set, so production use needs a licence, which the README says.
+
+**"Who is responsible if it gets it wrong?"**
+Clinically, the clinician: Shtap orders the queue and alerts staff, and whenever it stops a booking a person is alerted. Every decision, alert, escalation and acknowledgement is in the audit log, with the knowledge versions that produced the level, so any case can be reconstructed. For a real product, the manufacturer carries the responsibility under medical-device law; that is part of why it isn't one yet.
+
+**"Is it ethical to let software triage patients?"**
+We checked it against the WHO's six principles for AI in health: staff keep the decision (autonomy); rules can only raise urgency and unclear text goes to a nurse (safety); every point is shown (transparency); audit log and versions (accountability); three languages including Latin-letter typing (inclusiveness); versioned knowledge with regression tests (responsiveness). The honest risks are automation bias, staff trusting a confident level too much, which is why every level comes with its reasons, and labels not yet set by clinicians.
+
+**"Why does it say 103 / 112 and not 911?"**
+103 is the ambulance in Armenia, and 112 is the unified emergency number. An earlier version said 911 (the old rescue-service number); we changed it.
 
 ## Numbers to remember
 
@@ -163,8 +250,10 @@ The booking, its alert and both audit entries are committed in **one transaction
 | External benchmark (45 published vignettes, physician labels) | **blind: 59%** (CI 47–72%) vs 22 apps 53%, 91 laypeople 61%; emergencies 53% (apps 57%, laypeople 67%); 8/45 emergency inputs booked with no alert. After the fixes, not blind: 76%, emergencies 80%, 0/45 unalerted |
 | Same priority in all 3 languages | 23/25 vignettes blind; 25/25 now; external: 33/45 blind, 45/45 after the fixes |
 | Under-triage (held-out) | 11 / 75 blind (v1: 38); 9 now, all disputed labels |
-| Tests | 970 backend, 33 frontend, 96 browser; ~96% branch coverage; load test |
-| Knowledge base | 67 SNOMED CT concepts verified against the 2026-07 International Edition (+ 237-concept IS-A hierarchy), 72 rules, ~960 lexicon matchers, 3 languages |
+| Tests | 1,266 backend, 54 frontend, 99 browser; ~96% branch coverage; load test; `npm audit`: 0 known vulnerabilities |
+| Knowledge base | 77 SNOMED CT concepts verified against the 2026-07 International Edition (+ 283-concept IS-A hierarchy), 85 rules, ~1,160 lexicon matchers, 3 languages |
 | Tuned thresholds | char trigrams 0.62, MiniLM 0.96 (development data only) |
-| Adversarial review | 53 inputs typed to break it; 16 too low → 12 fixed, 4 deliberate rules; regression set 42/42 |
+| Adversarial review | 1st: 53 inputs, 16 too low → 12 fixed, 4 deliberate rules. 2nd: 75 clinician-style inputs, 16 wrong → 14 fixed, 2 deliberate ("I can't breathe" = P2). Regression set 111/111 |
+| Against plain ChatGPT (same cases) | external: 76% vs 81%; emergencies 80% vs 93%; answer changed on Retry: **0/210 vs 18/210** (6 across the urgent line); same level in 3 languages: 45/45 vs 41/45 |
+| Doctor's side | outcome categories: 6 (NHS Wales 111); "could not reach" after **3** calls (+ a note if urgent); alerts reach staff by dashboard, sound, desktop notification, Telegram (critical/high only, no patient data); response times per priority |
 | Latency | ≈ 1.3 ms median per assessment (warm, no HTTP); HuggingFace fallback (int8 ONNX) ≈ 3 ms |

@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from app.knowledge import DATA_DIR, load_knowledge_base
-from app.knowledge.lexicon import ProximityMatcher
+from app.knowledge.lexicon import LexiconError, ProximityMatcher
 from app.knowledge.ontology import SUPPORTED_LANGUAGES, OntologyError, is_valid_concept_id, verhoeff_valid
 from app.knowledge.rules import RuleBaseError
 
@@ -130,6 +130,16 @@ class TestLexicon:
 
     def test_exemplars_cover_all_concepts(self, kb):
         assert set(kb.lexicon.exemplars) == {c.key for c in kb.ontology.concepts}
+
+    def test_unknown_family_history_target_fails_fast(self, tmp_path):
+        for f in DATA_DIR.iterdir():
+            shutil.copy(f, tmp_path / f.name)
+        path = tmp_path / "lexicon.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "relative_targets: [suspected_mi, suspected_stroke]", "relative_targets: [suspected_mi, heart_atack]"),
+            encoding="utf-8")
+        with pytest.raises(LexiconError, match="relative target"):
+            load_knowledge_base(tmp_path)
 
 
 class TestRuleBase:

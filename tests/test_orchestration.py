@@ -7,14 +7,14 @@ from datetime import timedelta
 import pytest
 import pytest_asyncio
 
-from app.domain.alerts import Alert, AlertPriority, AlertStatus, utcnow
+from app.domain.alerts import Alert, AlertPriority, AlertStatus, Outcome, utcnow
 from app.domain.booking import BookingStatus, RouteAction
 from app.domain.ports import ConcurrencyError
 from app.domain.staff import StaffMember
 from app.domain.triage import PatientInfo
 from app.orchestration.booking import BookingInput, BookingService
 from app.orchestration.events import DomainEvent, EventBus
-from app.orchestration.notifications import MAX_REMINDERS, AlertService, InboxChannel
+from app.orchestration.notifications import MAX_REMINDERS, AlertService, AlertStateError, InboxChannel
 from app.orchestration.router import PriorityRouter
 from app.orchestration.staff import DEFAULT_ROSTER, select_responder
 
@@ -411,8 +411,157 @@ class TestBookingProgress:
         assert p.stage == "complete" and all(s.done for s in p.steps) and p.handled_by == "physician"
 
     @pytest.mark.asyncio
+    async def test_a_resolved_request_shows_that_the_loop_is_closed(self, bookings, alerts):
+        b = await bookings.request(BookingInput(patient_id="T6", text="My son had a seizure"))
+        await alerts.process_pending()
+        await alerts.acknowledge(b.alert_id, "N-01")
+        assert "resolved" not in [s.key for s in (await bookings.progress(b.booking_id)).steps]
+        await alerts.resolve(b.alert_id, "N-01", Outcome.SEEN_TODAY, "Seen at 14:30")
+        p = await bookings.progress(b.booking_id)
+        assert self.steps(p)[-2:] == [("handling", True), ("resolved", True)] and p.stage == "complete"
+        assert p.handled_by == "triage_nurse"
+        assert "14:30" not in repr(p)                      # the clinical outcome never reaches the patient view
+
+    @pytest.mark.asyncio
     async def test_unknown_reference(self, bookings):
         assert await bookings.progress("BKG-000000000000") is None
+
+
+class TestClosedLoop:
+    """After "I'm handling this": unanswered calls, the outcome, and why a request is never closed silently."""
+
+    @pytest.mark.asyncio
+    async def test_resolve_records_the_outcome_and_closes_the_loop(self, alerts, repos):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.process_pending()
+        await alerts.acknowledge(alert.alert_id, "N-01")
+        live = repos.bus.subscribe()                       # what an open dashboard receives
+        done = await alerts.resolve(alert.alert_id, "N-01", Outcome.SEEN_TODAY, "booked 14:30")
+        pushed = live.get_nowait()
+        assert pushed.type == "alert" and pushed.payload.status is AlertStatus.RESOLVED
+        assert done.status is AlertStatus.RESOLVED and not done.status.is_open
+        assert done.details["outcome"]["code"] == "SEEN_TODAY" and done.details["outcome"]["by"] == "N-01"
+        assert done.details["outcome"]["note"] == "booked 14:30"
+        assert [e.event for e in done.history][-1] == "resolved"
+        stored = await alerts.get(alert.alert_id)          # survives a reload (details are persisted)
+        assert stored.status is AlertStatus.RESOLVED and stored.details["outcome"]["code"] == "SEEN_TODAY"
+        actions = [e.action for e in await repos.audit.list(entity_id=alert.alert_id)]
+        assert "alert.resolved" in actions
+
+    @pytest.mark.asyncio
+    async def test_resolving_an_open_alert_acknowledges_it_and_stops_escalation(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.CRITICAL))
+        await alerts.process_pending()
+        done = await alerts.resolve(alert.alert_id, "D-01", Outcome.EMERGENCY_CARE)
+        assert done.acknowledged_by == "D-01" and done.ack_deadline is None
+        assert [e.event for e in done.history][-2:] == ["acknowledged", "resolved"]
+        assert await alerts.run_escalation_check(now=utcnow() + timedelta(hours=2)) == 0
+
+    @pytest.mark.asyncio
+    async def test_resolve_is_idempotent(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.resolve(alert.alert_id, "N-01", Outcome.ADVICE_GIVEN)
+        again = await alerts.resolve(alert.alert_id, "D-01", Outcome.EMERGENCY_CARE)
+        assert again.details["outcome"]["code"] == "ADVICE_GIVEN" and again.details["outcome"]["by"] == "N-01"
+        assert sum(e.event == "resolved" for e in again.history) == 1
+
+    @pytest.mark.asyncio
+    async def test_not_reached_needs_three_attempts_and_a_note_when_urgent(self, alerts):
+        """NHS 111 / GP call-back practice: three tries, then a failed contact with what was done next."""
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        with pytest.raises(AlertStateError, match="at least 3"):
+            await alerts.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED)
+        first = await alerts.record_attempt(alert.alert_id, "N-01", "voicemail")
+        assert first.status is AlertStatus.ACKNOWLEDGED and first.contact_attempts == 1   # calling = handling
+        with pytest.raises(AlertStateError, match="1 so far"):
+            await alerts.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED)
+        for _ in range(2):
+            await alerts.record_attempt(alert.alert_id, "N-01")
+        with pytest.raises(AlertStateError, match="what was done next"):
+            await alerts.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED)            # urgent: say what next
+        done = await alerts.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED, "SMS sent; passed to Dr. G.")
+        assert done.status is AlertStatus.RESOLVED and done.contact_attempts == 3
+
+    @pytest.mark.asyncio
+    async def test_routine_not_reached_needs_no_note(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.NORMAL))
+        for _ in range(3):
+            await alerts.record_attempt(alert.alert_id, "N-01")
+        assert (await alerts.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED)).status is AlertStatus.RESOLVED
+
+    @pytest.mark.asyncio
+    async def test_safety_net_advice_is_recorded(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        done = await alerts.resolve(alert.alert_id, "N-01", Outcome.ADVICE_GIVEN, safety_net=True)
+        assert done.details["outcome"]["safety_net"] is True
+
+    @pytest.mark.asyncio
+    async def test_attempt_threshold_is_configurable(self, repos, inbox):
+        svc = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [inbox], TIMEOUTS, 3600,
+                           min_contact_attempts=1)
+        await svc.start(run_workers=False)
+        alert = await svc.publish(make_alert(AlertPriority.NORMAL))
+        await svc.record_attempt(alert.alert_id, "N-01")
+        assert (await svc.resolve(alert.alert_id, "N-01", Outcome.NOT_REACHED)).status is AlertStatus.RESOLVED
+        await svc.stop()
+
+    @pytest.mark.asyncio
+    async def test_other_needs_a_note(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.NORMAL))
+        with pytest.raises(AlertStateError, match="note"):
+            await alerts.resolve(alert.alert_id, "N-01", Outcome.OTHER, "   ")
+        done = await alerts.resolve(alert.alert_id, "N-01", Outcome.OTHER, "duplicate of an earlier request")
+        assert done.details["outcome"]["note"] == "duplicate of an earlier request"
+
+    @pytest.mark.asyncio
+    async def test_closed_requests_refuse_attempts_and_ignore_acknowledgement(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.resolve(alert.alert_id, "N-01", Outcome.ADVICE_GIVEN)
+        with pytest.raises(AlertStateError, match="already closed"):
+            await alerts.record_attempt(alert.alert_id, "N-01")
+        assert (await alerts.acknowledge(alert.alert_id, "D-01")).status is AlertStatus.RESOLVED
+
+    @pytest.mark.asyncio
+    async def test_a_resolved_alert_is_never_paged(self, alerts, inbox):
+        alert = await alerts.publish(make_alert(AlertPriority.CRITICAL))   # queued, not yet dispatched
+        await alerts.resolve(alert.alert_id, "D-01", Outcome.EMERGENCY_CARE)
+        await alerts.process_pending()
+        assert all(alert.alert_id not in msgs for msgs in inbox.messages.values())
+        assert (await alerts.get(alert.alert_id)).status is AlertStatus.RESOLVED
+
+    @pytest.mark.asyncio
+    async def test_unknown_staff_or_alert(self, alerts):
+        alert = await alerts.publish(make_alert(AlertPriority.HIGH))
+        with pytest.raises(PermissionError):
+            await alerts.resolve(alert.alert_id, "X-00", Outcome.ADVICE_GIVEN)
+        with pytest.raises(PermissionError):
+            await alerts.record_attempt(alert.alert_id, "X-00")
+        with pytest.raises(KeyError):
+            await alerts.resolve("ALR-000000000000", "N-01", Outcome.ADVICE_GIVEN)
+        with pytest.raises(KeyError):
+            await alerts.record_attempt("ALR-000000000000", "N-01")
+
+    @pytest.mark.asyncio
+    async def test_metrics(self, alerts):
+        fast = await alerts.publish(make_alert(AlertPriority.HIGH))
+        slow = await alerts.publish(make_alert(AlertPriority.HIGH))
+        await alerts.publish(make_alert(AlertPriority.CRITICAL))
+        await alerts.process_pending()
+        await alerts.acknowledge(fast.alert_id, "N-01")
+        await alerts.resolve(fast.alert_id, "N-01", Outcome.SEEN_TODAY)
+        assert await alerts.run_escalation_check(now=utcnow() + timedelta(seconds=61)) == 1   # crit moves up
+        m = await alerts.metrics(hours=1)
+        high, critical, normal = (m["priorities"][p] for p in ("HIGH", "CRITICAL", "NORMAL"))
+        assert high["raised"] == 2 and high["resolved"] == 1 and high["waiting"] == 1
+        assert high["acknowledged_within_target"] == 1 and high["time_to_acknowledge"]["median"] < 60
+        assert high["time_to_resolve"]["median"] is not None and high["target_seconds"] == 300
+        assert high["time_to_first_contact"]["median"] is not None                  # resolved = first contact
+        assert critical["escalated"] == 1 and critical["time_to_acknowledge"]["median"] is None
+        later = await alerts.metrics(hours=1, now=utcnow() + timedelta(minutes=10))
+        assert later["priorities"]["HIGH"]["overdue"] == 1 and later["priorities"]["CRITICAL"]["overdue"] == 1
+        assert normal["raised"] == 0 and normal["time_to_acknowledge"] == {"median": None, "p90": None}
+        assert m["outcomes"]["SEEN_TODAY"] == 1 and sum(m["outcomes"].values()) == 1
+        assert slow.alert_id    # still waiting: counted, never in the time summaries
 
 
 class TestBookingAlertAtomicity:
@@ -473,3 +622,106 @@ async def test_schema_adds_columns_to_an_existing_database(tmp_path):
         columns = {row[1] for row in conn.execute("PRAGMA table_info(bookings)")}
         assert "contact_name" in columns
         assert conn.execute("SELECT patient_id FROM bookings").fetchall() == [("P-1",)]
+
+
+class TestTelegramChannel:
+    """Paging on Telegram: urgent alerts only, no patient details, and the bot token never leaks."""
+
+    TOKEN = "123456:SECRET-bot-token"
+
+    @staticmethod
+    def channel(handler, chats=None):
+        import httpx
+
+        from app.orchestration.notifications import TelegramChannel
+        return TelegramChannel(TestTelegramChannel.TOKEN, chats or {"D-01": "42"}, "https://shtap.example/",
+                               transport=httpx.MockTransport(handler))
+
+    @staticmethod
+    def patient_alert(priority=AlertPriority.CRITICAL):
+        a = make_alert(priority)
+        a.details = {"contact_name": "Aram Petrosyan", "contact_phone": "+374 10 000101",
+                     "patient_text": "Chest pain spreading to my left arm"}
+        a.ack_deadline = utcnow() + timedelta(seconds=55)
+        return a
+
+    @pytest.mark.asyncio
+    async def test_urgent_page_has_no_patient_details(self):
+        import json as _json
+
+        import httpx
+        sent = []
+
+        def handler(request):
+            sent.append((str(request.url), _json.loads(request.content)))
+            return httpx.Response(200, json={"ok": True})
+
+        alert = self.patient_alert()
+        await self.channel(handler).send(alert, DEFAULT_ROSTER[2])       # D-01
+        url, body = sent[0]
+        assert url.endswith("/sendMessage") and body["chat_id"] == "42"
+        text = body["text"]
+        assert "CRITICAL alert · P1" in text and "https://shtap.example/staff" in text and alert.alert_id in text
+        assert "Acknowledge within" in text
+        for secret in ("Aram", "Petrosyan", "+374", "Chest", "arm"):
+            assert secret not in text
+
+    @pytest.mark.asyncio
+    async def test_normal_alerts_and_unlinked_staff_are_not_paged(self):
+        import httpx
+        sent = []
+
+        def handler(request):
+            sent.append(request)
+            return httpx.Response(200, json={"ok": True})
+
+        await self.channel(handler).send(self.patient_alert(AlertPriority.NORMAL), DEFAULT_ROSTER[2])
+        await self.channel(handler).send(self.patient_alert(), DEFAULT_ROSTER[0])   # N-01 has no chat
+        assert sent == []
+
+    @pytest.mark.asyncio
+    async def test_errors_never_contain_the_token(self):
+        import httpx
+
+        def refuse(request):
+            return httpx.Response(401, json={"ok": False})
+
+        def unreachable(request):
+            raise httpx.ConnectError("boom", request=request)
+
+        for handler, message in ((refuse, "HTTP 401"), (unreachable, "ConnectError")):
+            with pytest.raises(RuntimeError) as err:
+                await self.channel(handler).send(self.patient_alert(), DEFAULT_ROSTER[2])
+            assert message in str(err.value) and self.TOKEN not in str(err.value)
+            assert err.value.__cause__ is None and err.value.__suppress_context__
+
+    @pytest.mark.asyncio
+    async def test_a_failing_channel_does_not_stop_delivery(self, repos):
+        import httpx
+
+        def refuse(request):
+            return httpx.Response(500)
+
+        inbox = InboxChannel()
+        svc = AlertService(repos.alerts, repos.staff, repos.audit, repos.bus, [self.channel(refuse), inbox],
+                           TIMEOUTS, 3600)
+        await svc.start(run_workers=False)
+        alert = await svc.publish(make_alert(AlertPriority.CRITICAL, lang="hy"))
+        await svc.process_pending()
+        assert alert.alert_id in inbox.messages["D-01"]                    # the dashboard still got it
+        errors = [e for e in await repos.audit.list(entity_id=alert.alert_id) if e.action == "alert.channel_error"]
+        assert errors and "HTTP 500" in errors[0].detail and self.TOKEN not in errors[0].detail
+        await svc.stop()
+
+    def test_text_mentions_escalation_and_minutes(self):
+        from app.orchestration.notifications import telegram_text
+        a = make_alert(AlertPriority.HIGH)
+        a.escalation_step = 1
+        now = utcnow()
+        a.ack_deadline = now + timedelta(minutes=5)
+        text = telegram_text(a, "https://x", now=now)
+        assert text.startswith("🟠 HIGH alert") and "Moved up to you" in text and "within 5 min" in text
+
+    def test_chat_ids_parse(self):
+        from app.core.config import parse_chat_ids
+        assert parse_chat_ids(" N-01=123, D-01=-100789 ,bad, =5, X= ") == {"N-01": "123", "D-01": "-100789"}

@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 NPM ?= npm --prefix frontend
 
-.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark external-check tune snomed-check e2e load-test check check-all docker docker-hf compose deploy clean
+.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark external-check tune snomed-check e2e load-test screenshots check check-all docker docker-hf compose deploy clean
 
 install:            ## Python venv + frontend packages
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -55,11 +55,14 @@ snomed-check:       ## Verifies the SNOMED CT subset and hierarchy against the I
 install-e2e:        ## Playwright + headless Chromium for browser tests
 	.venv/bin/pip install playwright && $(PY) -m playwright install chromium
 
-e2e: frontend       ## 96 browser tests on their own server (E2E_BASE_URL=... targets another stack)
+e2e: frontend       ## 99 browser tests on their own server (E2E_BASE_URL=... targets another stack)
 	$(PY) -m pytest -m e2e tests/e2e
 
 load-test:          ## 550 concurrent requests + 10 live dashboards on a throw-away server
 	$(PY) -m scripts.load_test
+
+screenshots: frontend  ## Re-capture docs/screenshots/*.png in a real browser (throw-away server, demo data only)
+	$(PY) -m scripts.screenshots
 
 check: lint typecheck coverage test-frontend   ## Fast checks (the CI backend and frontend jobs)
 

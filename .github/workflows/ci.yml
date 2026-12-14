@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:    # Actions tab → CI → Run workflow: all checks, then a deploy (from main only)
+
+# Least privilege for every job; nothing here writes to the repository.
+permissions:
+  contents: read
 
 jobs:
   backend:
@@ -47,7 +52,7 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: pip install -r requirements-dev.txt playwright && python -m playwright install --with-deps chromium
       - run: npm --prefix frontend ci && npm --prefix frontend run build
-      - name: Browser end-to-end tests (96)
+      - name: Browser end-to-end tests (98)
         run: python -m pytest -m e2e tests/e2e
       - name: Load test
         run: python -m scripts.load_test
@@ -70,3 +75,66 @@ jobs:
           r = svc.assess(TriageInput('Бабушка не дышит'))
           assert svc.semantic_backend == 'transformer' and r.priority.level == 1, (svc.semantic_backend, r.priority.level)
           print('transformer backend OK, offline')"
+
+  # Continuous deployment: the same `make deploy` as from a laptop, run only when every check above has
+  # passed on main (a merged pull request, or "Run workflow" on main). Pull requests never deploy, and
+  # GitHub does not give secrets to workflows started from forks. The secrets live in the "production"
+  # environment, which can require a manual approval before each deploy (see README → Deployment).
+  deploy:
+    name: Deploy to shtap.doq.am
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, e2e, docker]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment:
+      name: production
+      url: https://shtap.doq.am
+    concurrency:              # one deploy at a time; a newer one waits instead of cancelling a running one
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that deployment is configured
+        id: configured
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "::notice::Deploy skipped: the production environment has no DEPLOY_SSH_KEY secret yet (README → Deployment)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # deploy.sh talks to the ssh alias "ovh"; this defines that alias on the runner, with a dedicated
+      # deploy key and the server's pinned host key (no trust-on-first-use).
+      - name: Configure SSH
+        if: steps.configured.outputs.ok == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/shtap_deploy)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host ovh
+            HostName $SSH_HOST
+            User ${SSH_USER:-ubuntu}
+            IdentityFile ~/.ssh/shtap_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Deploy (make deploy)
+        if: steps.configured.outputs.ok == 'true'
+        run: make deploy
+
+      - name: Remove the deploy key from the runner
+        if: always()
+        run: rm -f ~/.ssh/shtap_deploy

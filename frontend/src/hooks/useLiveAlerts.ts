@@ -6,10 +6,15 @@ import { useAuth } from "../auth/AuthContext";
 
 const PRIORITY_ORDER = { CRITICAL: 0, HIGH: 1, NORMAL: 2 } as const;
 
+/** Still waiting for someone to take it: neither acknowledged nor resolved. */
+export function isOpen(alert: Pick<Alert, "status">): boolean {
+  return alert.status !== "ACKNOWLEDGED" && alert.status !== "RESOLVED";
+}
+
 export function sortAlerts(alerts: Iterable<Alert>): Alert[] {
   return [...alerts].sort((a, b) => {
-    const openA = a.status === "ACKNOWLEDGED" ? 1 : 0;
-    const openB = b.status === "ACKNOWLEDGED" ? 1 : 0;
+    const openA = isOpen(a) ? 0 : 1;
+    const openB = isOpen(b) ? 0 : 1;
     return openA - openB
       || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
       || a.created_at.localeCompare(b.created_at);

@@ -84,17 +84,43 @@ export const LANDING = {
     hy: "Յուրաքանչյուր հայտ, ահազանգ, էսկալացիա և հաստատում գրանցվում է։",
   },
   staffCta: { en: "Staff sign in", ru: "Вход для персонала", hy: "Մուտք անձնակազմի համար" },
+  /** The same link on a phone header, where the full phrase does not fit. Each is a word of the full phrase. */
+  staffShort: { en: "Sign in", ru: "Вход", hy: "Մուտք" },
+
+  /** Header links to the landing page's sections, and the form card's title strip. */
+  navLevels: { en: "Urgency levels", ru: "Уровни срочности", hy: "Շտապության մակարդակներ" },
+  cardTitle: { en: "Symptom check", ru: "Проверка симптомов", hy: "Ախտանիշների ստուգում" },
+  cardSub: {
+    en: "Write in Armenian, Russian or English.",
+    ru: "Пишите по-армянски, по-русски или по-английски.",
+    hy: "Գրեք հայերեն, ռուսերեն կամ անգլերեն։",
+  },
+
+  /** Footer. */
+  footerAbout: {
+    en: "Shtap reads symptoms in Armenian, Russian and English and moves urgent requests out of the booking queue.",
+    ru: "Shtap читает симптомы на армянском, русском и английском и выводит срочные заявки из очереди на запись.",
+    hy: "Shtap-ը կարդում է ախտանիշները հայերեն, ռուսերեն և անգլերեն և շտապ հայտերը հանում է հերթագրման հերթից։",
+  },
+  footerPatients: { en: "For patients", ru: "Пациентам", hy: "Հիվանդների համար" },
+  footerEmergency: { en: "Emergency", ru: "Экстренная помощь", hy: "Շտապ օգնություն" },
 
   /** The red bar on every public page. The numbers become tap-to-call links. */
   emergencyBar: {
-    en: "Emergency? Don't wait for this check: call {103} or {911} now.",
-    ru: "Экстренная ситуация? Не ждите проверки: звоните {103} или {911}.",
-    hy: "Շտապ դե՞պք է։ Մի սպասեք ստուգմանը․ զանգահարեք {103} կամ {911}։",
+    en: "Emergency? Don't wait for this check: call {103} or {112} now.",
+    ru: "Экстренная ситуация? Не ждите проверки: звоните {103} или {112}.",
+    hy: "Շտապ դե՞պք է։ Մի սպասեք ստուգմանը․ զանգահարեք {103} կամ {112}։",
+  },
+  /** The same on a phone, where the bar stays pinned and must fit on one line. */
+  emergencyShort: {
+    en: "Emergency? Call {103} or {112}",
+    ru: "Экстренно? Звоните {103} или {112}",
+    hy: "Շտապ դե՞պք է։ Զանգեք {103} կամ {112}",
   },
   emergency: {
-    en: "In an emergency, don't wait for a check: call 911 / 103 now.",
-    ru: "В экстренной ситуации не ждите проверки: звоните 911 / 103.",
-    hy: "Շտապ դեպքում մի սպասեք ստուգմանը․ անմիջապես զանգահարեք 911 / 103։",
+    en: "In an emergency, don't wait for a check: call 103 / 112 now.",
+    ru: "В экстренной ситуации не ждите проверки: звоните 103 / 112.",
+    hy: "Շտապ դեպքում մի սպասեք ստուգմանը․ անմիջապես զանգահարեք 103 / 112։",
   },
   disclaimer: {
     en: "Shtap is a clinical decision-support prototype, not a diagnosis and not a medical device.",

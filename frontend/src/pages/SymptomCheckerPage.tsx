@@ -2,15 +2,16 @@ import {
   IconAlertCircle, IconArrowLeft, IconCalendarPlus, IconFileText, IconHistory, IconPhone, IconSend, IconUser, IconUserCircle, IconWaveSine,
 } from "@tabler/icons-react";
 import {
-  MPAccordion, MPAccordionItem, MPAlert, MPButton, MPCard, MPChip, MPDialog, MPDialogClose, MPNumberField, MPSelect, MPTextField,
+  MPAlert, MPButton, MPDialog, MPDialogClose,
 } from "material-plus-ui";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { BookingResponse, Lang, PatientInfo, TriageRequest, TriageResponse } from "../api/types";
-import { DemoSection, ForClinics, HeroSteps, LandingNote, UrgencyScale } from "../components/Landing";
+import { Button, ChipButton, Disclosure, Select, TextArea, TextInput } from "../components/form";
+import { DemoSection, ForClinics, HeroSteps, UrgencyScale } from "../components/Landing";
 import { notRecognised, ResultCard } from "../components/ResultCard";
 import { rememberReference, useTrack } from "../components/TrackRequest";
-import { Tag, usePhone } from "../components/ui";
+import { usePhone } from "../components/ui";
 import { LANDING } from "../i18n/landing";
 import { browserLang, CONDITION_LABEL, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
 
@@ -24,6 +25,7 @@ export function SymptomCheckerPage() {
   const [lang] = useState<Lang>(browserLang);
   const [text, setText] = useState("");
   const [age, setAge] = useState<number | null>(null);
+  const [ageText, setAgeText] = useState("");
   const [sex, setSex] = useState<string | null>(null);
   const [pregnant, setPregnant] = useState(false);
   const [postpartum, setPostpartum] = useState(false);
@@ -111,6 +113,20 @@ export function SymptomCheckerPage() {
   };
 
   const canSubmit = text.trim().length >= 2 && busy === null;
+
+  /** Age in years; a comma works as the decimal mark (0,25 = 3 months), as Russian and Armenian keyboards type it. */
+  const changeAge = (v: string) => {
+    setAgeText(v);
+    const n = Number(v.trim().replace(",", "."));
+    setAge(v.trim() === "" || !Number.isFinite(n) ? null : n);
+  };
+  /** Out-of-range ages are brought into 0–120 when the field is left, rounded to two decimals. */
+  const clampAge = () => {
+    if (age === null) { if (ageText.trim() !== "") setAgeText(""); return; }
+    const clamped = Math.round(Math.min(120, Math.max(0, age)) * 100) / 100;
+    setAge(clamped);
+    setAgeText(String(clamped));
+  };
   // The result speaks the language the symptoms were written in (detected by the server).
   const detected = result?.language.response_language;
   const resultLang: Lang = detected === "hy" || detected === "ru" || detected === "en" ? detected : lang;
@@ -134,77 +150,80 @@ export function SymptomCheckerPage() {
 
   return (
     <div className="landing">
-      {/* The hero is the form itself: the page's one job, front and centre. */}
+      {/* The hero: the photograph across the full width, the headline, and the form as a card. */}
+      <div className="hero-band">
+        <div className="hero-photo" aria-hidden />
       {/* No accessible name of its own: it would repeat "symptoms" next to the Symptoms field. */}
       <div id="check" className="hero">
         <div className="hero-head">
           <h1 id="checker-title" className="hero-title">
             {LANDING.heroA[lang]} <span className="hero-accent">{LANDING.heroB[lang]}</span>
           </h1>
+          <p className="hero-sub">{LANDING.howSub[lang]}</p>
           <HeroSteps lang={lang} />
         </div>
-      <MPCard className="checker-card" render={<section aria-label="Symptom checker" />}>
+      <div className="checker-wrap">
+      <span className="checker-deco" aria-hidden />
+      <section className="checker-card" aria-label="Symptom checker">
+        <div className="checker-head">
+          <h2>{LANDING.cardTitle[lang]}</h2>
+          <p>{LANDING.cardSub[lang]}</p>
+        </div>
+        <div className="checker-body">
+        {/* noValidate: an out-of-range age is clamped on blur rather than blocking the check with a browser bubble. */}
+        <form onSubmit={(e) => { e.preventDefault(); void check(); }} className="f-form" noValidate>
+          <TextArea id="symptoms" label={t("symptoms", lang)} placeholder={t("placeholder", lang)} value={text} onChange={setText}
+            rows={5} maxLength={4000} aside={`${text.length} / 4000`} help="Ctrl/⌘ + Enter"
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) { e.preventDefault(); void check(); }
+            }} />
 
-        <form onSubmit={(e) => { e.preventDefault(); void check(); }} className="stack" style={{ ["--gap" as string]: "16px" }}>
-          <div>
-            <MPTextField id="symptoms" label={t("symptoms", lang)} placeholder={t("placeholder", lang)} value={text} onChange={setText}
-              rows={5} maxLength={4000} fullWidth
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) { e.preventDefault(); void check(); }
-              }} />
-            <p className="xs muted" style={{ marginTop: 4 }}>{text.length} / 4000 · Ctrl/⌘ + Enter</p>
-          </div>
-
-          <div>
-            <p className="xs muted" style={{ marginBottom: 6 }}>{t("examples", lang)}</p>
-            <div className="row" style={{ ["--gap" as string]: "6px" }}>
-              {EXAMPLES.map((ex) => (
-                <MPChip key={ex.text} size="sm" className="example-chip" title={ex.text} onClick={() => setText(ex.text)}>{ex.label[lang]}</MPChip>
+          <div className="f-group" role="group" aria-labelledby="examples-label">
+            <p id="examples-label" className="f-group-label">{t("examples", lang)}</p>
+            <div className="f-chips">
+              {EXAMPLES.map((ex, i) => (
+                <ChipButton key={ex.text} title={ex.text} tone={i === 1 || i === 4 ? "urgent" : undefined}
+                  onClick={() => setText(ex.text)}>{ex.label[lang]}</ChipButton>
               ))}
             </div>
           </div>
 
-          <MPAccordion variant="outlined" headingLevel={2}>
-            <MPAccordionItem value="details" startIcon={<IconUser size={18} />}
-              title={<span className="row" style={{ ["--gap" as string]: "8px" }}>{t("details", lang)}{detailCount > 0 && <Tag tone="brand">{detailCount}</Tag>}</span>}>
-              <div className="stack">
-                <div className="grid-2">
-                  <MPNumberField id="age" label={t("age", lang)} description={t("ageHelp", lang)} min={0} max={120}
-                    format={{ maximumFractionDigits: 2 }} value={age} onValueChange={setAge} fullWidth />
-                  <MPSelect label={t("sex", lang)} placeholder={t("notSpecified", lang)} value={sex} fullWidth
-                    onValueChange={(v) => chooseSex(v === null || v === "" ? null : String(v))}
-                    items={[{ value: "", label: t("notSpecified", lang) }, { value: "female", label: t("female", lang) }, { value: "male", label: t("male", lang) }]} />
-                </div>
-                <div>
-                  <p className="small semibold" style={{ marginBottom: 6 }}>{t("conditions", lang)}</p>
-                  <div className="row" style={{ ["--gap" as string]: "6px" }}>
-                    {sex !== "male" && (
-                      <>
-                        <MPChip size="sm" selected={pregnant} onClick={choosePregnant} aria-pressed={pregnant}>{t("pregnant", lang)}</MPChip>
-                        <MPChip size="sm" selected={postpartum} onClick={choosePostpartum} aria-pressed={postpartum}>{t("postpartum", lang)}</MPChip>
-                      </>
-                    )}
-                    {COMORBIDITIES.map((key) => (
-                      <MPChip key={key} size="sm" selected={conditions.includes(key)} aria-pressed={conditions.includes(key)}
-                        onClick={() => toggleCondition(key)}>{CONDITION_LABEL[key]?.[lang] ?? key}</MPChip>
-                    ))}
-                  </div>
-                  {ageConflict && (
-                    <p className="small text-warning semibold" role="status" style={{ marginTop: 8 }} data-testid="age-conflict">
-                      {FORM_TEXT.ageConflict[lang].replace("{age}", String(age))}
-                    </p>
-                  )}
-                </div>
+          <Disclosure icon={<IconUser size={18} />}
+            title={<>{t("details", lang)}{detailCount > 0 && <span className="f-count">{detailCount}</span>}</>}>
+            <div className="f-grid-2">
+              <TextInput id="age" label={t("age", lang)} help={t("ageHelp", lang)} inputMode="decimal" autoComplete="off"
+                value={ageText} onChange={changeAge} onBlur={clampAge} />
+              <Select id="sex" label={t("sex", lang)} value={sex ?? ""} onChange={(v) => chooseSex(v === "" ? null : v)}
+                options={[{ value: "", label: t("notSpecified", lang) }, { value: "female", label: t("female", lang) }, { value: "male", label: t("male", lang) }]} />
+            </div>
+            <div className="f-group" role="group" aria-labelledby="conditions-label">
+              <p id="conditions-label" className="f-group-label">{t("conditions", lang)}</p>
+              <div className="f-chips">
+                {sex !== "male" && (
+                  <>
+                    <ChipButton pressed={pregnant} onClick={choosePregnant}>{t("pregnant", lang)}</ChipButton>
+                    <ChipButton pressed={postpartum} onClick={choosePostpartum}>{t("postpartum", lang)}</ChipButton>
+                  </>
+                )}
+                {COMORBIDITIES.map((key) => (
+                  <ChipButton key={key} pressed={conditions.includes(key)} onClick={() => toggleCondition(key)}>
+                    {CONDITION_LABEL[key]?.[lang] ?? key}
+                  </ChipButton>
+                ))}
               </div>
-            </MPAccordionItem>
-          </MPAccordion>
+              {ageConflict && (
+                <p className="small text-warning semibold" role="status" style={{ marginTop: 8 }} data-testid="age-conflict">
+                  {FORM_TEXT.ageConflict[lang].replace("{age}", String(age))}
+                </p>
+              )}
+            </div>
+          </Disclosure>
 
-          <div className="stack" style={{ ["--gap" as string]: "4px" }}>
-            <MPButton type="submit" size="lg" fullWidth disabled={!canSubmit} loading={busy === "triage"}
-              startIcon={<IconWaveSine size={20} />}>
+          <div className="f-submit">
+            <Button type="submit" block disabled={!canSubmit} loading={busy === "triage"} icon={<IconWaveSine size={20} aria-hidden />}>
               {t("check", lang)}
-            </MPButton>
-            <p className="xs muted center">{t("checkHint", lang)}</p>
+            </Button>
+            <p className="f-help center">{t("checkHint", lang)}</p>
           </div>
           {error && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{error}</MPAlert>}
           {result && !resultOpen && (
@@ -215,13 +234,15 @@ export function SymptomCheckerPage() {
             </div>
           )}
         </form>
-      </MPCard>
+        </div>
+      </section>
+      </div>
+      </div>
       </div>
 
       <DemoSection lang={lang} />
       <UrgencyScale lang={lang} />
       <ForClinics lang={lang} />
-      <LandingNote lang={lang} />
 
       {result && (
         <MPDialog open={resultOpen} onOpenChange={setResultOpen} locale={resultLang}
@@ -252,18 +273,16 @@ export function SymptomCheckerPage() {
             </>
           ) : <MPDialogClose render={<MPButton variant="filled">{t("close", resultLang)}</MPButton>} />}>
           {step === "contact" ? (
-            <form id="contact-form" className="stack" style={{ ["--gap" as string]: "16px" }} noValidate
-              onSubmit={(e) => e.preventDefault()}>
+            <form id="contact-form" className="f-form" noValidate onSubmit={(e) => e.preventDefault()}>
               <p className="small">{FORM_TEXT.contactIntro[resultLang]}</p>
-              <MPTextField id="contact-name" label={FORM_TEXT.name[resultLang]} autoComplete="name" maxLength={100} required
-                value={name} onChange={setName} onSubmit={() => void book()} startIcon={<IconUserCircle size={16} />} fullWidth
-                errorMessage={contactTried && nameMissing ? FORM_TEXT.nameRequired[resultLang] : undefined} />
-              <MPTextField id="contact-phone" label={FORM_TEXT.phone[resultLang]} placeholder="+374 XX XXXXXX"
-                autoComplete="tel" maxLength={32} required value={phone} onChange={setPhone} onSubmit={() => void book()}
-                startIcon={<IconPhone size={16} />} fullWidth
-                errorMessage={contactTried && phoneMissing ? FORM_TEXT.phoneRequired[resultLang]
+              <TextInput id="contact-name" label={FORM_TEXT.name[resultLang]} autoComplete="name" maxLength={100} required
+                value={name} onChange={setName} onEnter={() => void book()} icon={<IconUserCircle size={18} />}
+                error={contactTried && nameMissing ? FORM_TEXT.nameRequired[resultLang] : undefined} />
+              <TextInput id="contact-phone" type="tel" label={FORM_TEXT.phone[resultLang]} placeholder="+374 XX XXXXXX"
+                autoComplete="tel" maxLength={32} required value={phone} onChange={setPhone} onEnter={() => void book()}
+                icon={<IconPhone size={18} />} help={FORM_TEXT.phoneHelp[resultLang]}
+                error={contactTried && phoneMissing ? FORM_TEXT.phoneRequired[resultLang]
                   : phoneInvalid ? FORM_TEXT.phoneInvalid[resultLang] : undefined} />
-              <p className="xs muted" style={{ marginTop: -10 }}>{FORM_TEXT.phoneHelp[resultLang]}</p>
               {bookError && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{bookError}</MPAlert>}
             </form>
           ) : (

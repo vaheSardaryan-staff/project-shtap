@@ -1,7 +1,10 @@
-import { IconAlertTriangle, IconArrowUp, IconCheck, IconClock, IconNote, IconPhone, IconUserCheck, IconUserOff } from "@tabler/icons-react";
-import { MPButton, MPCard, MPCollapsible, MPTextField, MPTimeline, MPTimelineItem, MPTooltip } from "material-plus-ui";
+import {
+  IconAlertTriangle, IconArrowUp, IconCheck, IconChecks, IconClipboardCheck, IconClock, IconNote, IconPhone, IconPhoneOff,
+  IconUserCheck, IconUserOff,
+} from "@tabler/icons-react";
+import { MPButton, MPCard, MPCheckbox, MPCollapsible, MPRadio, MPRadioGroup, MPTextField, MPTimeline, MPTimelineItem, MPTooltip } from "material-plus-ui";
 import { useEffect, useState } from "react";
-import type { Alert, AlertPriority, BookingStatus, StaffMember } from "../api/types";
+import type { Alert, AlertPriority, BookingStatus, Outcome, StaffMember } from "../api/types";
 import { formatAge } from "../i18n/age";
 import { CONFLICT_TEXT } from "../i18n/patient";
 import { humanize, PRIORITY_LEVEL } from "../theme/theme";
@@ -86,15 +89,28 @@ export function isAssignedTo(alert: Pick<Alert, "assigned_to">, staffId: string 
   return Boolean(alert.assigned_to) && alert.assigned_to === staffId;
 }
 
-/** Acknowledged, but the patient's request is still unresolved (a call-back or a review). */
-export function isInProgress(alert: Alert): boolean {
-  return alert.status === "ACKNOWLEDGED" && bookingStatusOf(alert) in STILL_OPEN;
+/** Someone is handling it, but the outcome is not recorded yet: the loop is still open. */
+export function isInProgress(alert: Pick<Alert, "status">): boolean {
+  return alert.status === "ACKNOWLEDGED";
 }
 
-/** Requests that stay open after acknowledgement: Shtap does not record the call-back or the review outcome. */
-const STILL_OPEN: Partial<Record<BookingStatus, string>> = {
-  INTERCEPTED_CALLBACK: "Patient request still open: Shtap does not record whether the patient was reached.",
-  PENDING_NURSE_REVIEW: "Patient request still open: the booking stays on hold until the review is done.",
+/** How a request can end (closed-loop communication). The order is the order shown. */
+export const OUTCOMES: { code: Outcome; label: string; hint: string }[] = [
+  { code: "EMERGENCY_CARE", label: "Sent to emergency care", hint: "Ambulance called, or told to go to an emergency department" },
+  { code: "SEEN_TODAY", label: "Seen or booked today", hint: "A same-day appointment or visit" },
+  { code: "APPOINTMENT_BOOKED", label: "Appointment booked", hint: "A later, routine appointment" },
+  { code: "ADVICE_GIVEN", label: "Advice given", hint: "Self-care or advice; no appointment needed" },
+  { code: "NOT_REACHED", label: "Could not reach the patient", hint: "After the required number of unanswered calls" },
+  { code: "OTHER", label: "Other", hint: "Explain in the note: a duplicate, handled elsewhere…" },
+];
+export const OUTCOME_LABEL = Object.fromEntries(OUTCOMES.map((o) => [o.code, o.label])) as Record<Outcome, string>;
+
+/** Unanswered calls required before "Could not reach the patient" (the server's value, when known). */
+export const MIN_CONTACT_ATTEMPTS = 2;
+
+const WAITING_FOR_OUTCOME: Partial<Record<BookingStatus, string>> = {
+  INTERCEPTED_CALLBACK: "Booking paused until you record what happened.",
+  PENDING_NURSE_REVIEW: "Booking on hold until you record the review's outcome.",
 };
 
 /** What the clinician has to do, in a few words. The full sentence is under "Details". */
@@ -142,20 +158,36 @@ interface Props {
   position?: number;
   /** The server's acknowledgement windows, for alerts whose history does not give theirs. */
   timeouts?: Timeouts;
+  /** Unanswered calls required before "Could not reach the patient". */
+  minAttempts?: number;
+  /** Briefly highlighted: an action just moved this card into the current view. */
+  spotlight?: boolean;
   onAcknowledge: (alert: Alert, note: string) => Promise<void>;
+  onAttempt?: (alert: Alert, note: string) => Promise<void>;
+  onResolve?: (alert: Alert, outcome: Outcome, note: string, safetyNet: boolean) => Promise<void>;
 }
 
 /** "Dr. L. Sargsyan (Senior on-call)" → "Dr. L. Sargsyan": the role is on the roster already. */
 const short = (name: string) => name.replace(/ \(.*\)/, "");
 
-export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, position, timeouts, onAcknowledge }: Props) {
+export function AlertCard({
+  alert, staff, canAcknowledge, isMine, fresh, spotlight, position, timeouts, minAttempts = MIN_CONTACT_ATTEMPTS,
+  onAcknowledge, onAttempt, onResolve,
+}: Props) {
   const now = useNow(1000);
   const [note, setNote] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<null | "ack" | "attempt" | "resolve">(null);
   const [error, setError] = useState<string | null>(null);
+  const [outcomeOpen, setOutcomeOpen] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcomeNote, setOutcomeNote] = useState("");
+  const [safetyNet, setSafetyNet] = useState(false);
   const name = (id: string | null) => (id ? short(staff.get(id)?.name ?? id) : "—");
-  const done = alert.status === "ACKNOWLEDGED";
+  const resolved = alert.status === "RESOLVED";
+  const inProgress = alert.status === "ACKNOWLEDGED";
+  const done = inProgress || resolved;
+  const attempts = alert.contact_attempts ?? alert.history.filter((e) => e.event === "contact_attempt").length;
   const reminders = alert.history.filter((e) => e.event === "reminded").length;
   const remaining = alert.ack_deadline ? Math.max(0, (new Date(alert.ack_deadline).getTime() - now) / 1000) : 0;
   const overdue = !done && alert.ack_deadline !== null && remaining <= 0;
@@ -171,30 +203,46 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
     DISPATCHED: `Sent to ${name(alert.assigned_to)}`,
     ESCALATED: `Moved up to ${name(alert.assigned_to)}`,
     UNASSIGNED: "Nobody on duty: not delivered yet",
-    ACKNOWLEDGED: `Acknowledged by ${name(alert.acknowledged_by)}`,
+    ACKNOWLEDGED: `Being handled by ${name(alert.acknowledged_by)}`,
+    RESOLVED: `Resolved by ${name(alert.outcome?.by ?? alert.acknowledged_by)}`,
   }[alert.status];
-  const StatusIcon = { QUEUED: IconClock, DISPATCHED: IconUserCheck, ESCALATED: IconArrowUp, UNASSIGNED: IconUserOff, ACKNOWLEDGED: IconCheck }[alert.status];
+  const StatusIcon = {
+    QUEUED: IconClock, DISPATCHED: IconUserCheck, ESCALATED: IconArrowUp, UNASSIGNED: IconUserOff, ACKNOWLEDGED: IconCheck, RESOLVED: IconChecks,
+  }[alert.status];
   const ackNote = done ? [...alert.history].reverse().find((e) => e.event === "acknowledged")?.detail.split(": ").slice(1).join(": ") : "";
   const ring = alert.ack_deadline && !done ? {
     label: overdue ? "late" : remaining < 120 ? `${Math.round(remaining)}s` : `${Math.ceil(remaining / 60)}m`,
     tip: overdue ? (stuck ? "overdue: nobody has acknowledged" : "moving up now") : deadlineText(alert.ack_deadline, now).text,
   } : null;
 
-  const acknowledge = async () => {
-    setBusy(true);
+  const act = async (kind: "ack" | "attempt" | "resolve", run: () => Promise<void>) => {
+    setBusy(kind);
     setError(null);
     try {
-      await onAcknowledge(alert, note);
+      await run();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
+  };
+  const acknowledge = () => act("ack", () => onAcknowledge(alert, note));
+  const attempt = () => onAttempt && act("attempt", () => onAttempt(alert, ""));
+  // Never closed silently: "other" needs a note; "not reached" needs the calls, and on an urgent request a note.
+  const urgent = alert.priority !== "NORMAL";
+  const noteRequired = outcome === "OTHER" || (outcome === "NOT_REACHED" && urgent);
+  const canClose = outcome !== null && !(noteRequired && !outcomeNote.trim()) && !(outcome === "NOT_REACHED" && attempts < minAttempts);
+  const resolve = async () => {
+    if (!onResolve || !outcome || !canClose) return;
+    if (await act("resolve", () => onResolve(alert, outcome, outcomeNote.trim(), safetyNet))) setOutcomeOpen(false);
   };
 
   return (
     <MPCard className="alert-card" data-level={PRIORITY_LEVEL[alert.priority]} data-mine={isMine && !done} data-done={done} data-fresh={fresh}
-      data-overdue={overdue} render={<article aria-label={`${position ? `#${position} ` : ""}${alert.priority} alert ${alert.title}`} />}>
+      data-overdue={overdue} data-spotlight={spotlight || undefined}
+      render={<article id={`alert-${alert.alert_id}`} tabIndex={-1} aria-label={`${position ? `#${position} ` : ""}${alert.priority} alert ${alert.title}`} />}>
       <div className="ac-top">
         {position !== undefined && <span className="q-pos" aria-hidden>{position}</span>}
         <div className="ac-main">
@@ -239,6 +287,7 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
             {reminders > 0 && !done && <> · reminded {reminders}×</>}
             {stuck && <b> · overdue: nobody has acknowledged</b>}
             {ackNote && <span className="muted"> · “{ackNote}”</span>}
+            {attempts > 0 && <span className="muted" data-testid="attempts"> · {attempts} unanswered call{attempts === 1 ? "" : "s"}</span>}
           </span>
         </p>
         {!done && canAcknowledge && (
@@ -246,7 +295,21 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
             {!noteOpen && (
               <MPButton size="sm" variant="text" startIcon={<IconNote size={16} />} onClick={() => setNoteOpen(true)}>Add note</MPButton>
             )}
-            <MPButton size="sm" onClick={acknowledge} loading={busy} startIcon={<IconCheck size={16} />}>I’m handling this</MPButton>
+            <MPButton size="sm" onClick={acknowledge} loading={busy === "ack"} startIcon={<IconCheck size={16} />}>I’m handling this</MPButton>
+          </div>
+        )}
+        {inProgress && canAcknowledge && !outcomeOpen && (
+          <div className="ac-actions">
+            {onAttempt && (
+              <MPButton size="sm" variant="text" startIcon={<IconPhoneOff size={16} />} onClick={() => void attempt()} loading={busy === "attempt"}>
+                No answer
+              </MPButton>
+            )}
+            {onResolve && (
+              <MPButton size="sm" variant="outlined" startIcon={<IconClipboardCheck size={16} />} onClick={() => setOutcomeOpen(true)}>
+                Record outcome
+              </MPButton>
+            )}
           </div>
         )}
       </div>
@@ -256,7 +319,41 @@ export function AlertCard({ alert, staff, canAcknowledge, isMine, fresh, positio
             onChange={setNote} onSubmit={() => void acknowledge()} fullWidth autoFocus />
         </div>
       )}
-      {done && STILL_OPEN[bookingStatus] && <p className="small text-warning semibold ac-open" data-testid="still-open">{STILL_OPEN[bookingStatus]}</p>}
+      {inProgress && !outcomeOpen && (
+        <p className="small text-warning semibold ac-open" data-testid="still-open">
+          Outcome not recorded yet. {WAITING_FOR_OUTCOME[bookingStatus] ?? "Record what happened when you are done."}
+        </p>
+      )}
+      {inProgress && canAcknowledge && outcomeOpen && (
+        <form className="ac-outcome" data-testid="outcome-form" onSubmit={(e) => { e.preventDefault(); void resolve(); }}>
+          <MPRadioGroup label="How did it end?" size="sm" value={outcome} onValueChange={(v) => setOutcome(v as Outcome)}>
+            {OUTCOMES.map((o) => (
+              <MPRadio key={o.code} value={o.code} label={o.label}
+                description={o.code === "NOT_REACHED" ? `After ${minAttempts} unanswered calls (${attempts} so far)` : o.hint}
+                disabled={o.code === "NOT_REACHED" && attempts < minAttempts} />
+            ))}
+          </MPRadioGroup>
+          <MPTextField size="sm" label={noteRequired ? "Note (required)" : "Note (optional)"} value={outcomeNote} maxLength={500}
+            onChange={setOutcomeNote} fullWidth
+            placeholder={outcome === "NOT_REACHED" ? "What was done next, e.g. SMS sent; passed to the physician" : "e.g. booked for 14:30; ambulance on the way"} />
+          <MPCheckbox size="sm" checked={safetyNet} onCheckedChange={setSafetyNet} label="Safety-net advice given"
+            description="Told to call again, or 103 / 112, if things get worse" />
+          <div className="ac-actions">
+            <MPButton size="sm" variant="text" onClick={() => setOutcomeOpen(false)}>Cancel</MPButton>
+            <MPButton size="sm" type="submit" disabled={!canClose} loading={busy === "resolve"} startIcon={<IconChecks size={16} />}>
+              Save and close
+            </MPButton>
+          </div>
+        </form>
+      )}
+      {resolved && alert.outcome && (
+        <p className="small ac-resolved" data-testid="outcome">
+          <IconClipboardCheck size={15} aria-hidden /> <b>{OUTCOME_LABEL[alert.outcome.code]}</b>
+          {alert.outcome.note && <span className="muted"> · “{alert.outcome.note}”</span>}
+          {alert.outcome.safety_net && <span className="muted"> · safety-net advice given</span>}
+          <span className="muted"> · {relativeTime(alert.outcome.at, now)}</span>
+        </p>
+      )}
       {error && <p className="small text-danger" style={{ marginTop: 6 }} role="alert">{error}</p>}
 
       <MPCollapsible size="sm" variant="text" className="ac-details" title="Details">

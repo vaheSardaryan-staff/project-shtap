@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 from pydantic import TypeAdapter
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.domain.alerts import Alert, AlertEvent, AlertPriority, AlertStatus
 from app.domain.booking import Appointment, Booking, BookingStatus, RouteAction, RoutingDecision
 from app.domain.ports import ConcurrencyError
-from app.domain.staff import AuditEvent, StaffMember, User, UserRole
+from app.domain.staff import AuditEvent, StaffMember, TelegramLink, User, UserRole
 from app.domain.triage import Assessment
 from app.persistence.db import (
     AlertEventRow,
@@ -19,6 +19,8 @@ from app.persistence.db import (
     BookingRow,
     Database,
     StaffRow,
+    TelegramCodeRow,
+    TelegramLinkRow,
     UserRow,
 )
 
@@ -141,6 +143,12 @@ class SqlAlertRepository:
                 .order_by(AlertRow.priority, AlertRow.created_at))).all()
             return [_alert(r) for r in rows]
 
+    async def list_since(self, since: datetime) -> List[Alert]:
+        async with self.db.session() as s:
+            rows = (await s.scalars(select(AlertRow).where(AlertRow.created_at >= since)
+                                    .order_by(AlertRow.created_at))).all()
+            return [_alert(r) for r in rows]
+
 
 def _alert_fields(a: Alert) -> dict:
     return dict(
@@ -217,6 +225,78 @@ class SqlUserRepository:
     async def count(self) -> int:
         async with self.db.session() as s:
             return int(await s.scalar(select(func.count()).select_from(UserRow)) or 0)
+
+    async def all(self) -> List[User]:
+        async with self.db.session() as s:
+            rows = (await s.scalars(select(UserRow).order_by(UserRow.username))).all()
+            return [User(r.username, r.display_name, UserRole(r.role), r.password_hash, r.staff_id, r.active)
+                    for r in rows]
+
+    async def set_password(self, username: str, password_hash: str) -> bool:
+        async with self.db.session() as s, s.begin():
+            row = await s.get(UserRow, username)
+            if row is None:
+                return False
+            row.password_hash = password_hash
+            return True
+
+    async def set_active(self, username: str, active: bool) -> bool:
+        async with self.db.session() as s, s.begin():
+            row = await s.get(UserRow, username)
+            if row is None:
+                return False
+            row.active = active
+            return True
+class SqlTelegramLinkRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    async def replace_code(self, staff_id: str, code_hash: str, expires_at: datetime) -> None:
+        async with self.db.session() as s, s.begin():
+            await s.execute(delete(TelegramCodeRow).where(TelegramCodeRow.staff_id == staff_id))
+            s.add(TelegramCodeRow(code_hash=code_hash, staff_id=staff_id, expires_at=expires_at))
+
+    async def pop_code(self, code_hash: str) -> Optional[Tuple[str, datetime]]:
+        async with self.db.session() as s, s.begin():
+            row = await s.get(TelegramCodeRow, code_hash)
+            if row is None:
+                return None
+            found = (row.staff_id, row.expires_at)
+            await s.delete(row)
+            return found
+
+    async def link(self, link: TelegramLink) -> None:
+        async with self.db.session() as s, s.begin():
+            await s.merge(TelegramLinkRow(staff_id=link.staff_id, chat_id=link.chat_id, display=link.display,
+                                          linked_at=link.linked_at))
+
+    async def get(self, staff_id: str) -> Optional[TelegramLink]:
+        async with self.db.session() as s:
+            row = await s.get(TelegramLinkRow, staff_id)
+            return _telegram(row) if row else None
+
+    async def unlink(self, staff_id: str) -> Optional[TelegramLink]:
+        async with self.db.session() as s, s.begin():
+            row = await s.get(TelegramLinkRow, staff_id)
+            if row is None:
+                return None
+            link = _telegram(row)
+            await s.delete(row)
+            return link
+
+    async def unlink_chat(self, chat_id: str) -> List[str]:
+        async with self.db.session() as s, s.begin():
+            rows = (await s.scalars(select(TelegramLinkRow).where(TelegramLinkRow.chat_id == chat_id))).all()
+            staff_ids = [r.staff_id for r in rows]
+            for r in rows:
+                await s.delete(r)
+            return staff_ids
+
+
+def _telegram(r: TelegramLinkRow) -> TelegramLink:
+    return TelegramLink(r.staff_id, r.chat_id, r.display, r.linked_at)
+
+
 class SqlAuditLog:
     def __init__(self, db: Database):
         self.db = db

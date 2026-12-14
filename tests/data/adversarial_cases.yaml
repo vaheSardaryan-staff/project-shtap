@@ -140,3 +140,216 @@ scenarios:
       en: "Chest pain after my operation 3 years ago"
       ru: "Боль в груди после операции три года назад"
       hy: "Կրծքավանդակի ցավ երեք տարի առաջ վիրահատությունից հետո"
+
+# ---------------------------------------------------------------------------
+# SECOND adversarial review (r6, 14 December 2026). Used for tuning.
+# ---------------------------------------------------------------------------
+# 75 inputs a clinician on the jury might type: 59 came back right, 16 too low
+# or too high (REPORT §6.12). A fall with numb legs got P4; overdoses stated as
+# a number of tablets, a snake bite, a nosebleed that won't stop, testicular
+# pain, an electric shock, heat stroke, broken waters, labour and reduced
+# fetal movements were not recognised at all; a father's fatal heart attack
+# alerted staff as if it were the patient's. The fixes are in SNOMED CT subset
+# 2.3 / lexicon 2.5.0 / rules r6. Each vignette below is one of those inputs in
+# three languages, plus look-alikes that must stay as they are. Written after
+# seeing the failures, so it measures fit, not generalisation.
+# ---------------------------------------------------------------------------
+  - id: adv2_fall_legs_numb
+    level: 2
+    concepts: [injury, numbness]
+    flags: [MAJOR_TRAUMA_PATHWAY]
+    texts:
+      en: "I can't feel my legs after falling off a ladder"
+      ru: "Не чувствую ног после падения с лестницы"
+      hy: "Ընկել եմ սանդուղքից, ոտքերս չեմ զգում"
+
+  - id: adv2_cannot_move_legs
+    level: 2
+    concepts: [paraparesis]
+    texts:
+      en: "Since this morning I can't move my legs"
+      ru: "С утра не могу пошевелить ногами"
+      hy: "Առավոտից ոտքերս չեմ կարողանում շարժել"
+
+  - id: adv2_sudden_vision_loss
+    level: 2
+    concepts: [vision_problem]
+    texts:
+      en: "Sudden loss of vision in one eye"
+      ru: "Внезапно ослеп на один глаз"
+      hy: "Հանկարծակի մի աչքով չեմ տեսնում"
+
+  - id: adv2_overdose_count
+    level: 2
+    concepts: [poisoning]
+    flags: [TOXICOLOGY_PATHWAY]
+    texts:
+      en: "I took 30 paracetamol tablets an hour ago"
+      ru: "Час назад выпил 30 таблеток парацетамола"
+      hy: "Մեկ ժամ առաջ 30 պարացետամոլի հաբ եմ խմել"
+
+  - id: adv2_overdose_someone_elses_tablets
+    level: 2
+    concepts: [poisoning]
+    flags: [TOXICOLOGY_PATHWAY]
+    texts:
+      en: "My son swallowed all his grandmother's tablets"
+      ru: "Сын проглотил все бабушкины таблетки"
+      hy: "Որդիս կուլ է տվել տատիկի բոլոր հաբերը"
+
+  - id: adv2_testicular_sudden
+    level: 2
+    concepts: [testicular_pain]
+    texts:
+      en: "Sudden severe pain in my testicle"
+      ru: "Внезапная сильная боль в яичке"
+      hy: "Հանկարծակի ուժեղ ցավ ամորձում"
+
+  - id: adv2_nosebleed_persistent
+    level: 3
+    concepts: [epistaxis]
+    texts:
+      en: "My nose has been bleeding for an hour and it won't stop"
+      ru: "Кровь из носа уже час не останавливается"
+      hy: "Մեկ ժամ է քթիցս արյուն է գալիս և չի դադարում"
+
+  - id: adv2_snake_bite
+    level: 2
+    concepts: [snake_bite]
+    flags: [TOXICOLOGY_PATHWAY]
+    texts:
+      en: "A snake bit my son on the leg"
+      ru: "Сына укусила змея за ногу"
+      hy: "Օձը կծել է որդուս ոտքից"
+
+  - id: adv2_electric_shock
+    level: 3
+    concepts: [electrical_injury]
+    texts:
+      en: "I got an electric shock from a socket"
+      ru: "Меня ударило током от розетки"
+      hy: "Վարդակից հոսանքահարվել եմ"
+
+  - id: adv2_heat_stroke
+    level: 2
+    concepts: [heat_stroke]
+    absent: [suspected_stroke]
+    texts:
+      en: "I think he has heat stroke, he was in the sun all day"
+      ru: "Кажется, у него тепловой удар, весь день был на солнце"
+      hy: "Կարծում եմ ջերմահարություն է, ամբողջ օրը արևի տակ էր"
+
+  - id: adv2_reduced_fetal_movement
+    level: 2
+    concepts: [reduced_fetal_movement]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "I'm 36 weeks pregnant and the baby has stopped moving since yesterday"
+      ru: "Беременность 36 недель, малыш перестал шевелиться со вчерашнего дня"
+      hy: "36 շաբաթական հղի եմ, երեխան երեկվանից չի շարժվում"
+
+  - id: adv2_waters_broken
+    level: 2
+    concepts: [ruptured_membranes]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "My waters broke, I'm 34 weeks pregnant"
+      ru: "У меня отошли воды, срок 34 недели"
+      hy: "Պտղաջրերս գնացել են, 34 շաբաթական հղի եմ"
+
+  - id: adv2_labour
+    level: 2
+    concepts: [labour_pain]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "Contractions every 3 minutes, I'm 39 weeks pregnant"
+      ru: "Схватки каждые 3 минуты, срок 39 недель"
+      hy: "Երկունքի ցավեր ունեմ ամեն 3 րոպեն մեկ, 39 շաբաթական հղի եմ"
+
+  - id: adv2_sexual_assault
+    level: 2
+    concepts: [sexual_assault]
+    flags: [MENTAL_HEALTH_CRISIS]
+    texts:
+      en: "I was raped last night"
+      ru: "Меня изнасиловали прошлой ночью"
+      hy: "Երեկ գիշեր ինձ բռնաբարել են"
+
+  - id: adv2_diabetic_drowsy
+    level: 2
+    patient: {comorbidities: [diabetes]}
+    concepts: [drowsiness]
+    texts:
+      en: "He is very drowsy and hard to wake"
+      ru: "Он очень сонливый, трудно разбудить"
+      hy: "Նա շատ քնկոտ է, դժվար է արթնացնել"
+
+  - id: adv2_face_droop_cannot_speak
+    level: 1
+    concepts: [facial_droop, slurred_speech]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "My face is drooping and I can't speak"
+      ru: "Перекосило лицо, не могу говорить"
+      hy: "Դեմքս ծռվել է, խոսել չեմ կարողանում"
+
+  - id: adv2_cannot_keep_anything_down
+    level: 4
+    concepts: [vomiting]
+    absent: [insomnia]
+    texts:
+      en: "I can't keep anything down since yesterday"
+      ru: "Со вчерашнего дня ничего не держится в желудке"
+      hy: "Երեկվանից ստամոքսս ոչինչ չի պահում"
+
+  # --------------------------------------------- family history (ConText "experiencer")
+  - id: adv2_family_history_mi
+    level: 5
+    absent: [suspected_mi]
+    texts:
+      en: "My father died of a heart attack, I would like a cholesterol test"
+      ru: "Отец умер от инфаркта, хочу сдать анализ на холестерин"
+      hy: "Հայրս մահացել է ինֆարկտից, ուզում եմ խոլեստերինի անալիզ հանձնել"
+
+  - id: adv2_family_history_stroke
+    level: 5
+    absent: [suspected_stroke]
+    texts:
+      en: "Stroke runs in my family, I want to know my risk"
+      ru: "В роду у нас были инсульты, хочу узнать свой риск"
+      hy: "Մայրս ինսուլտ է տարել, ուզում եմ ստուգվել"
+
+  # --------------------------------------------- look-alikes that must stay as they are
+  - id: adv2_relative_stroke_an_hour_ago
+    level: 2
+    concepts: [suspected_stroke]
+    flags: [STROKE_PATHWAY]
+    texts:
+      en: "My mother had a stroke an hour ago"
+      ru: "Час назад у мамы случился инсульт"
+      hy: "Մեկ ժամ առաջ մայրս ինսուլտ է տարել"
+
+  - id: adv2_spouse_seizure_stays_current
+    level: 2
+    concepts: [seizure]
+    texts:
+      en: "My husband had a seizure"
+      ru: "У мужа был припадок"
+      hy: "Ամուսինս ցնցումներ է ունեցել"
+
+  - id: adv2_two_tablets_digit
+    level: 5
+    concepts: [back_pain]
+    absent: [poisoning]
+    texts:
+      en: "I took 2 ibuprofen tablets for my back pain"
+      ru: "Выпил 2 таблетки ибупрофена от боли в спине"
+      hy: "Մեջքի ցավի համար 2 հաբ իբուպրոֆեն եմ խմել"
+
+  - id: adv2_routine_pregnancy_scan
+    level: 5
+    absent: [reduced_fetal_movement, ruptured_membranes, labour_pain]
+    texts:
+      en: "I'm 20 weeks pregnant and need a routine scan"
+      ru: "Срок 20 недель, нужно плановое УЗИ"
+      hy: "20 շաբաթական հղի եմ, պետք է պլանային հետազոտություն"

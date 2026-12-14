@@ -102,8 +102,13 @@ class SymptomExtractor:
         stream = TokenStream(text)
         mentions = self._lexicon_mentions(text, stream)
         mentions = self._suppress_contained(mentions)
+        # Lexicon 2.5: a negation word inside one finding's phrase («не чувствую ног») does not
+        # negate a neighbouring finding («после падения»).
+        phrase_tokens = [set(range(m.first_tok, m.last_tok + 1)) for m in mentions if m.kind == "phrase"]
         for m in mentions:
-            m.negation = self.negation.check(stream, m.first_tok, m.last_tok, m.gap)
+            own = set(range(m.first_tok, m.last_tok + 1))
+            consumed = frozenset().union(*(t for t in phrase_tokens if not t <= own))
+            m.negation = self.negation.check(stream, m.first_tok, m.last_tok, m.gap, consumed)
 
         if self.semantic is not None:
             covered = {i for m in mentions for i in range(m.first_tok, m.last_tok + 1)}
@@ -128,17 +133,27 @@ class SymptomExtractor:
     def _mark_historical(self, text: str, stream: TokenStream, mentions: List[Mention]) -> None:
         """Mark mentions that sit in a clause describing the past."""
         cfg = self.lex.temporality
-        if not cfg.historical or not mentions:
+        if not (cfg.historical or cfg.family_history or cfg.relative_history) or not mentions:
             return
         for seg_start, seg_end in self._temporal_segments(stream, cfg.scope_breakers):
             segment = text[seg_start:seg_end]
+            if any(p.search(segment) for p in cfg.current):
+                continue   # safety bias: a present-time cue keeps the whole clause current
             cue = next((m.group() for p in cfg.historical for m in p.finditer(segment)
                         if not self._dates_recent_event(segment, m.start(), m.group())), None)
-            if cue is None or any(p.search(segment) for p in cfg.current):
+            cue = cue or next((m.group() for p in cfg.family_history for m in p.finditer(segment)), None)
+            # ConText "experiencer": a relative's past illness is history only for the diagnoses
+            # people name ("my father died of a heart attack"), never for symptoms.
+            relative = next((m.group() for p in cfg.relative_history for m in p.finditer(segment)), None)
+            if cue is None and relative is None:
                 continue
             for m in mentions:
-                if m.kind != "vital" and seg_start <= m.start and m.end <= seg_end:
+                if m.kind == "vital" or not (seg_start <= m.start and m.end <= seg_end):
+                    continue
+                if cue is not None:
                     m.historical = cue
+                elif m.concept_key in cfg.relative_targets:
+                    m.historical = relative
 
     def _dates_recent_event(self, segment: str, cue_start: int, cue: str,
                             gap_before: int = 3, gap_after: int = 2) -> bool:

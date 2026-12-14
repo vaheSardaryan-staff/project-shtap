@@ -4,14 +4,16 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
+import statistics
 from datetime import datetime, timedelta
-from typing import Awaitable, Callable, Dict, List, Optional, Protocol, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Protocol, Tuple
 
-from app.domain.alerts import Alert, AlertPriority, AlertStatus, utcnow
+from app.domain.alerts import Alert, AlertPriority, AlertStatus, Outcome, utcnow
 from app.domain.ports import AlertRepository, AuditLog, ConcurrencyError, StaffRepository
 from app.domain.staff import AuditEvent, StaffMember
 from app.orchestration.events import DomainEvent, EventBus
 from app.orchestration.staff import select_responder
+from app.orchestration.telegram import TelegramLinks
 
 log = logging.getLogger("alerts")
 
@@ -19,8 +21,15 @@ MAX_RETRIES = 5
 # At the top of the on-call chain there is nobody further to escalate to: the last responder is
 # re-paged this many times, then the alert stays overdue at the top of the dashboard queue.
 MAX_REMINDERS = 3
+# Unanswered calls required before a request may be closed as "could not reach the patient": NHS 111
+# and GP call-back policies try three times before recording a failed contact (closed-loop communication).
+MIN_CONTACT_ATTEMPTS = 3
 # Changes the alert in place; returns the event name, or None for no write.
 Mutation = Callable[[Alert], Awaitable[Optional[str]]]
+
+
+class AlertStateError(ValueError):
+    """The requested change does not fit the alert's state (e.g. closing it as not reached too early)."""
 
 
 class NotificationChannel(Protocol):
@@ -46,6 +55,66 @@ class InboxChannel:
 
     async def send(self, alert: Alert, recipient: StaffMember) -> None:
         self.messages.setdefault(recipient.staff_id, []).append(alert.alert_id)
+
+
+class TelegramChannel:
+    """Pages the on-call clinician on Telegram, so an alert reaches someone away from the dashboard.
+
+    Chosen for a small Armenian clinic because its Bot API is free and needs no business verification
+    (Viber bots are paid; WhatsApp needs Meta-approved templates). Privacy by design: a message carries
+    the priority, how long is left, a link and the alert reference, never the patient's name, phone,
+    words or findings; acknowledging still happens on the signed-in dashboard, so identity comes from
+    the clinician's account, not from a chat. NORMAL alerts are not pushed (alarm fatigue). A clinician
+    links their own chat with Connect Telegram (``TelegramLinks``); an administrator's mapping in
+    TRIAGE_TELEGRAM_CHAT_IDS is the fallback.
+    """
+    name = "telegram"
+    API = "https://api.telegram.org"
+
+    def __init__(self, token: str, chat_ids: Dict[str, str], public_url: str,
+                 transport: Optional[Any] = None, timeout: float = 5.0, links: Optional[TelegramLinks] = None):
+        self._token = token
+        self.chat_ids = chat_ids
+        self.links = links
+        self.public_url = public_url.rstrip("/")
+        self._transport = transport
+        self._timeout = timeout
+
+    async def send(self, alert: Alert, recipient: StaffMember) -> None:
+        if alert.priority is AlertPriority.NORMAL:
+            return
+        chat_id = (await self.links.chat_for(recipient.staff_id) if self.links is not None
+                   else self.chat_ids.get(recipient.staff_id))
+        if chat_id is None:
+            return
+        import httpx
+
+        payload = {"chat_id": chat_id, "text": telegram_text(alert, self.public_url),
+                   "disable_web_page_preview": True}
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+                r = await client.post(f"{self.API}/bot{self._token}/sendMessage", json=payload)
+                r.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            # The token is part of the URL: never let it reach a log line or the audit trail.
+            raise RuntimeError(f"Telegram refused the message (HTTP {exc.response.status_code})") from None
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"Telegram unreachable ({type(exc).__name__})") from None
+
+
+def telegram_text(alert: Alert, public_url: str, now: Optional[datetime] = None) -> str:
+    """The page itself: what to do and how fast, with no patient details."""
+    now = now or utcnow()
+    icon = "🔴" if alert.priority is AlertPriority.CRITICAL else "🟠"
+    lines = [f"{icon} {alert.priority.name} alert · P{alert.triage_level}"]
+    if alert.escalation_step:
+        lines.append("Moved up to you: nobody acknowledged it in time.")
+    if alert.ack_deadline is not None:
+        seconds = max(0, int((alert.ack_deadline - now).total_seconds()))
+        left = f"{seconds} s" if seconds < 120 else f"{seconds // 60} min"
+        lines.append(f"Acknowledge within {left}.")
+    lines += [f"Open Shtap: {public_url}/staff", f"Ref {alert.alert_id}"]
+    return "\n".join(lines)
 
 
 class WebhookChannel:  # pragma: no cover - network side effect
@@ -80,7 +149,8 @@ class WebhookChannel:  # pragma: no cover - network side effect
 class AlertService:
     def __init__(self, alerts: AlertRepository, staff: StaffRepository, audit: AuditLog,
                  bus: EventBus, channels: List[NotificationChannel],
-                 ack_timeouts: Dict[str, float], escalation_interval: float = 5.0):
+                 ack_timeouts: Dict[str, float], escalation_interval: float = 5.0,
+                 min_contact_attempts: int = MIN_CONTACT_ATTEMPTS):
         self.repo = alerts
         self.staff = staff
         self.audit = audit
@@ -88,6 +158,7 @@ class AlertService:
         self.channels = channels
         self.ack_timeouts = ack_timeouts
         self.escalation_interval = escalation_interval
+        self.min_contact_attempts = min_contact_attempts
         self._seq = itertools.count()
         self._queue: Optional[asyncio.PriorityQueue] = None
         self._tasks: List[asyncio.Task] = []
@@ -131,16 +202,12 @@ class AlertService:
     async def acknowledge(self, alert_id: str, staff_id: str, note: Optional[str] = None,
                           actor: Optional[str] = None) -> Alert:
         """Acknowledge an alert. Idempotent: a second acknowledgement changes nothing."""
-        if await self.staff.get(staff_id) is None:
-            raise PermissionError(f"Unknown staff member {staff_id}")
+        await self._require_staff(staff_id)
 
         async def ack(alert: Alert) -> Optional[str]:
-            if alert.status is AlertStatus.ACKNOWLEDGED:
+            if not alert.status.is_open:
                 return None
-            alert.status = AlertStatus.ACKNOWLEDGED
-            alert.acknowledged_by = staff_id
-            alert.ack_deadline = None
-            alert.log("acknowledged", f"by {staff_id}" + (f": {note}" if note else ""))
+            self._take(alert, staff_id, note)
             return "alert.acknowledged"
 
         alert, outcome = await self._mutate(alert_id, ack)
@@ -150,6 +217,140 @@ class AlertService:
             await self._record(actor or staff_id, outcome, alert, note or "")
             self.bus.publish(DomainEvent("alert", alert))
         return alert
+
+    async def record_attempt(self, alert_id: str, staff_id: str, note: Optional[str] = None,
+                             actor: Optional[str] = None) -> Alert:
+        """Log an unanswered call to the patient. Calling means handling: an open alert is acknowledged too."""
+        await self._require_staff(staff_id)
+        took = False
+
+        async def attempt(alert: Alert) -> Optional[str]:
+            nonlocal took
+            if alert.status is AlertStatus.RESOLVED:
+                raise AlertStateError("this request is already closed")
+            took = alert.status.is_open
+            if took:
+                self._take(alert, staff_id, "calling the patient")
+            alert.log("contact_attempt", f"by {staff_id}: no answer" + (f": {note}" if note else ""))
+            return "alert.contact_attempt"
+
+        alert, outcome = await self._mutate(alert_id, attempt)
+        if alert is None:
+            raise KeyError(alert_id)
+        assert outcome is not None
+        if took:
+            await self._record(actor or staff_id, "alert.acknowledged", alert, "calling the patient")
+        await self._record(actor or staff_id, outcome, alert,
+                           f"attempt {alert.contact_attempts}" + (f": {note}" if note else ""))
+        self.bus.publish(DomainEvent("alert", alert))
+        return alert
+
+    async def resolve(self, alert_id: str, staff_id: str, outcome: Outcome, note: Optional[str] = None,
+                      actor: Optional[str] = None, safety_net: bool = False) -> Alert:
+        """Record how the request ended and close the loop. Idempotent once closed.
+
+        A request is never closed silently: "not reached" needs ``min_contact_attempts`` logged calls,
+        and on an urgent (critical or high) request also a note saying what was done next; "other"
+        needs a note. ``safety_net`` records that the patient was told to call again, or 103 / 112,
+        if things get worse. Resolving an alert nobody took yet also acknowledges it.
+        """
+        await self._require_staff(staff_id)
+        has_note = bool(note and note.strip())
+        if outcome is Outcome.OTHER and not has_note:
+            raise AlertStateError("explain an 'other' outcome in the note")
+        took = False
+
+        async def close(alert: Alert) -> Optional[str]:
+            nonlocal took
+            if alert.status is AlertStatus.RESOLVED:
+                return None
+            if outcome is Outcome.NOT_REACHED and alert.contact_attempts < self.min_contact_attempts:
+                raise AlertStateError(
+                    f"record at least {self.min_contact_attempts} unanswered calls before closing a request "
+                    f"as not reached ({alert.contact_attempts} so far)")
+            if outcome is Outcome.NOT_REACHED and alert.priority is not AlertPriority.NORMAL and not has_note:
+                raise AlertStateError("an urgent request closed as not reached needs a note on what was done next "
+                                      "(e.g. message sent, passed to the physician)")
+            took = alert.status.is_open
+            if took:
+                self._take(alert, staff_id, None)
+            alert.status = AlertStatus.RESOLVED
+            alert.details = {**alert.details, "outcome": {
+                "code": outcome.value, "by": staff_id, "at": utcnow().isoformat(), "note": note or None,
+                "safety_net": safety_net}}
+            alert.log("resolved", f"by {staff_id}: {outcome.value}" + (f": {note}" if note else ""))
+            return "alert.resolved"
+
+        alert, event = await self._mutate(alert_id, close)
+        if alert is None:
+            raise KeyError(alert_id)
+        if event:
+            if took:
+                await self._record(actor or staff_id, "alert.acknowledged", alert, "")
+            await self._record(actor or staff_id, event, alert, outcome.value + (f": {note}" if note else ""))
+            self.bus.publish(DomainEvent("alert", alert))
+        return alert
+
+    async def metrics(self, hours: float = 24.0, now: Optional[datetime] = None) -> Dict[str, Any]:
+        """Response times and outcomes for alerts raised in the last ``hours`` (time measured from creation)."""
+        now = now or utcnow()
+        alerts = await self.repo.list_since(now - timedelta(hours=hours))
+
+        def summary(seconds: List[float]) -> Dict[str, Optional[float]]:
+            if not seconds:
+                return {"median": None, "p90": None}
+            p90 = statistics.quantiles(seconds, n=10, method="inclusive")[-1] if len(seconds) > 1 else seconds[0]
+            return {"median": round(statistics.median(seconds), 1), "p90": round(p90, 1)}
+
+        per_priority: Dict[str, Dict[str, Any]] = {}
+        outcomes: Dict[str, int] = {o.value: 0 for o in Outcome}
+        for priority in AlertPriority:
+            group = [a for a in alerts if a.priority is priority]
+            ack_s, contact_s, resolve_s = [], [], []
+            within = escalated = overdue = 0
+            target = self.ack_timeouts.get(priority.name, 300)
+            for a in group:
+                acked = a.first("acknowledged")
+                if acked is not None:
+                    ack_s.append((acked - a.created_at).total_seconds())
+                    within += ack_s[-1] <= target
+                resolved = a.first("resolved")
+                # First contact: the first call attempt, answered (then resolved) or not (the NHS 111 clock).
+                contacts = [t for t in (a.first("contact_attempt"), resolved) if t is not None]
+                if contacts:
+                    contact_s.append((min(contacts) - a.created_at).total_seconds())
+                if resolved is not None:
+                    resolve_s.append((resolved - a.created_at).total_seconds())
+                    outcomes[a.details.get("outcome", {}).get("code", Outcome.OTHER.value)] += 1
+                escalated += a.first("escalated") is not None
+                overdue += a.status.is_open and a.ack_deadline is not None and a.ack_deadline < now
+            per_priority[priority.name] = {
+                "raised": len(group),
+                "waiting": sum(a.status.is_open for a in group),
+                "in_progress": sum(a.status is AlertStatus.ACKNOWLEDGED for a in group),
+                "resolved": sum(a.status is AlertStatus.RESOLVED for a in group),
+                "escalated": escalated,
+                "target_seconds": target,
+                "acknowledged_within_target": within,
+                "overdue": overdue,
+                "time_to_acknowledge": summary(ack_s),
+                "time_to_first_contact": summary(contact_s),
+                "time_to_resolve": summary(resolve_s),
+            }
+        return {"hours": hours, "since": (now - timedelta(hours=hours)).isoformat(),
+                "priorities": per_priority, "outcomes": outcomes}
+
+    async def _require_staff(self, staff_id: str) -> None:
+        if await self.staff.get(staff_id) is None:
+            raise PermissionError(f"Unknown staff member {staff_id}")
+
+    @staticmethod
+    def _take(alert: Alert, staff_id: str, note: Optional[str]) -> None:
+        """Acknowledge in place: the clinician owns it now, so escalation stops."""
+        alert.status = AlertStatus.ACKNOWLEDGED
+        alert.acknowledged_by = staff_id
+        alert.ack_deadline = None
+        alert.log("acknowledged", f"by {staff_id}" + (f": {note}" if note else ""))
 
     async def get(self, alert_id: str) -> Optional[Alert]:
         return await self.repo.get(alert_id)
@@ -211,7 +412,7 @@ class AlertService:
 
         async def assign(alert: Alert) -> Optional[str]:
             nonlocal recipient
-            if alert.status is AlertStatus.ACKNOWLEDGED:
+            if not alert.status.is_open:      # acknowledged or resolved: nobody to page
                 return None
             escalating = escalate_before is not None
             if escalate_before is not None:

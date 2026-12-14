@@ -164,13 +164,16 @@ class BookingService:
             first: Dict[str, datetime] = {}
             for event in alert.history:
                 first.setdefault(event.event, event.at)
-            acknowledged = alert.status is AlertStatus.ACKNOWLEDGED
+            acknowledged = alert.status in (AlertStatus.ACKNOWLEDGED, AlertStatus.RESOLVED)
             # A clinician can pick up an alert before it reaches anyone (e.g. nobody was on duty).
             steps.append(ProgressStep("notified", "dispatched" in first or acknowledged,
                                       first.get("dispatched", first.get("acknowledged"))))
             if "escalated" in first:
                 steps.append(ProgressStep("escalated", True, first["escalated"]))
             steps.append(ProgressStep("handling", acknowledged, first.get("acknowledged")))
+            if alert.status is AlertStatus.RESOLVED:
+                # The loop is closed. The patient sees that, never the clinical outcome itself.
+                steps.append(ProgressStep("resolved", True, first.get("resolved")))
             if acknowledged and alert.acknowledged_by:
                 member = await self.alerts.staff.get(alert.acknowledged_by)
                 handled_by = member.role if member else None

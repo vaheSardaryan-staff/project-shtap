@@ -1,8 +1,9 @@
-import { MPAlert, MPButton, MPCard, MPTextField } from "material-plus-ui";
-import { IconAlertCircle, IconLock } from "@tabler/icons-react";
+import { MPAlert, MPCard } from "material-plus-ui";
+import { IconAlertCircle, IconEye, IconEyeOff, IconLock, IconUser } from "@tabler/icons-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
+import { Button, TextInput } from "../components/form";
 import { Tag } from "../components/ui";
 
 const DEMO_USERS = [
@@ -20,6 +21,7 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (user) return <Navigate to={from} replace />;
@@ -46,15 +48,24 @@ export function LoginPage() {
   };
 
   return (
+    <div className="login-band">
     <div className="grid-login">
       <MPCard render={<section aria-labelledby="login-title" />}>
         <span className="pipeline-icon" style={{ width: 48, height: 48, borderRadius: 12, marginBottom: 16 }}><IconLock size={26} aria-hidden /></span>
         <h1 id="login-title">Staff sign in</h1>
         <p className="small muted" style={{ margin: "4px 0 20px" }}>Alerts, roster and audit log are for clinical staff only. Patients never need to sign in.</p>
-        <form onSubmit={submit} className="stack" style={{ ["--gap" as string]: "16px" }}>
-          <MPTextField label="Username" autoComplete="username" value={username} onChange={setUsername} required fullWidth />
-          <MPTextField label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} required fullWidth />
-          <MPButton type="submit" loading={busy} size="lg" fullWidth>Sign in</MPButton>
+        <form onSubmit={submit} className="f-form">
+          <TextInput id="username" label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+            value={username} onChange={setUsername} required icon={<IconUser size={18} />} />
+          <div className="f-password">
+            <TextInput id="password" label="Password" type={showPassword ? "text" : "password"} autoComplete="current-password"
+              value={password} onChange={setPassword} required icon={<IconLock size={18} />} />
+            <button type="button" className="f-reveal" aria-pressed={showPassword} aria-controls="password"
+              aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((v) => !v)}>
+              {showPassword ? <IconEyeOff size={18} aria-hidden /> : <IconEye size={18} aria-hidden />}
+            </button>
+          </div>
+          <Button type="submit" block loading={busy}>Sign in</Button>
           {error && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{error}</MPAlert>}
         </form>
       </MPCard>
@@ -70,6 +81,7 @@ export function LoginPage() {
           ))}
         </div>
       </MPCard>
+    </div>
     </div>
   );
 }

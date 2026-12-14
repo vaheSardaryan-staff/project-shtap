@@ -55,7 +55,7 @@ class Settings:
         if os.environ.get("TRIAGE_SEMANTIC_THRESHOLD") else None)
     review_confidence_threshold: float = field(
         default_factory=lambda: _env_float("TRIAGE_REVIEW_CONFIDENCE", 0.75))
-    emergency_number: str = field(default_factory=lambda: _env("TRIAGE_EMERGENCY_NUMBER", "911 / 103"))
+    emergency_number: str = field(default_factory=lambda: _env("TRIAGE_EMERGENCY_NUMBER", "103 / 112"))
     database_url: str = field(
         default_factory=lambda: _env("TRIAGE_DATABASE_URL", f"sqlite+aiosqlite:///{ROOT / 'triage.db'}"))
     # Empty outside prod = random per-process key.
@@ -75,7 +75,19 @@ class Settings:
     })
     escalation_check_interval: float = field(
         default_factory=lambda: _env_float("TRIAGE_ESCALATION_INTERVAL", 5))
+    # Unanswered calls required before a request may be closed as "could not reach the patient".
+    min_contact_attempts: int = field(default_factory=lambda: int(_env_float("TRIAGE_MIN_CONTACT_ATTEMPTS", 3)))
     webhook_url: Optional[str] = field(default_factory=lambda: os.environ.get("TRIAGE_ALERT_WEBHOOK_URL"))
+    # Optional Telegram paging: a bot token, and "STAFF_ID=chat_id" pairs for the clinicians who pressed Start.
+    telegram_bot_token: Optional[str] = field(default_factory=lambda: os.environ.get("TRIAGE_TELEGRAM_BOT_TOKEN"))
+    telegram_chat_ids: Dict[str, str] = field(
+        default_factory=lambda: parse_chat_ids(os.environ.get("TRIAGE_TELEGRAM_CHAT_IDS", "")))
+    # Connect Telegram: the bot's username (else asked from Telegram once) and whether to poll for /start messages.
+    telegram_bot_username: Optional[str] = field(
+        default_factory=lambda: os.environ.get("TRIAGE_TELEGRAM_BOT_USERNAME") or None)
+    telegram_poll: bool = field(default_factory=lambda: _env_bool("TRIAGE_TELEGRAM_POLL", True))
+    # Where staff open the dashboard, for links in pages (e.g. https://shtap.doq.am).
+    public_url: str = field(default_factory=lambda: _env("TRIAGE_PUBLIC_URL", "http://localhost:8000"))
     frontend_dist: Path = field(
         default_factory=lambda: Path(_env("TRIAGE_FRONTEND_DIST", str(ROOT / "frontend" / "dist"))))
     log_level: str = field(default_factory=lambda: _env("TRIAGE_LOG_LEVEL", "INFO"))
@@ -100,3 +112,9 @@ class Settings:
 
 
 _EPHEMERAL_SECRET = secrets.token_urlsafe(48)
+
+
+def parse_chat_ids(raw: str) -> Dict[str, str]:
+    """"N-01=123456, D-01=-100789" → {"N-01": "123456", "D-01": "-100789"}; malformed pairs are skipped."""
+    pairs = (item.split("=", 1) for item in raw.split(",") if "=" in item)
+    return {staff.strip(): chat.strip() for staff, chat in pairs if staff.strip() and chat.strip()}

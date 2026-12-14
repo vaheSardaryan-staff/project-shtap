@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence, Tuple
+from typing import AbstractSet, Iterable, Optional, Sequence, Tuple
 
 from app.knowledge.lexicon import NegationConfig
 from app.nlp.tokenizer import TokenStream
@@ -23,11 +23,15 @@ class NegationDetector:
         self.cfg = config
         self._pre_single = frozenset(seq[0] for seq in config.pre if len(seq) == 1)
     def check(self, stream: TokenStream, first: int, last: int,
-              gap: Iterable[int] = ()) -> NegationResult:
-        """Decide whether the finding covering tokens ``first..last`` is negated."""
-        for scan in (self._check_gap(stream, gap),
-                     self._check_pre(stream, first),
-                     self._check_post(stream, first, last)):
+              gap: Iterable[int] = (), consumed: AbstractSet[int] = frozenset()) -> NegationResult:
+        """Decide whether the finding covering tokens ``first..last`` is negated.
+
+        ``consumed`` holds tokens inside another finding's phrase. A cue there belongs to that
+        phrase («не» in «не чувствую ног», "not" in "not breathing") and negates nothing else.
+        """
+        for scan in (self._check_gap(stream, gap, consumed),
+                     self._check_pre(stream, first, consumed),
+                     self._check_post(stream, first, last, consumed)):
             if scan.negated:
                 return scan
         return NOT_NEGATED
@@ -41,22 +45,24 @@ class NegationDetector:
                 return True
         return last + 1 < len(stream) and self._match_sequence(stream, last + 1, self.cfg.post) is not None
 
-    def _is_live_cue(self, stream: TokenStream, idx: int) -> bool:
+    def _is_live_cue(self, stream: TokenStream, idx: int, consumed: AbstractSet[int] = frozenset()) -> bool:
         tok = stream[idx].text
-        if tok not in self._pre_single:
+        if tok not in self._pre_single or idx in consumed:
             return False
         nxt = idx + 1
         if nxt < len(stream) and self.cfg.is_pseudo(stream[nxt].text):
             return False
         return True
 
-    def _check_gap(self, stream: TokenStream, gap: Iterable[int]) -> NegationResult:
+    def _check_gap(self, stream: TokenStream, gap: Iterable[int],
+                   consumed: AbstractSet[int] = frozenset()) -> NegationResult:
         for idx in gap:
-            if self._is_live_cue(stream, idx):
+            if self._is_live_cue(stream, idx, consumed):
                 return NegationResult(True, stream[idx].text, "gap")
         return NOT_NEGATED
 
-    def _check_pre(self, stream: TokenStream, first: int) -> NegationResult:
+    def _check_pre(self, stream: TokenStream, first: int,
+                   consumed: AbstractSet[int] = frozenset()) -> NegationResult:
         words = 0
         window = self.cfg.pre_window
         in_list: Optional[bool] = None
@@ -75,7 +81,7 @@ class NegationDetector:
                 break
             if tok.is_punct or tok.text in self.cfg.terminators:
                 break
-            if self._is_live_cue(stream, idx) and not (tok.text in self.cfg.short_scope and words > 0):
+            if self._is_live_cue(stream, idx, consumed) and not (tok.text in self.cfg.short_scope and words > 0):
                 return NegationResult(True, tok.text, "list" if in_list else "pre")
             words += 1
             idx -= 1
@@ -91,7 +97,8 @@ class NegationDetector:
                 return False
         return False
 
-    def _check_post(self, stream: TokenStream, first: int, last: int) -> NegationResult:
+    def _check_post(self, stream: TokenStream, first: int, last: int,
+                    consumed: AbstractSet[int] = frozenset()) -> NegationResult:
         idx, counted = last + 1, 0
         budget = self.cfg.post_window
         in_list = False
@@ -114,7 +121,7 @@ class NegationDetector:
                 continue
             if tok.text in self.cfg.terminators:
                 break
-            seq = self._match_sequence(stream, idx, self.cfg.post)
+            seq = None if idx in consumed else self._match_sequence(stream, idx, self.cfg.post)
             if seq:
                 nxt = idx + len(seq)
                 if nxt < len(stream) and self.cfg.is_pseudo(stream[nxt].text):
