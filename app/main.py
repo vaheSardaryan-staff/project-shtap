@@ -11,15 +11,16 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.routers import alerts, auth, bookings, events, knowledge, ops, staff, triage
+from app.api.routers import alerts, auth, bookings, events, knowledge, ops, staff, telegram, triage
 from app.container import Services, build_services, start_services, stop_services
+from app.core import logsafety
 from app.core.config import Settings
 from app.core.middleware import RequestContextMiddleware
 
 log = logging.getLogger("app")
 
 _API_ROUTERS = (auth.router, triage.router, bookings.router, alerts.router, staff.router,
-                events.router, knowledge.router, ops.router)
+                events.router, knowledge.router, ops.router, telegram.router)
 # Paths the SPA fallback must never swallow.
 _RESERVED_PREFIXES = ("api/", "docs", "redoc", "openapi.json", "health")
 
@@ -29,6 +30,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     settings.validate()
     logging.basicConfig(level=settings.log_level,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logsafety.install()          # the Telegram bot token is part of request URLs: never let it reach a log
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -52,7 +54,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     )
     app.state.services = build_services(settings)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_methods=["GET", "POST", "PATCH"],
+                       allow_methods=["GET", "POST", "PATCH", "DELETE"],
                        allow_headers=["Authorization", "Content-Type", "X-Request-ID"])
     app.add_middleware(RequestContextMiddleware)
     for router in _API_ROUTERS:

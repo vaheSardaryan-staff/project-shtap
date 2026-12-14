@@ -190,6 +190,69 @@ class TestBookingFlow:
         r = client.post(f"{API}/alerts/{alert_id}/acknowledge", json={}, headers=login("admin"))
         assert r.status_code == 403                       # admin is not a rostered clinician
 
+    def test_call_back_closed_loop(self, client, login):
+        """Unanswered calls, then the outcome; the patient's tracker shows only that it was dealt with."""
+        booking = client.post(f"{API}/bookings", json={
+            "patient_id": "P-88", "text": "My son had a seizure", "contact_phone": "+374 00 000001"}).json()
+        nurse = login("nurse.hakobyan")
+        alert = wait_for_status(client, nurse, booking["alert_id"], "DISPATCHED")
+        url = f"{API}/alerts/{alert['alert_id']}"
+
+        first = client.post(f"{url}/attempts", json={"note": "voicemail"}, headers=nurse).json()
+        assert first["status"] == "ACKNOWLEDGED" and first["contact_attempts"] == 1 and first["outcome"] is None
+        early = client.post(f"{url}/resolve", json={"outcome": "NOT_REACHED"}, headers=nurse)
+        assert early.status_code == 409 and "at least 3" in early.json()["detail"]
+        for _ in range(2):
+            client.post(f"{url}/attempts", json={}, headers=nurse)
+        done = client.post(f"{url}/resolve", json={"outcome": "NOT_REACHED", "note": "two calls", "safety_net": True},
+                           headers=nurse)
+        assert done.status_code == 200
+        body = done.json()
+        assert body["status"] == "RESOLVED" and body["contact_attempts"] == 3
+        assert body["outcome"]["code"] == "NOT_REACHED" and body["outcome"]["by"] == "N-01"
+        assert body["outcome"]["safety_net"] is True
+        assert client.post(f"{url}/attempts", json={}, headers=nurse).status_code == 409   # closed
+
+        trail = {e["action"] for e in client.get(f"{API}/audit", params={"entity_id": alert["alert_id"]},
+                                                 headers=login("admin")).json()}
+        assert {"alert.acknowledged", "alert.contact_attempt", "alert.resolved"} <= trail
+        track = client.post(f"{API}/bookings/track", json={"reference": booking["booking_id"]}).json()
+        assert track["steps"][-1]["key"] == "resolved" and track["steps"][-1]["done"]
+        assert "two calls" not in json.dumps(track) and "NOT_REACHED" not in json.dumps(track)
+
+    def test_outcome_validation_and_identity(self, client, login):
+        alert_id = client.post(f"{API}/bookings", json={"patient_id": "x", "text": "не дышит"}).json()["alert_id"]
+        url = f"{API}/alerts/{alert_id}/resolve"
+        doctor = login()
+        assert client.post(url, json={"outcome": "OTHER"}, headers=doctor).status_code == 422       # needs a note
+        assert client.post(url, json={"outcome": "CURED"}, headers=doctor).status_code == 422
+        assert client.post(url, json={"outcome": "ADVICE_GIVEN", "staff_id": "D-99"},
+                           headers=doctor).status_code == 422                                    # token only
+        assert client.post(url, json={"outcome": "ADVICE_GIVEN"}, headers=login("admin")).status_code == 403
+        assert client.post(url, json={"outcome": "ADVICE_GIVEN"}).status_code == 401
+        assert client.post(f"{API}/alerts/ALR-000000000000/resolve", json={"outcome": "ADVICE_GIVEN"},
+                           headers=doctor).status_code == 404
+        assert client.post(f"{API}/alerts/ALR-000000000000/attempts", json={},
+                           headers=doctor).status_code == 404
+        assert client.post(f"{API}/alerts/{alert_id}/attempts", json={},
+                           headers=login("admin")).status_code == 403
+        ok = client.post(url, json={"outcome": "EMERGENCY_CARE"}, headers=doctor).json()
+        assert ok["status"] == "RESOLVED" and ok["acknowledged_by"] == "D-01"
+
+    def test_policy_and_metrics(self, client, login):
+        staff = login("nurse.ivanova")
+        assert client.get(f"{API}/alerts/policy", headers=staff).json()["min_contact_attempts"] == 3
+        alert_id = client.post(f"{API}/bookings", json={"patient_id": "m", "text": "My son had a seizure"}).json()["alert_id"]
+        wait_for_status(client, staff, alert_id, "DISPATCHED")
+        client.post(f"{API}/alerts/{alert_id}/resolve", json={"outcome": "SEEN_TODAY"}, headers=staff)
+        m = client.get(f"{API}/alerts/metrics", params={"hours": 1}, headers=staff).json()
+        assert set(m["priorities"]) == {"CRITICAL", "HIGH", "NORMAL"} and m["hours"] == 1
+        assert m["priorities"]["HIGH"]["resolved"] >= 1 and m["outcomes"]["SEEN_TODAY"] >= 1
+        assert m["priorities"]["HIGH"]["time_to_acknowledge"]["median"] is not None
+        assert m["priorities"]["HIGH"]["time_to_first_contact"]["median"] is not None
+        assert client.get(f"{API}/alerts/metrics", params={"hours": 0}, headers=staff).status_code == 422
+        assert client.get(f"{API}/alerts/metrics").status_code == 401
+
     def test_routine_booking(self, client, login):
         body = client.post(f"{API}/bookings", json={"patient_id": "P-1", "text": "Насморк второй день"}).json()
         assert body["status"] == "CONFIRMED" and body["alert_id"] is None
@@ -320,3 +383,13 @@ def test_sse_stream_requires_auth_and_opens(client, login):
         assert r.headers["content-type"].startswith("text/event-stream")
         first = next(r.iter_lines())
         assert first == "retry: 3000"
+
+
+def test_telegram_channel_is_wired_only_when_configured():
+    from app.container import build_services
+    plain = build_services(make_settings())
+    paged = build_services(make_settings(telegram_bot_token="1:t", telegram_chat_ids={"D-01": "42"},
+                                         public_url="https://shtap.example"))
+    assert "telegram" not in [c.name for c in plain.alerts.channels]
+    telegram = next(c for c in paged.alerts.channels if c.name == "telegram")
+    assert telegram.chat_ids == {"D-01": "42"} and telegram.public_url == "https://shtap.example"
