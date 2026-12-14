@@ -17,10 +17,14 @@
 # face muscles 95666008), and updated four FSNs to the release wording.
 # Subset 2.2 added Pain in lower limb, Erythema and Trismus: gaps found by the
 # external benchmark (docs/external-benchmark.md; REPORT §6.11).
+# Subset 2.3 added ten concepts found missing by a second adversarial review
+# (REPORT §6.12): paraparesis, testicular pain, nosebleed, snake bite, electric
+# shock, heat stroke, reduced fetal movement, waters broken, labour pain and
+# sexual assault.
 # NOTE: SNOMED CT is licensed by SNOMED International; a production deployment
 # needs a licence and a licensed release (national release centre or affiliate).
 # ---------------------------------------------------------------------------
-version: "2026-12-snomed-triage-subset-2.2"
+version: "2026-12-snomed-triage-subset-2.3"
 root: "404684003"   # Clinical finding (finding)
 
 concepts:
@@ -376,6 +380,60 @@ concepts:
     fsn: "Sneezing (finding)"
     body_system: respiratory
     terms: {en: "Sneezing", ru: "Чихание", hy: "Փռշտոց"}
+
+  # --- Added in 2.3 ----------------------------------------------------------
+  # Gaps found by a second adversarial review with inputs a clinician might type
+  # (REPORT §6.12): emergencies that no concept covered.
+  - sctid: "1845001"
+    key: paraparesis
+    fsn: "Paraparesis (disorder)"
+    body_system: neurological
+    terms: {en: "Weakness of both legs", ru: "Слабость в обеих ногах", hy: "Երկու ոտքերի թուլություն"}
+  - sctid: "63901009"
+    key: testicular_pain
+    fsn: "Pain in testicle (finding)"
+    body_system: genitourinary
+    terms: {en: "Testicular pain", ru: "Боль в яичке", hy: "Ամորձու ցավ"}
+  - sctid: "249366005"
+    key: epistaxis
+    fsn: "Bleeding from nose (finding)"
+    body_system: ent
+    terms: {en: "Nosebleed", ru: "Носовое кровотечение", hy: "Քթից արյունահոսություն"}
+  - sctid: "283840005"
+    key: snake_bite
+    fsn: "Snake bite - wound (disorder)"
+    body_system: toxicology
+    terms: {en: "Snake bite", ru: "Укус змеи", hy: "Օձի խայթոց"}
+  - sctid: "371708003"
+    key: electrical_injury
+    fsn: "Injury caused by electrical exposure (disorder)"
+    body_system: trauma
+    terms: {en: "Electric shock", ru: "Удар током", hy: "Էլեկտրահարում"}
+  - sctid: "52072009"
+    key: heat_stroke
+    fsn: "Heat stroke (disorder)"
+    body_system: general
+    terms: {en: "Heat stroke", ru: "Тепловой удар", hy: "Ջերմահարություն"}
+  - sctid: "276369006"
+    key: reduced_fetal_movement
+    fsn: "Reduced fetal movement (finding)"
+    body_system: obstetric
+    terms: {en: "Baby moving less in the womb", ru: "Уменьшение шевелений плода", hy: "Պտղի շարժումների նվազում"}
+  - sctid: "169734005"
+    key: ruptured_membranes
+    fsn: "Spontaneous rupture of membranes (finding)"
+    body_system: obstetric
+    terms: {en: "Waters broken", ru: "Излитие околоплодных вод", hy: "Պտղաջրերի արտահոսք"}
+  - sctid: "247412007"
+    key: labour_pain
+    fsn: "Labor pain (finding)"
+    body_system: obstetric
+    terms: {en: "Labour contractions", ru: "Схватки", hy: "Երկունքի ցավեր"}
+  - sctid: "1384209006"
+    key: sexual_assault
+    fsn: "Victim of sexual assault (finding)"
+    body_system: mental_health
+    terms: {en: "Sexual assault", ru: "Сексуальное насилие", hy: "Սեռական բռնություն"}
 
 # Demographic / history concepts used by inference rules (comorbidities).
 comorbidities:

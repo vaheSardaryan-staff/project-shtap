@@ -13,7 +13,7 @@
 # ---------------------------------------------------------------------------
 edition: http://snomed.info/sct/900000000000207008/version/20260701
 source: https://tx.fhir.org/r4
-retrieved: '2026-12-09'
+retrieved: '2026-12-14'
 concepts:
   '29857009':
     fsn: Chest pain (finding)
@@ -1031,6 +1031,193 @@ concepts:
     - '365852007'
     - '404684003'
     - '406122000'
+  '1845001':
+    fsn: Paraparesis (disorder)
+    parents:
+    - '609553000'
+    ancestors:
+    - '29426003'
+    - '44695005'
+    - '52559000'
+    - '60342002'
+    - '64572001'
+    - '102957003'
+    - '106145009'
+    - '116312005'
+    - '118937003'
+    - '118940003'
+    - '128605003'
+    - '138875005'
+    - '298325004'
+    - '302293008'
+    - '362965005'
+    - '404684003'
+    - '609553000'
+    - '451421000124102'
+    - '451431000124104'
+  '63901009':
+    fsn: Pain in testicle (finding)
+    parents:
+    - '279020002'
+    - '300488004'
+    ancestors:
+    - '22253000'
+    - '30473006'
+    - '102957003'
+    - '106147001'
+    - '118238000'
+    - '138875005'
+    - '162138001'
+    - '249230006'
+    - '249236000'
+    - '276435006'
+    - '279001004'
+    - '279020002'
+    - '300479008'
+    - '300488004'
+    - '301366005'
+    - '302292003'
+    - '404684003'
+    - '609625009'
+    - '699697007'
+    - '822987005'
+    - '85011000119101'
+  '249366005':
+    fsn: Bleeding from nose (finding)
+    parents:
+    - '118237005'
+    - '1335889008'
+    - '21829004'
+    - '301186004'
+    ancestors:
+    - '21829004'
+    - '106048009'
+    - '106063007'
+    - '118237005'
+    - '131148009'
+    - '138875005'
+    - '248402002'
+    - '297268004'
+    - '298364001'
+    - '301186004'
+    - '301310005'
+    - '404684003'
+    - '406122000'
+    - '1335889008'
+  '283840005':
+    fsn: Snake bite - wound (disorder)
+    parents:
+    - '283838000'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '225552003'
+    - '242053002'
+    - '242056005'
+    - '242651001'
+    - '283682007'
+    - '283838000'
+    - '399907009'
+    - '404684003'
+    - '416462003'
+    - '417163006'
+    - '417746004'
+  '371708003':
+    fsn: Injury caused by electrical exposure (disorder)
+    parents:
+    - '419026008'
+    - '71677004'
+    ancestors:
+    - '64572001'
+    - '71677004'
+    - '138875005'
+    - '404684003'
+    - '417163006'
+    - '419026008'
+  '52072009':
+    fsn: Heat stroke (disorder)
+    parents:
+    - '111735006'
+    - '1197782006'
+    - '286933003'
+    ancestors:
+    - '23853001'
+    - '50177009'
+    - '64572001'
+    - '74732009'
+    - '81308009'
+    - '105723007'
+    - '111479008'
+    - '111735006'
+    - '118227000'
+    - '118934005'
+    - '118940003'
+    - '123979008'
+    - '138875005'
+    - '246556002'
+    - '286933003'
+    - '299718000'
+    - '301343009'
+    - '362965005'
+    - '404684003'
+    - '406122000'
+    - '416113008'
+    - '419026008'
+    - '1197782006'
+  '276369006':
+    fsn: Reduced fetal movement (finding)
+    parents:
+    - '364755008'
+    ancestors:
+    - '32279003'
+    - '106112009'
+    - '138875005'
+    - '289434000'
+    - '364755008'
+    - '404684003'
+  '169734005':
+    fsn: Spontaneous rupture of membranes (finding)
+    parents:
+    - '313130001'
+    ancestors:
+    - '138875005'
+    - '248982007'
+    - '289262005'
+    - '313130001'
+    - '404684003'
+  '247412007':
+    fsn: Labor pain (finding)
+    parents:
+    - '279055000'
+    ancestors:
+    - '22253000'
+    - '102957003'
+    - '106147001'
+    - '118185001'
+    - '138875005'
+    - '248982007'
+    - '276435006'
+    - '279055000'
+    - '404684003'
+  '1384209006':
+    fsn: Victim of sexual assault (finding)
+    parents:
+    - '56890008'
+    ancestors:
+    - '844005'
+    - '56890008'
+    - '65367001'
+    - '90774003'
+    - '118223001'
+    - '138875005'
+    - '225790006'
+    - '225793008'
+    - '225818009'
+    - '225826001'
+    - '284465006'
+    - '384821006'
+    - '386702006'
+    - '404684003'
   '73211009':
     fsn: Diabetes mellitus (disorder)
     parents:
@@ -1135,6 +1322,7 @@ concepts:
     ancestors:
     - '138875005'
 names:
+  '844005': Behavior finding
   '1860003': Fluid volume disorder
   '2704003': Acute disease
   '3006004': Disturbance of consciousness
@@ -1142,6 +1330,7 @@ names:
   '19660004': Disorder of soft tissue
   '20957000': Disorder of carbohydrate metabolism
   '21762000': Decreased vascular flow
+  '21829004': Blood vessel finding
   '22253000': Pain
   '23853001': Disorder of the central nervous system
   '26544005': Muscle weakness
@@ -1149,6 +1338,8 @@ names:
   '27624003': Chronic disease
   '29164008': Disturbance in speech
   '29426003': Paralytic syndrome
+  '30473006': Pain in pelvis
+  '32279003': Fetal movement finding
   '33653009': Absence of sensation
   '36456004': Mental state finding
   '37372002': Upper gastrointestinal bleeding
@@ -1169,10 +1360,13 @@ names:
   '55956009': Disturbance in content of thought
   '56019007': Systemic disease
   '56265001': Heart disease
+  '56890008': Victim of sexual aggression
   '57809008': Myocardial disease
   '60342002': Movement disorder
   '62914000': Cerebrovascular disease
   '64572001': Disease
+  '65367001': Victim status
+  '71677004': Effect of exposure to external cause
   '74474003': Gastrointestinal hemorrhage
   '74732009': Mental disorder
   '75934005': Metabolic disease
@@ -1184,6 +1378,7 @@ names:
   '84410009': Disorder of digestive tract
   '86175003': Injury of heart
   '88111009': Altered bowel function
+  '90774003': Victim of physical assault
   '90834002': Pain in limb
   '95320005': Disorder of skin
   '95324001': Skin lesion
@@ -1203,6 +1398,7 @@ names:
   '106089007': Metabolic finding
   '106098005': Urinary system finding
   '106100005': Lower urinary tract finding
+  '106112009': Fetal finding
   '106126000': Emotional state finding
   '106132005': Speech finding
   '106145009': Motor nervous system finding
@@ -1211,10 +1407,12 @@ names:
   '106168000': Finding related to sleep
   '107650008': Color finding
   '111479008': Organic mental disorder
+  '111735006': Effects of heat
   '116312005': Finding of lower limb
   '116337000': Oral cavity finding
   '116338005': Finding of pharynx
   '118185001': Finding related to pregnancy
+  '118223001': Patient status finding
   '118227000': Vital signs finding
   '118228005': Functional finding
   '118235002': Eye / vision finding
@@ -1223,6 +1421,7 @@ names:
   '118238000': Urogenital finding
   '118654009': Disorder characterized by edema
   '118934005': Disorder of head
+  '118937003': Disorder of lower limb
   '118940003': Disorder of nervous system
   '118946009': Disorder of thorax
   '118952005': Joint finding
@@ -1239,14 +1438,24 @@ names:
   '128272009': Disorder of lower respiratory system
   '128598002': Disorder of integument
   '128599005': Structural disorder of heart
+  '128605003': Disorder of limb
   '131148009': Bleeding
   '138875005': SNOMED CT Concept
+  '162138001': Genitourinary pain
   '162314006': Harmful thoughts
   '194437008': Disorders of initiating and maintaining sleep
+  '225552003': Wound finding
+  '225790006': Finding relating to autonomy and empowerment
+  '225793008': Disempowered
+  '225818009': Victim of other person's behavior
+  '225826001': Victim of sexual abuse
   '230145002': Difficulty breathing
   '233776003': Tracheobronchial disorder
   '239953001': Lesion of soft tissue
   '241929008': Acute allergic reaction
+  '242053002': Accidental wound
+  '242056005': Accidental injury
+  '242651001': Injury caused by animal
   '246556002': Central nervous system finding
   '246622003': Eyes sensitive to light
   '246915008': Globe finding
@@ -1260,6 +1469,8 @@ names:
   '248842004': Female genitalia finding
   '248870002': Vagina finding
   '248982007': Pregnancy, childbirth and puerperium finding
+  '249230006': Male genitalia finding
+  '249236000': Testicular finding
   '249273002': Finding of urinary tract proper
   '249342004': Nasal airway finding
   '249561001': Abdominal organ finding
@@ -1276,10 +1487,18 @@ names:
   '276435006': Pain / sensation finding
   '278544002': Tooth finding
   '279001004': Pain finding at anatomical site
+  '279020002': Pain in male genitalia
+  '279055000': Obstetric pain
   '279069000': Musculoskeletal pain
   '281647001': Adverse reaction
   '282728007': Cardiovascular injury
+  '283682007': Bite - wound
+  '283838000': Reptile bite wound
+  '284465006': Finding relating to psychosocial functioning
   '285261008': Dangerous and harmful thoughts
+  '286933003': Confusional state
+  '289262005': Finding of structures of conception
+  '289434000': Finding of pattern of fetal movement
   '297268004': Ear, nose and throat finding
   '297978007': Finding of sweating
   '298249004': Finding of sensation of joint
@@ -1295,6 +1514,7 @@ names:
   '300359004': Finding of vomiting
   '300373008': Finding of defecation
   '300479008': Genital finding
+  '300488004': Finding of sensation of testes
   '301095005': Cardiac finding
   '301122000': Myocardial lesion
   '301186004': Upper respiratory tract finding
@@ -1315,10 +1535,12 @@ names:
   '302292003': Finding of trunk structure
   '302293008': Finding of limb structure
   '308923001': Eye symptom
+  '313130001': Uterine membrane finding
   '313287004': Seizure related finding
   '359752005': Energy and stamina finding
   '362965005': Disorder of body system
   '362969004': Disorder of endocrine system
+  '364755008': Fetal movement activity - finding
   '365852007': Finding of respiratory function
   '365929007': Consciousness and/or awareness finding
   '365930002': Wakefulness finding
@@ -1332,6 +1554,8 @@ names:
   '384821006': Mental state, behavior and/or psychosocial function finding
   '386617003': Digestive system finding
   '386618008': Gastrointestinal tract finding
+  '386702006': Victim of abuse
+  '399907009': Animal bite wound
   '404177007': Angioedema and/or urticaria
   '404684003': Clinical finding
   '406122000': Head finding
@@ -1343,9 +1567,12 @@ names:
   '414545008': Ischemic heart disease
   '415531008': Skin AND/OR mucosa finding
   '415690000': Sweating
+  '416113008': Disorder characterized by fever
+  '416462003': Wound
   '417163006': Traumatic or non-traumatic injury
   '417746004': Traumatic injury
   '418799008': Finding reported by subject or history provider
+  '419026008': Effect of exposure to physical force
   '419045004': Loss of consciousness
   '419076005': Allergic reaction
   '421961002': Hypersensitivity reaction
@@ -1356,6 +1583,7 @@ names:
   '473010000': Hypersensitivity condition
   '473011001': Allergic condition
   '609410002': Necrosis of anatomical site
+  '609553000': Bilateral lower limb paralytic syndrome
   '609557004': Paralytic syndrome on one side of the body
   '609622007': Disorder of thoracic segment of trunk
   '609623002': Finding of upper trunk
@@ -1370,5 +1598,10 @@ names:
   '822987005': Finding of abdominopelvic segment of trunk
   '897601009': Injury of head and/or neck
   '1149322001': Intoxication
+  '1197782006': Hyperthermia
   '1290337007': Pain of region of internal part of mouth
+  '1335889008': Bleeding of soft tissue
+  '85011000119101': Pain in male pelvis
   '154091000119106': Decline in functional status
+  '451421000124102': Disorder of right lower extremity
+  '451431000124104': Disorder of left lower extremity

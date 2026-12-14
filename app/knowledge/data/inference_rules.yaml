@@ -41,7 +41,7 @@
 # (low back pain), CG84 (gastroenteritis) and the UK malaria treatment guidelines.
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.12-r5"
+version: "2026.12-r6"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -133,6 +133,17 @@ concept_weights:
   trismus: 70
   leg_pain: 16
   skin_redness: 16
+  # --- added in r6 (second adversarial review, REPORT §6.12) ---
+  paraparesis: 72
+  heat_stroke: 72
+  snake_bite: 70
+  sexual_assault: 66
+  reduced_fetal_movement: 60
+  ruptured_membranes: 56
+  testicular_pain: 52
+  electrical_injury: 50
+  labour_pain: 50
+  epistaxis: 30
 
 # Per-finding adjustments from contextual modifiers.
 modifier_adjustments:
@@ -673,3 +684,98 @@ rules:
     when: {all: [diarrhea, hematochezia], age_max: 15.99}
     then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
     rationale: "Bloody diarrhoea in a child may be E. coli O157 infection, which can cause haemolytic uraemic syndrome; NICE CG84 treats blood in the stool as a reason to look beyond simple gastroenteritis."
+
+  # ======================= ADDED IN r6 (second adversarial review) ==========
+  # Inputs a clinician might type, which came back too low (REPORT §6.12). Each
+  # rule is tested on those inputs in three languages and on look-alikes that
+  # must stay low (tests/data/adversarial_cases.yaml), never on the frozen sets.
+  - id: NEURO_PARAPARESIS
+    title: "Weakness of both legs"
+    category: red_flag
+    when: {any: [paraparesis]}
+    then: {floor: 2}
+    rationale: "New weakness of both legs may be spinal-cord or cauda-equina compression (NICE NG59 red flags), which needs emergency imaging; a new neurological deficit is an MTS orange discriminator."
+
+  - id: TRAUMA_NEURO_DEFICIT
+    title: "Numbness or weakness after an injury"
+    category: syndrome
+    when: {all: [injury], any: [numbness, paraparesis, hemiparesis]}
+    then: {floor: 2, flags: [MAJOR_TRAUMA_PATHWAY]}
+    rationale: "Numbness or weakness after an injury may be spinal-cord or nerve damage; the spine is kept still until assessed (NICE NG41, spinal injury)."
+
+  - id: NEURO_SUDDEN_VISION_LOSS
+    title: "Sudden loss or change of vision"
+    category: syndrome
+    when: {modified_any: {sudden: [vision_problem]}}
+    then: {floor: 2}
+    rationale: "Sudden visual loss may be a stroke (BE-FAST adds 'Eyes' to the stroke screen), a retinal artery occlusion or acute glaucoma; the retina survives only hours."
+
+  - id: DM_ALTERED_CONSCIOUSNESS
+    title: "Drowsy or confused with diabetes"
+    category: demographic
+    when: {any: [drowsiness, confusion], comorbidities_any: [diabetes]}
+    then: {floor: 2}
+    rationale: "In a person with diabetes, new drowsiness or confusion may be hypoglycaemia or diabetic ketoacidosis, both emergencies; ESI treats new lethargy or confusion as high risk."
+
+  - id: GU_ACUTE_SCROTUM
+    title: "Sudden testicular pain (possible torsion)"
+    category: syndrome
+    when: {modified_any: {sudden: [testicular_pain]}}
+    then: {floor: 2}
+    rationale: "Sudden testicular pain is testicular torsion until proven otherwise; the testis can be saved only if it is untwisted within hours."
+
+  - id: ENT_EPISTAXIS_PERSISTENT
+    title: "Nosebleed that does not stop"
+    category: syndrome
+    when: {modified_any: {ongoing: [epistaxis]}}
+    then: {floor: 3}
+    rationale: "A nosebleed that does not stop with pressure needs same-day assessment (MTS 'uncontrollable minor haemorrhage', yellow)."
+
+  - id: TOX_SNAKE_BITE
+    title: "Snake bite"
+    category: syndrome
+    when: {any: [snake_bite]}
+    then: {floor: 2, flags: [TOXICOLOGY_PATHWAY]}
+    rationale: "Armenia has venomous vipers (Armenian viper, blunt-nosed viper); every snake bite needs observation and possibly antivenom (WHO snakebite guidelines)."
+
+  - id: TRAUMA_ELECTRICAL
+    title: "Electric shock"
+    category: syndrome
+    when: {any: [electrical_injury]}
+    then: {floor: 3}
+    rationale: "An electric shock can cause late heart-rhythm problems and deep burns that do not show on the skin; an ECG the same day."
+
+  - id: ENV_HEAT_STROKE
+    title: "Heat stroke"
+    category: syndrome
+    when: {any: [heat_stroke]}
+    then: {floor: 2}
+    rationale: "Heat stroke is a medical emergency that needs rapid cooling; delay increases the risk of organ damage and death."
+
+  - id: OBS_REDUCED_FETAL_MOVEMENT
+    title: "Baby moving less in the womb"
+    category: syndrome
+    when: {any: [reduced_fetal_movement]}
+    then: {floor: 2, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Reduced fetal movements can come before a stillbirth; RCOG Green-top Guideline 57 asks women to contact their maternity unit at once rather than wait for an appointment."
+
+  - id: OBS_WATERS_BROKEN
+    title: "Waters broken"
+    category: syndrome
+    when: {any: [ruptured_membranes]}
+    then: {floor: 2, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Broken waters need maternity assessment within hours (cord prolapse, infection), and before 37 weeks it may be preterm labour (NICE NG25)."
+
+  - id: OBS_LABOUR
+    title: "Labour contractions"
+    category: syndrome
+    when: {any: [labour_pain]}
+    then: {floor: 2, flags: [OBSTETRIC_PATHWAY]}
+    rationale: "Regular contractions mean labour: she should go to a maternity unit, not wait for a clinic slot; before 37 weeks it is preterm labour (NICE NG25)."
+
+  - id: MH_SEXUAL_ASSAULT
+    title: "Sexual assault"
+    category: red_flag
+    when: {any: [sexual_assault]}
+    then: {floor: 2, flags: [MENTAL_HEALTH_CRISIS]}
+    rationale: "Emergency contraception and HIV post-exposure prophylaxis work only within 72 hours, forensic evidence is time-limited, and acute crisis support is needed; ESI usually triages sexual assault as level 2."

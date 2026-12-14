@@ -89,7 +89,7 @@ class TestNotUnderstood:
         result = assess(text)
         assert result.review_reasons == ["no_recognised_symptoms"]
         assert result.language.response_language == lang
-        assert phrase in result.recommendation and "911" in result.recommendation
+        assert phrase in result.recommendation and "103 / 112" in result.recommendation
         assert "Self-care" not in result.recommendation and "самопомощь" not in result.recommendation
 
     def test_check_does_not_promise_a_nurse(self, assess):
