@@ -119,6 +119,23 @@ class UserRow(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class TelegramLinkRow(Base):
+    """A clinician's Telegram chat (Connect Telegram). A new table, so existing databases just gain it."""
+    __tablename__ = "telegram_links"
+    staff_id: Mapped[str] = mapped_column(ForeignKey("staff.staff_id"), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(32), index=True)
+    display: Mapped[str] = mapped_column(String(128), default="")
+    linked_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class TelegramCodeRow(Base):
+    """One-time link codes: only a SHA-256 hash is stored, never the code itself."""
+    __tablename__ = "telegram_link_codes"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    staff_id: Mapped[str] = mapped_column(ForeignKey("staff.staff_id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
 class AuditRow(Base):
     """Append-only audit trail (no UPDATE / DELETE paths exist in the code)."""
     __tablename__ = "audit_log"
