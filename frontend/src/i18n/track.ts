@@ -50,9 +50,9 @@ export const TRACK = {
   },
 
   emergency: {
-    en: "If you haven't already, call 911 / 103 now. Don't wait for the clinic.",
-    ru: "Если вы ещё не позвонили, звоните 911 / 103 сейчас. Не ждите клинику.",
-    hy: "Եթե դեռ չեք զանգել, զանգահարեք 911 / 103 հիմա։ Մի սպասեք կլինիկային։",
+    en: "If you haven't already, call 103 / 112 now. Don't wait for the clinic.",
+    ru: "Если вы ещё не позвонили, звоните 103 / 112 сейчас. Не ждите клинику.",
+    hy: "Եթե դեռ չեք զանգել, զանգահարեք 103 / 112 հիմա։ Մի սպասեք կլինիկային։",
   },
 
   // After booking: the reference, and where to use it.
@@ -67,12 +67,13 @@ export const TRACK = {
 } satisfies Record<string, L3>;
 
 /** Step titles, in the order they happen. */
-export const STEP_TITLE: Record<"received" | "appointment" | "notified" | "escalated" | "handling", L3> = {
+export const STEP_TITLE: Record<"received" | "appointment" | "notified" | "escalated" | "handling" | "resolved", L3> = {
   received: { en: "Request received", ru: "Заявка получена", hy: "Հայտը ստացվել է" },
   appointment: { en: "Appointment request recorded", ru: "Заявка на приём зарегистрирована", hy: "Ընդունելության հայտը գրանցված է" },
   notified: { en: "Sent to the clinic team", ru: "Передана медицинской команде", hy: "Փոխանցվել է բժշկական թիմին" },
   escalated: { en: "Passed to a more senior clinician", ru: "Передана старшему специалисту", hy: "Փոխանցվել է ավագ մասնագետին" },
   handling: { en: "Picked up by a clinician", ru: "Взята в работу", hy: "Վերցվել է աշխատանքի" },
+  resolved: { en: "Dealt with by the clinic", ru: "Заявка обработана клиникой", hy: "Հայտը մշակվել է կլինիկայի կողմից" },
 };
 
 /** What the step in progress is doing right now. */
@@ -102,7 +103,7 @@ export const ROLE: Record<string, L3> = {
 };
 
 /** The summary at the top: where the request is, in one line and one sentence. */
-export const HEADLINE: Record<"booked" | "sending" | "waiting" | "handled", { title: L3; text: L3 }> = {
+export const HEADLINE: Record<"booked" | "sending" | "waiting" | "handled" | "closed", { title: L3; text: L3 }> = {
   booked: {
     title: { en: "Your appointment request is recorded", ru: "Ваша заявка на приём зарегистрирована", hy: "Ձեր ընդունելության հայտը գրանցված է" },
     text: {
@@ -133,6 +134,15 @@ export const HEADLINE: Record<"booked" | "sending" | "waiting" | "handled", { ti
       en: "Keep your phone nearby. Shtap does not show what happens next.",
       ru: "Держите телефон рядом. Дальнейшие шаги Shtap не показывает.",
       hy: "Հեռախոսը պահեք մոտ։ Հաջորդ քայլերը Shtap-ը չի ցուցադրում։",
+    },
+  },
+  /** The clinician recorded the outcome. The patient never sees the outcome itself, only safety-net advice. */
+  closed: {
+    title: { en: "Your request has been dealt with", ru: "Ваша заявка обработана", hy: "Ձեր հայտը մշակվել է" },
+    text: {
+      en: "A clinician has recorded what was done. If you still feel unwell or anything gets worse, contact the clinic again, or call 103 / 112 in an emergency.",
+      ru: "Медработник отметил, что было сделано. Если вам всё ещё плохо или стало хуже, снова свяжитесь с клиникой, а в экстренной ситуации звоните 103 / 112.",
+      hy: "Բուժաշխատողը նշել է կատարվածը։ Եթե դեռ վատ եք զգում կամ վիճակը վատանում է, կրկին կապվեք կլինիկայի հետ, իսկ շտապ դեպքում զանգահարեք 103 / 112։",
     },
   },
 };

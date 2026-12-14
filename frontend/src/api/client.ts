@@ -1,5 +1,6 @@
 import type {
   Alert,
+  AlertMetrics,
   AlertPolicy,
   AuditEntry,
   BookingProgress,
@@ -7,8 +8,11 @@ import type {
   BookingRequest,
   Concept,
   Health,
+  Outcome,
   RulesResponse,
   StaffMember,
+  TelegramLink,
+  TelegramStatus,
   TokenResponse,
   TriageRequest,
   TriageResponse,
@@ -84,6 +88,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (res.status === 401 && getToken()) onUnauthorized();
   if (!res.ok) throw await errorFromResponse(res);
+  if (res.status === 204) return undefined as T;     // no content (e.g. DELETE)
   return (await res.json()) as T;
 }
 
@@ -102,6 +107,17 @@ export const api = {
   alertPolicy: () => request<AlertPolicy>("/alerts/policy"),
   acknowledge: (alertId: string, note?: string) =>
     post<Alert>(`/alerts/${encodeURIComponent(alertId)}/acknowledge`, note ? { note } : {}),
+  /** An unanswered call to the patient (acknowledges an open alert). */
+  recordAttempt: (alertId: string, note?: string) =>
+    post<Alert>(`/alerts/${encodeURIComponent(alertId)}/attempts`, note ? { note } : {}),
+  /** How the request ended: closes the loop. */
+  resolve: (alertId: string, outcome: Outcome, note?: string, safetyNet = false) =>
+    post<Alert>(`/alerts/${encodeURIComponent(alertId)}/resolve`, { outcome, safety_net: safetyNet, ...(note ? { note } : {}) }),
+  alertMetrics: (hours = 24) => request<AlertMetrics>(`/alerts/metrics?hours=${hours}`),
+  /** Connect Telegram: the signed-in clinician's own chat for alert pages. */
+  telegramStatus: () => request<TelegramStatus>("/telegram"),
+  telegramLink: () => post<TelegramLink>("/telegram/link", {}),
+  telegramUnlink: () => request<undefined>("/telegram/link", { method: "DELETE" }),
   staff: () => request<StaffMember[]>("/staff"),
   setDuty: (staffId: string, onDuty: boolean) =>
     patch<StaffMember>(`/staff/${encodeURIComponent(staffId)}`, { on_duty: onDuty }),

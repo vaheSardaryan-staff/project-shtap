@@ -3,7 +3,9 @@
 export type Lang = "hy" | "ru" | "en";
 export type Level = 1 | 2 | 3 | 4 | 5;
 export type AlertPriority = "CRITICAL" | "HIGH" | "NORMAL";
-export type AlertStatus = "QUEUED" | "DISPATCHED" | "ESCALATED" | "ACKNOWLEDGED" | "UNASSIGNED";
+export type AlertStatus = "QUEUED" | "DISPATCHED" | "ESCALATED" | "ACKNOWLEDGED" | "UNASSIGNED" | "RESOLVED";
+/** How a clinician closed the loop on a call-back or review (POST /alerts/{id}/resolve). */
+export type Outcome = "EMERGENCY_CARE" | "SEEN_TODAY" | "APPOINTMENT_BOOKED" | "ADVICE_GIVEN" | "NOT_REACHED" | "OTHER";
 export type Role = "nurse" | "physician" | "admin";
 
 export interface PatientInfo {
@@ -133,7 +135,7 @@ export interface BookingResponse {
   triage: TriageResponse;
 }
 
-export type ProgressStepKey = "received" | "appointment" | "notified" | "escalated" | "handling";
+export type ProgressStepKey = "received" | "appointment" | "notified" | "escalated" | "handling" | "resolved";
 
 /** A request as the patient may see it by its reference: the stage only, nothing personal. */
 export interface BookingProgress {
@@ -154,6 +156,61 @@ export interface BookingProgress {
 export interface AlertPolicy {
   ack_timeouts: Partial<Record<AlertPriority, number>>;
   max_reminders: number;
+  /** Unanswered calls required before a request may be closed as "not reached". */
+  min_contact_attempts?: number;
+}
+
+/** GET /telegram: the signed-in clinician's Telegram connection (only the name, never the chat ID). */
+export interface TelegramStatus {
+  enabled: boolean;
+  can_link: boolean;
+  linked: boolean;
+  display: string | null;
+  linked_at: string | null;
+}
+
+/** POST /telegram/link: a one-time deep link, valid for 10 minutes. */
+export interface TelegramLink {
+  url: string;
+  expires_at: string;
+}
+
+export interface AlertOutcome {
+  code: Outcome;
+  /** Staff ID of the clinician who recorded it. */
+  by: string;
+  at: string;
+  note: string | null;
+  /** The patient was told to call again, or 103 / 112, if things get worse. */
+  safety_net?: boolean;
+}
+
+export interface TimeSummary {
+  /** Seconds. */
+  median: number | null;
+  p90: number | null;
+}
+
+export interface PriorityMetrics {
+  raised: number;
+  waiting: number;
+  in_progress: number;
+  resolved: number;
+  escalated: number;
+  overdue: number;
+  target_seconds: number;
+  acknowledged_within_target: number;
+  time_to_acknowledge: TimeSummary;
+  time_to_first_contact: TimeSummary;
+  time_to_resolve: TimeSummary;
+}
+
+/** GET /alerts/metrics: response times measured from the moment each alert was raised. */
+export interface AlertMetrics {
+  hours: number;
+  since: string;
+  priorities: Record<AlertPriority, PriorityMetrics>;
+  outcomes: Record<Outcome, number>;
 }
 
 export interface AlertEvent {
@@ -197,6 +254,10 @@ export interface Alert {
   created_at: string;
   ack_deadline: string | null;
   acknowledged_by: string | null;
+  /** Unanswered calls to the patient so far. */
+  contact_attempts?: number;
+  /** Set once the request is resolved. */
+  outcome?: AlertOutcome | null;
   history: AlertEvent[];
 }
 
