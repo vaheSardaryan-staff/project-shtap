@@ -38,10 +38,12 @@
 # NICE NG51 (sepsis), NICE CG176 (head injury), FAST/BE-FAST stroke screen,
 # NICE NG143 (fever in under-5s), WAO anaphylaxis criteria; from r5 also NICE
 # NG158 (venous thromboembolism), NG141 (cellulitis), CG191 (pneumonia), NG59
-# (low back pain), CG84 (gastroenteritis) and the UK malaria treatment guidelines.
+# (low back pain), CG84 (gastroenteritis) and the UK malaria treatment guidelines; from
+# r7 also NICE NG240 (meningococcal disease), NG225 (self-harm) and the WAO 2020
+# anaphylaxis criteria.
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.12-r6"
+version: "2026.12-r7"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -144,6 +146,9 @@ concept_weights:
   electrical_injury: 50
   labour_pain: 50
   epistaxis: 30
+  # --- added in r7 (third review, REPORT §6.14) ---
+  non_blanching_rash: 70
+  self_harm: 66
 
 # Per-finding adjustments from contextual modifiers.
 modifier_adjustments:
@@ -160,6 +165,10 @@ modifier_adjustments:
   # --- added in r5: risk context stated anywhere in the message ---
   vte_risk: 6
   malaria_risk: 6
+  # --- added in r7 (third review, REPORT §6.14) ---
+  worst_ever: 14
+  uncontrolled: 10
+  allergen_exposure: 6
 
 rules:
   # ======================= ABSOLUTE RED FLAGS ============================
@@ -187,9 +196,16 @@ rules:
   - id: RF_ANGIOEDEMA_WITH_RESP
     title: "Angioedema with respiratory or circulatory involvement"
     category: red_flag
-    when: {all: [angioedema], any: [dyspnea, wheezing, dizziness, syncope, cyanosis, rash]}
+    when: {all: [angioedema], any: [dyspnea, wheezing, dizziness, syncope, cyanosis, vomiting]}
     then: {floor: 1, add: 15, flags: [ANAPHYLAXIS_PATHWAY]}
-    rationale: "Mucosal swelling plus respiratory/circulatory compromise or skin involvement meets WAO anaphylaxis criteria."
+    rationale: "Mucosal swelling plus respiratory compromise, low blood pressure (dizziness, fainting) or gastrointestinal symptoms meets WAO 2020 anaphylaxis criterion 1; a rash is skin involvement, not the second criterion (corrected in r7)."
+
+  - id: RF_ANAPHYLAXIS_EXPOSURE
+    title: "Breathing problem or collapse after a sting or allergen"
+    category: red_flag
+    when: {modified_any: {allergen_exposure: [wheezing, dyspnea, syncope, unconscious, cyanosis]}}
+    then: {floor: 1, add: 15, flags: [ANAPHYLAXIS_PATHWAY]}
+    rationale: "Bronchospasm or collapse soon after a sting, food or medicine the patient may react to meets WAO 2020 anaphylaxis criterion 2 (added in r7). Swelling alone is left to RF_ANGIOEDEMA (P2): the angioedema concept cannot tell a swollen lip from laryngeal swelling."
 
   - id: RF_ANGIOEDEMA
     title: "Facial / airway swelling"
@@ -219,6 +235,13 @@ rules:
     when: {all: [headache], modifiers_all: {headache: [severe, sudden]}}
     then: {floor: 2, add: 10, flags: [SAH_SUSPECTED]}
     rationale: "Sudden-onset, severe ('worst ever') headache is the cardinal SAH discriminator."
+
+  - id: NEURO_WORST_HEADACHE
+    title: "Worst headache ever (possible subarachnoid haemorrhage)"
+    category: syndrome
+    when: {all: [headache], modifiers_all: {headache: [worst_ever]}}
+    then: {floor: 2, add: 10, flags: [SAH_SUSPECTED]}
+    rationale: "A headache described as the worst ever, or unlike any before, is a red flag for subarachnoid haemorrhage even when its onset is not stated (NICE CG150; added in r7)."
 
   - id: NEURO_HEADACHE_RED_FLAGS
     title: "Headache with neurological red flags"
@@ -316,9 +339,25 @@ rules:
   - id: INF_MENINGITIS_FULL
     title: "Suspected meningococcal disease"
     category: syndrome
-    when: {all: [fever, rash], any: [stiff_neck, confusion, drowsiness, photophobia]}
+    when:
+      all: [fever]
+      any_groups: [[rash, non_blanching_rash], [stiff_neck, confusion, drowsiness, photophobia]]
     then: {floor: 1, add: 15, flags: [MENINGITIS_SUSPECTED, SEPSIS_SCREEN]}
     rationale: "Fever + rash + meningism/altered consciousness: treat as meningococcal sepsis until proven otherwise."
+
+  - id: INF_NON_BLANCHING_RASH_FEVER
+    title: "Fever with a rash that does not fade when pressed"
+    category: red_flag
+    when: {all: [fever, non_blanching_rash]}
+    then: {floor: 1, add: 15, flags: [MENINGITIS_SUSPECTED, SEPSIS_SCREEN]}
+    rationale: "A non-blanching rash with fever is meningococcal disease until proven otherwise and needs emergency treatment (NICE NG240; added in r7)."
+
+  - id: SKIN_NON_BLANCHING_RASH
+    title: "Rash that does not fade when pressed"
+    category: red_flag
+    when: {any: [non_blanching_rash]}
+    then: {floor: 2, flags: [MENINGITIS_SUSPECTED]}
+    rationale: "A new non-blanching rash needs same-hour assessment for meningococcal disease or a bleeding disorder, even before fever is reported (NICE NG240; added in r7)."
 
   - id: INF_MENINGISM
     title: "Fever with meningism"
@@ -457,17 +496,54 @@ rules:
     rationale: "Eclampsia is a life-threatening obstetric emergency."
 
   # ======================= BLEEDING / GI =================================
-  - id: GI_BLEED_SHOCK_SIGNS
-    title: "Haemorrhage with signs of shock"
+  - id: BLEED_SHOCK_SIGNS
+    title: "Haemorrhage with fainting or altered consciousness"
     category: syndrome
-    # SNOMED CT subsumption: any kind of bleeding (vaginal, haematemesis, haematochezia, haemoptysis…)
-    # plus melena, which the release files under GI haemorrhage rather than |Bleeding|.
+    # SNOMED CT subsumption: any kind of bleeding (vaginal, haematemesis, haematochezia, haemoptysis,
+    # nosebleed…) plus melena, which the release files under GI haemorrhage rather than |Bleeding|.
+    # r7: dizziness moved to the two rules below (REPORT §6.14).
     when:
       any_groups:
         - ["<< 131148009 |Bleeding|", melena]
-        - ["<< 3006004 |Disturbance of consciousness|", dizziness, confusion]
+        - ["<< 3006004 |Disturbance of consciousness|", confusion]
     then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
-    rationale: "Bleeding of any kind with dizziness, fainting or altered consciousness suggests haemorrhagic shock."
+    rationale: "Bleeding of any kind with fainting, drowsiness or confusion suggests haemorrhagic shock."
+
+  - id: GI_BLEED_SHOCK_SIGNS
+    title: "Gastrointestinal bleeding with dizziness"
+    category: syndrome
+    when:
+      any_groups:
+        - [hematemesis, melena, hematochezia]
+        - [dizziness]
+    then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Vomiting blood or passing blood or black stool with dizziness suggests significant blood loss (Glasgow-Blatchford)."
+
+  - id: BLEED_WITH_DIZZINESS
+    title: "Bleeding with dizziness"
+    category: syndrome
+    # r7: until r6 any bleeding with dizziness was P1, so "a nosebleed and a bit dizzy" was sent an
+    # ambulance (REPORT §6.14). Heavy or unstoppable bleeding with dizziness stays P1 (below).
+    when:
+      any_groups:
+        - ["<< 131148009 |Bleeding|"]
+        - [dizziness]
+    then: {floor: 2, add: 10, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Other bleeding with dizziness may be early shock or a faint at the sight of blood; it needs assessment within minutes (added in r7)."
+
+  - id: BLEED_HEAVY_SHOCK_SIGNS
+    title: "Heavy bleeding with dizziness"
+    category: syndrome
+    when: {modified_any: {severe: [bleeding, vaginal_bleeding]}, any: [dizziness]}
+    then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Heavy bleeding with dizziness suggests haemorrhagic shock (added in r7)."
+
+  - id: BLEED_UNCONTROLLED_SHOCK_SIGNS
+    title: "Bleeding that will not stop, with dizziness"
+    category: syndrome
+    when: {modified_any: {uncontrolled: [bleeding, vaginal_bleeding]}, any: [dizziness]}
+    then: {floor: 1, add: 15, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Bleeding that cannot be stopped with dizziness suggests haemorrhagic shock (added in r7)."
 
   - id: GI_UPPER_BLEED
     title: "Upper GI bleeding"
@@ -482,6 +558,13 @@ rules:
     when: {all: [bleeding], modifiers_all: {bleeding: [severe]}}
     then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
     rationale: "Uncontrollable major haemorrhage is an MTS red/orange discriminator."
+
+  - id: BLEED_UNCONTROLLED
+    title: "Bleeding that will not stop"
+    category: syndrome
+    when: {modified_any: {uncontrolled: [bleeding, vaginal_bleeding]}}
+    then: {floor: 2, flags: [HAEMORRHAGE_PATHWAY]}
+    rationale: "Bleeding that does not stop with pressure is an MTS 'uncontrollable haemorrhage' discriminator (added in r7)."
 
   - id: ABD_SURGICAL
     title: "Abdominal pain with fever and vomiting"
@@ -535,9 +618,9 @@ rules:
     rationale: "Active suicidal ideation requires same-hour mental-health risk assessment."
 
   - id: MH_SUICIDE_ATTEMPT
-    title: "Suicidal ideation with self-poisoning"
+    title: "Suicidal ideation or self-harm with self-poisoning"
     category: red_flag
-    when: {all: [suicidal_ideation, poisoning]}
+    when: {any_groups: [[suicidal_ideation, self_harm], [poisoning]]}
     then: {floor: 1, add: 15, flags: [MENTAL_HEALTH_CRISIS, TOXICOLOGY_PATHWAY]}
     rationale: "Intentional overdose is a life-threatening emergency."
 
@@ -779,3 +862,18 @@ rules:
     when: {any: [sexual_assault]}
     then: {floor: 2, flags: [MENTAL_HEALTH_CRISIS]}
     rationale: "Emergency contraception and HIV post-exposure prophylaxis work only within 72 hours, forensic evidence is time-limited, and acute crisis support is needed; ESI usually triages sexual assault as level 2."
+
+  # ============ r7: third review (REPORT §6.14) ============================
+  - id: MH_SELF_HARM
+    title: "Self-inflicted injury"
+    category: red_flag
+    when: {any: [self_harm]}
+    then: {floor: 2, flags: [MENTAL_HEALTH_CRISIS]}
+    rationale: "Self-harm needs urgent physical and psychosocial assessment (NICE NG225)."
+
+  - id: MH_SELF_HARM_BLEEDING
+    title: "Self-inflicted wound that will not stop bleeding"
+    category: red_flag
+    when: {all: [self_harm], modified_any: {uncontrolled: [bleeding]}}
+    then: {floor: 1, add: 15, flags: [MENTAL_HEALTH_CRISIS, HAEMORRHAGE_PATHWAY]}
+    rationale: "A suicide attempt with bleeding that cannot be stopped needs an ambulance (NICE NG225; MTS uncontrollable haemorrhage)."
