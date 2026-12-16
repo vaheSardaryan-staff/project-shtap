@@ -15,10 +15,13 @@ class LexiconError(ValueError):
     """Raised when lexicon data is malformed or references unknown concepts."""
 
 
+_BOUND_OPEN, _BOUND_CLOSE = r"(?<!\w)(?:", r")(?!\w)"
+
+
 def compile_bounded(pattern: str) -> Pattern[str]:
     """Compile ``pattern`` wrapped in Unicode-aware word boundaries."""
     try:
-        return re.compile(rf"(?<!\w)(?:{pattern})(?!\w)", re.UNICODE)
+        return re.compile(f"{_BOUND_OPEN}{pattern}{_BOUND_CLOSE}", re.UNICODE)
     except re.error as exc:  # pragma: no cover - surfaced by tests
         raise LexiconError(f"Invalid regex {pattern!r}: {exc}") from exc
 
@@ -31,7 +34,8 @@ class PhraseMatcher:
 
     @property
     def description(self) -> str:
-        return f"phrase:{self.lang}:{self.regex.pattern[12:-7]}"
+        # Strip the boundary wrapper added by compile_bounded: "(?<!\w)(?:" and ")(?!\w)".
+        return f"phrase:{self.lang}:{self.regex.pattern[len(_BOUND_OPEN):-len(_BOUND_CLOSE)]}"
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,8 @@ class TemporalityConfig:
     family_history: List[Pattern[str]] = field(default_factory=list)
     relative_history: List[Pattern[str]] = field(default_factory=list)
     relative_targets: frozenset = frozenset()
+    # Lexicon 2.6: "now it is back" makes the findings of earlier clauses current again.
+    recurrence: List[Pattern[str]] = field(default_factory=list)
 
 
 @dataclass
@@ -191,6 +197,7 @@ class Lexicon:
             relative_history=[compile_bounded(p) for pats in (temp.get("relative_history") or {}).values()
                               for p in pats],
             relative_targets=relative_targets,
+            recurrence=[compile_bounded(p) for pats in (temp.get("recurrence") or {}).values() for p in pats],
         )
         return cls(
             version=str(data["version"]), matchers=matchers, exemplars=exemplars,
