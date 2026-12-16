@@ -15,8 +15,10 @@ def data():
 
 
 def test_probes_exercise_the_fallback_not_the_lexicon(kb, data):
-    """A positive probe the regex lexicon already matches would not test the fuzzy layer."""
-    lexicon_only = TriageService(kb, Settings(env="test", semantic_backend="none"))
+    """A positive probe the regex lexicon already matches would not test the fuzzy layer.
+
+    The typo layer (lexicon 2.6) is switched off too: some probes are typos it now corrects."""
+    lexicon_only = TriageService(kb, Settings(env="test", semantic_backend="none", spelling=False))
     from app.domain.triage import TriageInput
     caught = [p["text"] for p in data.positives
               if p["concept"] in {f.key for f in lexicon_only.assess(TriageInput(text=p["text"])).findings}]

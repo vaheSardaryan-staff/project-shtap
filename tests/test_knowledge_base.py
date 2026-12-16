@@ -103,11 +103,11 @@ class TestSnomedHierarchy:
             kb.ontology.expand(constraint)
 
     def test_rules_use_subsumption(self, kb):
-        rule = kb.rules.rule("GI_BLEED_SHOCK_SIGNS")
+        rule = kb.rules.rule("BLEED_SHOCK_SIGNS")
         assert rule.when.constraints == ("<< 131148009 |Bleeding|", "<< 3006004 |Disturbance of consciousness|")
         bleeding, shock = rule.when.any_groups
-        assert {"hemoptysis", "hematemesis", "melena", "vaginal_bleeding"} <= set(bleeding)
-        assert {"syncope", "drowsiness", "dizziness", "confusion"} <= set(shock)
+        assert {"hemoptysis", "hematemesis", "melena", "vaginal_bleeding", "epistaxis"} <= set(bleeding)
+        assert {"syncope", "drowsiness", "unconscious", "confusion"} <= set(shock)
 
     def test_fsn_drift_fails_fast(self, tmp_path):
         for f in DATA_DIR.iterdir():

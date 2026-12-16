@@ -355,7 +355,7 @@ class TestStaffAndKnowledge:
     def test_rules_endpoint(self, client):
         body = client.get(f"{API}/rules").json()
         assert len(body["levels"]) == 5 and body["rules"]
-        shock = next(r for r in body["rules"] if r["id"] == "GI_BLEED_SHOCK_SIGNS")
+        shock = next(r for r in body["rules"] if r["id"] == "BLEED_SHOCK_SIGNS")
         assert "<< 131148009 |Bleeding|" in shock["snomed_constraints"] and "hemoptysis" in shock["concepts"]
 
     def test_alert_policy_is_staff_only_and_matches_the_dispatcher(self, client, login):

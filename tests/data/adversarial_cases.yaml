@@ -353,3 +353,138 @@ scenarios:
       en: "I'm 20 weeks pregnant and need a routine scan"
       ru: "Срок 20 недель, нужно плановое УЗИ"
       hy: "20 շաբաթական հղի եմ, պետք է պլանային հետազոտություն"
+
+  # --------------------------------------------- third review (lexicon 2.6 / rules r7, REPORT §6.14)
+  # Classic red flags a clinician would type, found under-triaged by a third review; plus
+  # over-triage guards and typing errors. Written after seeing the failures: fit, not generalisation.
+  - id: adv3_non_blanching_rash_fever
+    level: 1
+    concepts: [fever, non_blanching_rash]
+    flags: [MENINGITIS_SUSPECTED]
+    texts:
+      en: "My child has a fever and a rash that doesn't fade under a glass"
+      ru: "У ребёнка температура и сыпь, которая не исчезает при надавливании стаканом"
+      hy: "Երեխան ջերմություն ունի, ցանը չի անհետանում բաժակով սեղմելիս"
+
+  - id: adv3_purple_spots_no_fever
+    level: 2
+    concepts: [non_blanching_rash]
+    texts:
+      en: "Purple spots appeared on her legs that don't fade when I press"
+      ru: "На ногах появились фиолетовые пятна, при надавливании не исчезают"
+      hy: "Ոտքերին մանուշակագույն բծեր են հայտնվել, սեղմելիս չեն անհետանում"
+
+  - id: adv3_stiff_neck_intensifier
+    level: 2
+    concepts: [fever, stiff_neck]
+    flags: [MENINGITIS_SUSPECTED]
+    texts:
+      en: "Fever and my neck is very stiff"
+      ru: "Температура, и шея очень напряжена"
+      hy: "Ջերմություն ունեմ, պարանոցս չեմ կարողանում թեքել"
+
+  - id: adv3_worst_headache_other_clause
+    level: 2
+    concepts: [headache]
+    flags: [SAH_SUSPECTED]
+    texts:
+      en: "Sudden headache, the worst ever"
+      ru: "Внезапная головная боль, самая сильная в жизни"
+      hy: "Հանկարծակի գլխացավ, կյանքումս ամենաուժեղը"
+
+  - id: adv3_never_like_this
+    level: 2
+    concepts: [headache]
+    flags: [SAH_SUSPECTED]
+    texts:
+      en: "I've never had a headache like this before"
+      ru: "Голова никогда так не болела"
+      hy: "Գլուխս երբեք այսպես չի ցավել"
+
+  - id: adv3_sting_airway
+    level: 1
+    concepts: [angioedema, wheezing]
+    flags: [ANAPHYLAXIS_PATHWAY]
+    texts:
+      en: "Stung by a bee, my throat feels tight and I'm wheezing"
+      ru: "Укусила пчела, горло сжимает, свистящее дыхание"
+      hy: "Մեղուն կծեց, կոկորդս սեղմվում է, շնչելիս սուլոց է"
+
+  - id: adv3_peanut_breathing
+    level: 1
+    concepts: [dyspnea]
+    flags: [ANAPHYLAXIS_PATHWAY]
+    texts:
+      en: "After eating peanuts I can't breathe properly"
+      ru: "Съел арахис, и теперь трудно дышать"
+      hy: "Գետնանուշ եմ կերել, դժվար եմ շնչում"
+
+  - id: adv3_cut_wrists_bleeding
+    level: 1
+    concepts: [self_harm, bleeding]
+    flags: [MENTAL_HEALTH_CRISIS]
+    texts:
+      en: "I cut my wrists and the bleeding won't stop"
+      ru: "Порезал вены, кровь не останавливается"
+      hy: "Երակներս կտրել եմ, արյունը չի դադարում"
+
+  - id: adv3_bleeding_wont_stop
+    level: 2
+    concepts: [bleeding]
+    absent: [self_harm]
+    flags: [HAEMORRHAGE_PATHWAY]
+    texts:
+      en: "I cut my hand on glass and the bleeding won't stop"
+      ru: "Порезал руку стеклом, кровь не останавливается"
+      hy: "Ձեռքս ապակիով կտրեցի, արյունը չի դադարում"
+
+  - id: adv3_pain_came_back
+    level: 3
+    concepts: [chest_pain]
+    texts:
+      en: "Last week I had chest pain, now it is back"
+      ru: "На прошлой неделе болела грудь, сейчас боль вернулась"
+      hy: "Անցյալ շաբաթ կրծքավանդակս ցավում էր, հիմա նորից սկսվեց"
+
+  - id: adv3_blue_lips
+    level: 1
+    concepts: [cyanosis]
+    texts:
+      en: "My baby is blue"
+      ru: "У ребёнка губы синие"
+      hy: "Երեխայի շուրթերը կապույտ են"
+
+  - id: adv3_nosebleed_dizzy_not_ambulance
+    level: 2
+    concepts: [epistaxis, dizziness]
+    texts:
+      en: "I have a nosebleed and feel a bit dizzy"
+      ru: "Идёт кровь из носа, и немного кружится голова"
+      hy: "Քթիցս արյուն է գալիս, և մի քիչ գլուխս պտտվում է"
+
+  - id: adv3_typo_postpartum_bleeding
+    level: 1
+    concepts: [bleeding]
+    flags: [OBSTETRIC_PATHWAY]
+    texts:
+      en: "I gave birth yesterday and I'm bledeing very heavily"
+      ru: "Родила вчера, сильное кровотечние"
+      hy: "Երեկ եմ ծննդաբերել, առատ արյունահսոություն է"
+
+  - id: adv3_allergy_mention_stays_routine
+    level: 5
+    absent: [anaphylaxis, angioedema, dyspnea]
+    texts:
+      en: "I'm allergic to cats and need a routine appointment"
+      ru: "У меня аллергия на кошек, нужна плановая запись"
+      hy: "Կատուների նկատմամբ ալերգիա ունեմ, պետք է պլանային այց"
+
+  - id: adv3_itchy_rash_stays_low
+    level: 5
+    concepts: [rash]
+    absent: [non_blanching_rash]
+    texts:
+      en: "An itchy rash on my arm for a week"
+      ru: "Чешущаяся сыпь на руке уже неделю"
+      hy: "Ձեռքիս քոր առաջացնող ցան կա արդեն մեկ շաբաթ"
+
