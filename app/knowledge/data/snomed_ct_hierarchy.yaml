@@ -1218,6 +1218,41 @@ concepts:
     - '384821006'
     - '386702006'
     - '404684003'
+  '400991008':
+    fsn: Non-blanching rash (disorder)
+    parents:
+    - '271807003'
+    - '276323006'
+    ancestors:
+    - '19660004'
+    - '64572001'
+    - '80659006'
+    - '95320005'
+    - '95324001'
+    - '106076001'
+    - '106077005'
+    - '107650008'
+    - '128598002'
+    - '138875005'
+    - '239953001'
+    - '247440002'
+    - '248402002'
+    - '271807003'
+    - '276323006'
+    - '362965005'
+    - '404684003'
+    - '415531008'
+    - '714974000'
+  '276853009':
+    fsn: Self inflicted injury (disorder)
+    parents:
+    - '417746004'
+    ancestors:
+    - '64572001'
+    - '138875005'
+    - '404684003'
+    - '417163006'
+    - '417746004'
   '73211009':
     fsn: Diabetes mellitus (disorder)
     parents:
@@ -1483,7 +1518,9 @@ names:
   '271587009': Stiffness
   '271708004': Finding of power of skeletal muscle
   '271712005': Observation of sensation
+  '271807003': Eruption
   '274667000': Jaw pain
+  '276323006': Finding of color of skin
   '276435006': Pain / sensation finding
   '278544002': Tooth finding
   '279001004': Pain finding at anatomical site

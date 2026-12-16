@@ -21,10 +21,12 @@
 # (REPORT §6.12): paraparesis, testicular pain, nosebleed, snake bite, electric
 # shock, heat stroke, reduced fetal movement, waters broken, labour pain and
 # sexual assault.
+# Subset 2.4 added Non-blanching rash and Self inflicted injury: red flags a
+# third review found missing (REPORT §6.14).
 # NOTE: SNOMED CT is licensed by SNOMED International; a production deployment
 # needs a licence and a licensed release (national release centre or affiliate).
 # ---------------------------------------------------------------------------
-version: "2026-12-snomed-triage-subset-2.3"
+version: "2026-12-snomed-triage-subset-2.4"
 root: "404684003"   # Clinical finding (finding)
 
 concepts:
@@ -434,6 +436,17 @@ concepts:
     fsn: "Victim of sexual assault (finding)"
     body_system: mental_health
     terms: {en: "Sexual assault", ru: "Сексуальное насилие", hy: "Սեռական բռնություն"}
+  # --- Added in 2.4 (third review, REPORT §6.14) --------------------------------
+  - sctid: "400991008"
+    key: non_blanching_rash
+    fsn: "Non-blanching rash (disorder)"
+    body_system: dermatological
+    terms: {en: "Rash that does not fade when pressed", ru: "Сыпь, не исчезающая при надавливании", hy: "Սեղմելիս չանհետացող ցան"}
+  - sctid: "276853009"
+    key: self_harm
+    fsn: "Self inflicted injury (disorder)"
+    body_system: mental_health
+    terms: {en: "Self-inflicted injury", ru: "Самоповреждение", hy: "Ինքնավնասում"}
 
 # Demographic / history concepts used by inference rules (comorbidities).
 comorbidities:
