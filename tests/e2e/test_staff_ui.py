@@ -142,7 +142,7 @@ def test_live_alert_toast_and_acknowledge(page, server):
     expect(card.get_by_text("assigned to you")).to_be_visible()
     expect(card.get_by_text("Weakness of face muscles")).to_be_visible()
     expect(card.get_by_text(text)).to_be_visible()                             # patient's own words
-    expect(page).to_have_title(re.compile(r"^\(\d+\) Shtap$"))                 # waiting count in the tab title
+    expect(page).to_have_title(re.compile(r"^\(\d+\) Alert queue · Shtap$"))   # waiting count in the tab title
 
     expect(card.get_by_text("SNOMED CT", exact=True)).to_be_hidden()           # codes and history wait under "Details"
     card.get_by_role("button", name=re.compile("^Details")).click()
@@ -240,11 +240,29 @@ def test_live_connection_recovers_after_going_offline(page, server):
     page.evaluate("window.dispatchEvent(new Event('offline'))")
     page.reload()
     expect(page.get_by_text("Reconnecting…")).to_be_visible(timeout=10_000)
+    expect(page.get_by_test_id("not-live")).to_contain_text("Live updates are not connected")
     page.unroute("**/api/v1/events")
     expect(page.get_by_text("Live", exact=True)).to_be_visible(timeout=20_000)
     text, marker = unique("Бабушка упала и не дышит")
     book(server, text)
     expect(card_for(page, marker)).to_be_visible(timeout=5_000)
+
+
+def test_queue_loads_without_the_live_stream_and_a_lost_race_is_explained(page, server):
+    """/events blocked: the queue still loads over HTTP and says it is not live. Taking an alert that another
+    clinician took meanwhile says who has it instead of claiming it."""
+    text, marker = unique("Бабушка упала и не дышит")
+    alert_id = book(server, text)["alert_id"]
+    page.route("**/api/v1/events", lambda route: route.abort())
+    login(page, "dr.sargsyan")
+    expect(page.get_by_test_id("not-live")).to_be_visible()
+    card = card_for(page, marker)
+    expect(card).to_be_visible()
+    api(server, f"/api/v1/alerts/{alert_id}/acknowledge", {}, token(server, "dr.grigoryan"))
+    card.get_by_role("button", name="I’m handling this").click()
+    expect(page.get_by_text("Already taken by Dr. S. Grigoryan", exact=False)).to_be_visible()
+    expect(page.get_by_text("You’re handling", exact=False)).to_have_count(0)
+    expect(page.get_by_text(re.compile(r"^Not yet acknowledged"))).to_be_visible()      # the view did not move
 
 
 def test_two_doctors_see_the_same_acknowledgement(page_factory, server):
