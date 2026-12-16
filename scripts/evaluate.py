@@ -152,7 +152,12 @@ def by_vignette(outcomes: Sequence[Outcome]) -> Dict[str, List[Outcome]]:
 
 def cluster_ci(outcomes: Sequence[Outcome], metric: Callable[[Sequence[Outcome]], Optional[float]],
                rounds: int = BOOTSTRAP_ROUNDS) -> Tuple[float, float]:
-    """95% percentile CI, resampling whole vignettes (all three languages together)."""
+    """95% percentile CI, resampling whole vignettes (all three languages together).
+
+    When every resample gives the same value (0% or 100%) the bootstrap interval collapses to a point, so
+    the exact Clopper–Pearson interval on the vignettes the metric counts is used instead (e.g. 36/36
+    urgent inputs from 12 vignettes: 73.5%–100%, not "100%–100%").
+    """
     groups = list(by_vignette(outcomes).values())
     rng = random.Random(SEED)
     values = []
@@ -162,7 +167,11 @@ def cluster_ci(outcomes: Sequence[Outcome], metric: Callable[[Sequence[Outcome]]
         if v is not None:
             values.append(v)
     values.sort()
-    return values[int(0.025 * len(values))], values[int(0.975 * len(values)) - 1]
+    lo, hi = values[int(0.025 * len(values))], values[int(0.975 * len(values)) - 1]
+    if lo == hi:
+        n = sum(1 for g in groups if metric(g) is not None)
+        lo, hi = (0.025 ** (1 / n), 1.0) if lo == 1.0 else (0.0, 1 - 0.025 ** (1 / n))
+    return lo, hi
 
 
 def accuracy(o: Sequence[Outcome]) -> Optional[float]:
@@ -176,6 +185,12 @@ def under_rate(o: Sequence[Outcome]) -> Optional[float]:
 def urgent_sensitivity(o: Sequence[Outcome]) -> Optional[float]:
     urgent = [x for x in o if x.case.expected <= 2]
     return sum(x.level <= 2 for x in urgent) / len(urgent) if urgent else None
+
+
+def p1_sensitivity(o: Sequence[Outcome]) -> Optional[float]:
+    """Reference-P1 inputs predicted exactly P1 (an ambulance, not a call-back)."""
+    p1 = [x for x in o if x.case.expected == 1]
+    return sum(x.level == 1 for x in p1) / len(p1) if p1 else None
 
 
 def weighted_kappa(outcomes: Sequence[Outcome], k: int = 5) -> float:
@@ -412,6 +427,47 @@ def adversarial_section(svc: TriageService) -> List[str]:
     ]
 
 
+def swap_typo(text: str) -> Optional[str]:
+    """Swap two neighbouring letters in the middle of the longest word (a hurried typing error)."""
+    words = [m for m in re.finditer(r"[^\W\d_]{4,}", text)]
+    if not words:
+        return None
+    w = max(words, key=lambda m: (len(m.group()), -m.start()))
+    k = w.start() + len(w.group()) // 2 - 1
+    return text[:k] + text[k + 1] + text[k] + text[k + 2:]
+
+
+def typo_section(kb: KnowledgeBase, corpora: Dict[str, List[Case]]) -> List[str]:
+    """Urgency after one typo, with and without the typo layer (reported only, never used for tuning)."""
+    variants = {"Default engine (typo layer on)": TriageService(kb, Settings(env="test")),
+                "Ablation: no typo layer": TriageService(kb, Settings(env="test", spelling=False))}
+    lines = ["| Corpus | Engine | Same level | Urgency lowered | of which from P1–P2 |", "|---|---|---:|---:|---:|"]
+    for corpus, cases in corpora.items():
+        for name, svc in variants.items():
+            same = lower = urgent_lower = n = 0
+            for c in cases:
+                typo = swap_typo(c.text)
+                if typo is None:
+                    continue
+                before = svc.assess(TriageInput(c.text, patient=c.patient)).priority.level
+                after = svc.assess(TriageInput(typo, patient=c.patient)).priority.level
+                n += 1
+                same += after == before
+                lower += after > before
+                urgent_lower += after > before and before <= 2
+            lines.append(f"| {corpus} | {name} | {frac(same, n)} | {lower} | {urgent_lower} |")
+    return [
+        "## 8. Robustness to one typo", "",
+        "Each input gets one typing error: the two middle letters of its longest word are swapped "
+        "(\"bleeding\" → \"bledeing\", the kind of slip people make in a hurry). The typo layer "
+        "(`app/nlp/spelling.py`, lexicon 2.6) corrects a word no matcher read by one swap, insertion or deletion "
+        "towards a lexicon stem, and keeps the correction only if the corrected text then matches. It was designed "
+        "from typing-error research and the lexicon, not from these sentences, and fires on none of the clean "
+        "development inputs; this table is a measurement, not a target.", "",
+        *lines, "",
+    ]
+
+
 # The last held-out run before any of its errors was fixed (docs/REPORT.md keeps it as the headline).
 # Lexicon 2.2.0 later fixed two held-out failures, so later runs on this corpus are no longer blind.
 BLIND = {"commit": "07d3fe2", "date": "2026-12-08", "agree": 61, "n": 75, "under": 11, "over": 3}
@@ -463,6 +519,9 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
     lo_a, hi_a = cluster_ci(main_ho, accuracy)
     lo_u, hi_u = cluster_ci(main_ho, under_rate)
     lo_s, hi_s = cluster_ci(main_ho, urgent_sensitivity)
+    lo_p1, hi_p1 = cluster_ci(main_ho, p1_sensitivity)
+    p1_ref = [x for x in main_ho if x.case.expected == 1]
+    disputed_under = sum(x.under and x.case.scenario in DISPUTED for x in main_ho)
 
     L: List[str] = [
         "# Evaluation report", "",
@@ -474,10 +533,13 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "[external-benchmark.md](external-benchmark.md).", "",
         "## Setup", "",
         "* Knowledge base: " + " · ".join(f"{k} `{v}`" for k, v in kb.versions.items()),
-        f"* **Held-out corpus: {n_vig} vignettes × 3 languages = {len(main_ho)} inputs**, written and frozen "
-        "before the v2 changes (SHA-256 checked by a test). Its sentences were never used for tuning, but v1 "
-        "was scored on it and the phenomena behind v1's failures (choking, postpartum bleeding, past history…) "
-        "shaped the development corpus, so the v1 → v2 gain (§8) is optimistic.",
+        f"* **Held-out corpus: {n_vig} vignettes × 3 languages = {len(main_ho)} inputs** (SHA-256 checked by a "
+        "test). It never fed the similarity thresholds, but it is **not clean evidence of generalisation**: it was "
+        "committed together with the v2 lexicon (commit `5fd5972`; the history before it was squashed, so git "
+        "cannot show it was frozen first), and that lexicon has 16 patterns that match held-out wording no "
+        "development sentence contained (\"торчит кость\", \"inhaler isn't helping\", \"going down to the groin\", "
+        "\"won't stop\"; found by the third review, REPORT §6.14). Read these numbers as fit to wording the authors "
+        "had seen; the generalisation figure is the external blind benchmark.",
         f"* **Blind result: {BLIND['agree']}/{BLIND['n']}** (commit `{BLIND['commit']}`, {BLIND['date']}), "
         "the last run before any held-out error was fixed. Lexicon 2.2.0 then fixed two of those errors, found here: "
         + "; ".join(f"`{k}` ({v})" for k, v in POST_HOC_FIXES.items())
@@ -496,7 +558,9 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         f"(95% CI {lo_u:.1%}–{hi_u:.1%}).",
         f"* Urgent sensitivity (default): {sum(x.level <= 2 for x in urgent)}/{len(urgent)} reference-P1/P2 inputs "
         f"predicted P1 or P2 (95% CI {lo_s:.1%}–{hi_s:.1%}). This counts a P1 predicted as P2 as a hit; "
-        "§3 shows what such errors change in the workflow.", "",
+        "§3 shows what such errors change in the workflow.",
+        f"* **P1 sensitivity (default): {sum(x.level == 1 for x in p1_ref)}/{len(p1_ref)}** reference-P1 inputs "
+        f"predicted exactly P1, i.e. told to call an ambulance (95% CI {lo_p1:.1%}–{hi_p1:.1%}).", "",
         "## 2. By language", "",
         *language_table(main_ho), "",
         "## 3. Confusion matrix and consequences for routing", "",
@@ -522,7 +586,8 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "produced findings.", "",
         *romanized_section(default_svc), "",
         *adversarial_section(default_svc), "",
-        "## 8. Before / after on the held-out corpus", "",
+        *typo_section(kb, {"Held-out": ho_cases, "Development": dev_cases}),
+        "## 9. Before / after on the held-out corpus", "",
         "| Version | Agrees with reference | Under-triaged | Over-triaged |", "|---|---:|---:|---:|",
         "| v1.0 (commit `dd5897b`, measured 2026-12-02 before any v2 change) | 32/75 (42.7%) | 38 | 5 |",
         f"| v2 blind (commit `{BLIND['commit']}`, {BLIND['date']}, before any held-out error was fixed) "
@@ -530,7 +595,7 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         f"| current (this run; includes fixes for 2 held-out errors, so not blind) "
         f"| {frac(sum(x.correct for x in main_ho), len(main_ho))} | "
         f"{sum(x.under for x in main_ho)} | {sum(x.over for x in main_ho)} |", "",
-        "## 9. How to reproduce", "",
+        "## 10. How to reproduce", "",
         "```bash",
         "make install                              # once",
         "make install-ml                           # optional: HuggingFace comparison row (ONNX, no PyTorch)",
@@ -541,15 +606,19 @@ def main(argv: Optional[Sequence[str]] = None) -> str:
         "```", "",
         "v1 numbers: check out commit `dd5897b` and score `tests/data/heldout_cases.yaml` with its "
         "`TriageService` (the v1 API used `app.schemas.TriageRequest`).", "",
-        "## 10. Threats to validity", "",
+        "## 11. Threats to validity", "",
         "* The two project authors wrote both corpora and assigned every reference level; there is no independent "
         "rater and no inter-rater agreement. "
         "Independent clinician labelling is needed before any clinical claim.",
         f"* {n_vig} held-out vignettes give wide intervals; differences of one or two inputs between systems are "
         "within noise.",
-        "* The held-out sentences were never used for tuning, but v1 was scored on them, and the phenomena behind "
-        "its failures shaped the development corpus (about half of the held-out vignettes have a development "
-        "counterpart of the same phenomenon, in different words). The v1 → v2 gain is therefore optimistic.",
+        "* The held-out sentences shaped the lexicon (Setup): v1 was scored on them, the phenomena behind its "
+        "failures shaped the development corpus, and 16 v2 patterns match held-out wording directly. The held-out "
+        "figures and the v1 → v2 gain are therefore optimistic; quote the external blind benchmark for "
+        "generalisation. A new held-out set written by someone outside the project would settle it.",
+        f"* {disputed_under}/{sum(x.under for x in main_ho)} remaining held-out under-triages fall on the reference "
+        "labels discussed in §4, and that discussion was written after the errors were seen. The labels were kept, "
+        "but the pattern itself is a reason for an independent rater.",
         "* Two held-out errors were fixed after they were seen (Setup). The blind figure is the one to quote; the "
         "current figure shows the fixes work but is not evidence that they generalise.",
         "* Vignettes are short and well-formed; real messages are longer and noisier.",
