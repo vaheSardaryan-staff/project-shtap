@@ -11,7 +11,7 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 ```
 "Կուրծքս ուժեղ ցավում է, տալիս է ձախ ձեռքիս, սառը քրտինք։ Ջերմություն չունեմ։"   (age 58, diabetic)
 
- P1 IMMEDIATE   score 100   (lang hy, ~3 ms)
+ P1 IMMEDIATE   score 100   (lang hy, ~6 ms)
   + 29857009   Chest pain (finding)          ← “կուրծքս ուժեղ ցավում” [radiating, severe]
   + 52613005   Excessive sweating (finding)  ← “քրտինք”
   - 386661006  Fever (finding)               negated by “չունեմ”
@@ -32,10 +32,10 @@ A clinical decision-support system that reads free-text symptom descriptions in 
 |---|---|
 | **Backend** | Python 3.13 · FastAPI · SQLAlchemy 2 (async) · SQLite / PostgreSQL · JWT auth · Server-Sent Events |
 | **Frontend** | React 19 · TypeScript (strict) · Vite · React Router 7 · own native form controls on the public pages, **Material Plus** (Material Design 3 components on Base UI) on the staff screens, one brand layer for both · Montserrat, Inter and Noto Sans Armenian, self-hosted · Tabler icons · Vitest + Testing Library · Playwright E2E |
-| **Knowledge** | **SNOMED CT** subset (77 concepts) verified against the International Edition through a FHIR terminology server, with its **IS-A hierarchy**; 85 inference rules, which can be written as SNOMED CT subsumption constraints (`<< 131148009 \|Bleeding\|`) |
-| **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, semantic fallback with a threshold **tuned on development data** ([docs/tuning.md](docs/tuning.md)): char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** as an int8 ONNX model (118 MB, no PyTorch; one build flag puts it in the Docker image) |
-| **Quality** | 1,266 backend + 54 frontend + 99 browser (Playwright, incl. axe WCAG 2 A/AA scans: no serious or critical issues) tests · load test · ~96% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
-| **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels in the blind run (v1: 32/75; keyword baseline: 17/75); 63/75 after fixing two errors that run found (no longer blind). See [docs/evaluation.md](docs/evaluation.md). **External benchmark** on 45 published, physician-labelled vignettes: 59% correct in the blind run, vs 53% for 22 symptom checker apps and 61% for 91 laypeople; emergencies were its weak spot. After fixing what it found: 76%, 80% of emergencies (not blind) ([docs/external-benchmark.md](docs/external-benchmark.md)). **Against plain ChatGPT** on the same cases: ChatGPT is more accurate on the physicians' cases (81% vs 76%, emergencies 93% vs 80%), but asked twice it changed 18 of 210 answers, 6 of them across the urgent line, and its level sometimes depended on the language; Shtap changed none ([docs/llm-comparison.md](docs/llm-comparison.md)) |
+| **Knowledge** | **SNOMED CT** subset (79 concepts) verified against the International Edition through a FHIR terminology server, with its **IS-A hierarchy**; 96 inference rules, which can be written as SNOMED CT subsumption constraints (`<< 131148009 \|Bleeding\|`) |
+| **NLP** | Deterministic regex-semantic extractor, trilingual negation and temporality, a one-edit typo layer, semantic fallback with a threshold **tuned on development data** ([docs/tuning.md](docs/tuning.md)): char n-grams (default) or **HuggingFace `paraphrase-multilingual-MiniLM-L12-v2`** as an int8 ONNX model (118 MB, no PyTorch; one build flag puts it in the Docker image) |
+| **Quality** | 1,487 backend + 77 frontend + 106 browser (Playwright, incl. axe WCAG 2 A/AA scans: no serious or critical issues) tests · every rule has a trigger test · load test · 96.5% branch coverage (CI gate 90%) · ruff · mypy · ESLint · CI on every pull request |
+| **Evaluation** | Frozen held-out corpus (25 vignettes × 3 languages): **61/75** inputs agree with author-assigned levels in the blind run (v1: 32/75; keyword baseline: 17/75); 63/75 after fixing two errors that run found (no longer blind). Its wording partly shaped the lexicon, so the external benchmark is the figure for generalisation. See [docs/evaluation.md](docs/evaluation.md). **External benchmark** on 45 published, physician-labelled vignettes: 59% correct in the blind run, vs 53% for 22 symptom checker apps and 61% for 91 laypeople; emergencies were its weak spot. After fixing what it found: 76%, 80% of emergencies (not blind) ([docs/external-benchmark.md](docs/external-benchmark.md)). **Against plain ChatGPT** on the same cases: ChatGPT is more accurate on the physicians' cases (81% vs 76%, emergencies 93% vs 80%), but asked twice it changed 18 of 210 answers, 6 of them across the urgent line, and its level sometimes depended on the language; Shtap changed none ([docs/llm-comparison.md](docs/llm-comparison.md)) |
 | **Hosting** | **OVH** VPS (Docker container behind nginx, Let's Encrypt HTTPS) · DNS on **Cloudflare** · one-command deploy (`make deploy`); live at https://shtap.doq.am |
 
 > 📖 **Academic report: [docs/REPORT.md](docs/REPORT.md)** · **Full technical guide: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)**
@@ -48,19 +48,19 @@ The project brief (topic 11, *Multilingual Automated Medical Triage Classifier*)
 
 | The brief asks for | Where it is | How to check |
 |---|---|---|
-| NLP that evaluates symptoms written in **Armenian, Russian or English** | `app/nlp/`: language detection, regex-semantic extractor, trilingual negation and temporality, and a reader for Armenian and Russian typed in Latin letters | `tests/test_cross_lingual.py` (545 tests); in the held-out run every vignette got the same priority in all three languages (25/25) |
+| NLP that evaluates symptoms written in **Armenian, Russian or English** | `app/nlp/`: language detection, regex-semantic extractor, trilingual negation and temporality, and a reader for Armenian and Russian typed in Latin letters | `tests/test_cross_lingual.py` (625 tests); in the held-out run every vignette got the same priority in all three languages (25/25) |
 | …matched to a **structured medical taxonomy** | every finding is a SNOMED CT concept with its code (`app/knowledge/data/snomed_ct_subset.yaml`) | each result lists the SCTIDs; *How this was decided* → SNOMED CT codes |
 | …with **clinical risk priorities** as output | five levels, P1–P5 (informed by MTS and ESI), with the score breakdown and every rule that fired | held-out: 61/75 blind agreement with the authors' labels, κ<sub>w</sub> 0.87 ([evaluation](docs/evaluation.md)); 45 published physician-labelled vignettes: 59% blind ([external benchmark](docs/external-benchmark.md)) |
-| Knowledge layer **built on the SNOMED CT ontology** | 77 concepts checked against the 2026-07-01 International Edition through a FHIR terminology server (`scripts/snomed_sync.py`); their IS-A hierarchy (283 ancestor concepts) is stored and used for subsumption in the rules. The app refuses to start if a code's name differs from the release | `python -m scripts.snomed_sync --check`; `tests/test_knowledge_base.py::TestSnomedHierarchy`; the *Is a* column on the Knowledge page |
-| **Rule inference tables** scoring **symptom combinations** and **demographic variables** | `app/knowledge/data/inference_rules.yaml`: 85 rules, of which 46 cover symptom combinations (some read risk context such as a recent operation or malaria travel), 22 demographics (age bands, pregnancy, recent birth, chronic conditions), 15 red flags and 2 vital signs | `tests/test_inference.py`; the Rules tab of the Knowledge page |
+| Knowledge layer **built on the SNOMED CT ontology** | 79 concepts checked against the 2026-07-01 International Edition through a FHIR terminology server (`scripts/snomed_sync.py`); their IS-A hierarchy (285 ancestor concepts) is stored and used for subsumption in the rules. The app refuses to start if a code's name differs from the release | `python -m scripts.snomed_sync --check`; `tests/test_knowledge_base.py::TestSnomedHierarchy`; the *Is a* column on the Knowledge page |
+| **Rule inference tables** scoring **symptom combinations** and **demographic variables** | `app/knowledge/data/inference_rules.yaml`: 96 rules, of which 52 cover symptom combinations (some read risk context such as a recent operation or malaria travel), 22 demographics (age bands, pregnancy, recent birth, chronic conditions), 20 red flags and 2 vital signs | `tests/test_inference.py`; `tests/test_rule_coverage.py` (an input that must fire each rule); the Rules tab of the Knowledge page |
 | A **priority router** that **intercepts the booking loop** for high-urgency classifications | `app/orchestration/router.py` + `booking.py`: P1 booking stopped ("call an ambulance"), P2 paused for a call-back, unclear text held for a nurse | `tests/test_orchestration.py`; the booking demo on the live site |
 | …and **alerts on-duty staff** through **high-priority notification queues** | `app/orchestration/notifications.py`: a priority queue, the on-duty roster, escalation nurse → physician → senior on-call, acknowledgement deadlines, a live dashboard (SSE) with sound and desktop notifications, optional Telegram paging, and a closed loop: unanswered calls and the outcome are recorded | `tests/test_orchestration.py`; `scripts/load_test.py` (100 urgent bookings reach all 10 open dashboards) |
 | A **FastAPI** backend | `app/main.py`, `app/api/` | OpenAPI docs at `/docs` |
 | **Lightweight HuggingFace transformers**… | `paraphrase-multilingual-MiniLM-L12-v2` as an int8 ONNX model (118 MB, ONNX Runtime, no PyTorch), a selectable backend for the semantic layer. `docker build --build-arg SEMANTIC_BACKEND=transformer` puts the model in the image; CI builds that image and checks it offline | `tests/test_transformer.py`; evaluation §1, §5, §6 |
 | …**or fine-tuned regex-semantic classifiers** | the default engine: regex lexicon plus a character-trigram semantic fallback whose threshold `scripts/tune.py` chooses on development data only | [docs/tuning.md](docs/tuning.md); `tests/test_tuning.py` fails if the default leaves the tuned range |
-| A **comprehensive test suite of cross-lingual symptom queries** | 1,266 backend tests. The cross-lingual ones require the same priority and the same SNOMED CT codes in every language. Also 54 frontend and 99 browser tests | `make check-all` |
+| A **comprehensive test suite of cross-lingual symptom queries** | 1,487 backend tests. The cross-lingual ones require the same priority and the same SNOMED CT codes in every language. Also 77 frontend and 106 browser tests | `make check-all` |
 
-Production runs the regex-semantic engine with the char-trigram fallback. On the development probes MiniLM recovered 4 of 34 misspellings and paraphrases at its tuned threshold, against 19 of 34 for char trigrams; only one of its four ("tooth ake") was one the trigrams missed ([docs/tuning.md](docs/tuning.md)). The HuggingFace backend stays one flag away.
+Production runs the regex-semantic engine with the char-trigram fallback. On the development probes MiniLM recovered 7 of 34 misspellings and paraphrases at its tuned threshold, against 20 of 34 for char trigrams, and none that the trigrams missed; 6 of its 7 are fixed by the typo layer before either fallback runs ([docs/tuning.md](docs/tuning.md)). On the held-out set all three variants agree on the same 63/75. The HuggingFace backend stays one flag away.
 
 ---
 
@@ -110,7 +110,7 @@ Demo accounts (seeded in dev only, refused in prod): `nurse.hakobyan`, `nurse.iv
 5. On the dashboard open **In progress**, press **Record outcome**, choose *Sent to emergency care* and **Save and close**. **Refresh** in the patient tab: *your request has been dealt with*. The *Response times* panel now counts it.
 6. Sign in as `admin` and open **Audit log** to see the whole trail.
 
-Other commands: `make e2e` (99 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (lint, types, unit tests: CI's backend and frontend jobs) · `make check-all` (adds the browser and load tests) · `make evaluate` · `make tune` (semantic thresholds) · `make snomed-check` (subset vs the SNOMED CT release) · `make screenshots` (re-capture the README images in a real browser) · `make docker-hf` (image with the HuggingFace model) · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
+Other commands: `make e2e` (106 browser tests, needs Playwright) · `make dev` (hot reload on :5173) · `make check` (lint, types, unit tests: CI's backend and frontend jobs) · `make check-all` (adds the browser and load tests) · `make evaluate` · `make tune` (semantic thresholds) · `make snomed-check` (subset vs the SNOMED CT release) · `make screenshots` (re-capture the README images in a real browser) · `make docker-hf` (image with the HuggingFace model) · `make compose` (API + PostgreSQL) · CLI: `.venv/bin/python -m scripts.demo "Бабушка упала и не дышит"`
 
 ## Deployment
 
@@ -123,12 +123,12 @@ make deploy        # = deploy/ovh/deploy.sh
 Builds and runs Shtap on any server with Docker, nginx and certbot, over SSH. Defaults: SSH alias `ovh`, domain `shtap.doq.am`, local port 8100; change them with `SHTAP_HOST`, `SHTAP_DOMAIN` and `SHTAP_PORT`. The script:
 
 1. uploads the source (never `.git`, `.env*`, databases or build output),
-2. builds the image on the server and replaces the `shtap` container; the data stays in the `shtap-data` volume,
+2. builds the image on the server, with every Python package at the exact version in `constraints.txt` (the versions CI tested), and replaces the `shtap` container; the data stays in the `shtap-data` volume. The image that was live is kept as `shtap:previous`: if the new container fails its health check, the script prints its logs, starts the previous image again and fails,
 3. generates the token-signing secret on the server the first time (it never leaves the server),
 4. installs an nginx site and a Let's Encrypt certificate of its own if they are missing, and nothing else on the server is touched,
 5. checks `/health` over HTTPS.
 
-It is safe to re-run. Point the domain's DNS record at the server before the first run (for shtap.doq.am: the Cloudflare A record above), because certbot checks it. `make docker` and `make compose` (API + PostgreSQL) run the same image locally.
+The container trusts `X-Forwarded-For` only from the proxy hop (`127.0.0.1` and Docker's bridge network, `TRUSTED_PROXIES` in `deploy.sh`), so the rate limit sees the address nginx saw, never one a visitor wrote (`tests/test_proxy_headers.py`). It is safe to re-run. Point the domain's DNS record at the server before the first run (for shtap.doq.am: the Cloudflare A record above), because certbot checks it. `make docker` and `make compose` (API + PostgreSQL) run the same image locally.
 
 ### Setting up a clinic's team
 
@@ -178,6 +178,24 @@ rm -r "$D"
 
 Recommended: in **Settings → Environments → production**, add yourself under *Required reviewers*, so each deploy waits for one click (useful on the day of a live demo, since a redeploy restarts the container), and limit *Deployment branches* to `main`. To revoke CI's access, delete the `shtap-github-actions` line from `~/.ssh/authorized_keys` on the server.
 
+#### Hardening the deploy key
+
+The setup above lets the key log in as `ubuntu`, which has full sudo on a server that also runs DOQ: whoever obtains the key (a leaked secret, a compromised workflow) controls the whole server. The `no-*` options only block forwarding and terminals. Two ways for the server's owners to narrow it:
+
+* **A dedicated user with sudo for Docker and nginx only.** Create a `shtap-deploy` user that owns `/opt/shtap`, move the key to its `authorized_keys`, set the `DEPLOY_USER` secret to it, and allow only the commands `deploy.sh` runs (`sudo visudo -f /etc/sudoers.d/shtap-deploy`; check each path with `command -v`, and put the user's uid and gid in place of 1001):
+
+  ```
+  Cmnd_Alias SHTAP = /usr/bin/docker, /usr/sbin/nginx -t, /usr/bin/systemctl reload nginx, \
+    /usr/bin/mkdir -p /opt/shtap/src, /usr/bin/chown -R 1001\:1001 /opt/shtap, \
+    /usr/bin/tee /etc/nginx/sites-available/shtap, /usr/bin/ln -sf /etc/nginx/sites-available/shtap /etc/nginx/sites-enabled/shtap, \
+    /usr/bin/test -d /etc/letsencrypt/live/shtap.doq.am, \
+    /usr/bin/certbot --nginx -d shtap.doq.am --cert-name shtap.doq.am --non-interactive --agree-tos --redirect
+  shtap-deploy ALL=(root) NOPASSWD: SHTAP
+  ```
+
+  This removes general root access. `sudo docker` is still root-equivalent, though (a container can mount the host's disk), so this guards against mistakes more than against an attacker.
+* **Restrict what the key can run, in `authorized_keys`.** Put `restrict` in front of the key (one option that turns off forwarding, terminals and `~/.ssh/rc`, replacing the four `no-*` options) and add `command="/usr/local/bin/shtap-deploy-gate"`. Every login with the key then runs that root-owned script instead of the command the client sent, which arrives in `$SSH_ORIGINAL_COMMAND`. The gate allows only the `rsync --server …` upload into `/opt/shtap/src/` and a fixed copy of the server half of `deploy.sh` kept on the server. That half has to move there, because today it is sent as `bash -s`, which a gate cannot check. The key can then only upload the source and rebuild the `shtap` container. (`from="…"` cannot help: GitHub-hosted runners have no fixed addresses.)
+
 ---
 
 ## Architecture
@@ -208,11 +226,11 @@ app/
   core/           config (fail-fast in prod), security (scrypt, JWT), rate limit, middleware
   domain/         triage · booking · alerts · staff dataclasses, repository ports
   knowledge/      SNOMED CT subset, multilingual lexicon, inference rules (YAML) + validators
-  nlp/            normaliser, language ID, tokenizer, extractor, negation, temporality, semantic fallback
+  nlp/            normaliser, language ID, romanized input, tokenizer, typo layer, extractor, negation, temporality, semantic fallback
   engine/         TriageService (use case), InferenceEngine (scoring + safety floors), messages
   orchestration/  BookingService, PriorityRouter, AlertService (queue, escalation), EventBus, accounts
   persistence/    SQLAlchemy models, repositories (optimistic locking), UTC datetime type
-  api/            DTOs, auth dependencies, routers: triage, bookings, alerts, staff, auth, events, knowledge, ops
+  api/            DTOs, auth dependencies, routers: triage, bookings, alerts, staff, auth, events, knowledge, telegram, ops
   container.py    composition root          main.py   app factory, health, SPA serving
 frontend/src/     api client + SSE parser · auth · pages (landing + checker, alert queue, audit, knowledge)
                   components (result, highlights, request tracker, alert card, on-call chain) · i18n (hy/ru/en) · tests
@@ -225,7 +243,7 @@ LICENSE           MIT (code); SNOMED CT content excluded
 
 ## How a request flows
 
-1. **NLP** (`nlp/`): Unicode/orthographic normalisation → script-based language ID (code-switching flagged); Latin text is also read as **romanized Armenian and Russian** ("glukhs cavum e", "bolit golova") and the reading the lexicon understands best wins → offset-preserving tokens → **phrase and order-free proximity matchers** over morphological stems → **negation** (pre / gap / post scopes, pseudo-negation, three languages) → **temporality** ("last year" ⇒ past history, unless "since"/"still") → typo-tolerant **semantic fallback** with polarity and stopword guards → vitals (°C/°F) and demographics (age, pregnancy, postpartum).
+1. **NLP** (`nlp/`): Unicode/orthographic normalisation → script-based language ID (code-switching flagged); Latin text is also read as **romanized Armenian and Russian** ("glukhs cavum e", "bolit golova") and the reading the lexicon understands best wins → offset-preserving tokens → one-edit **typo correction** towards the lexicon's own stems (kept only if a pattern then reads the word; highlights still point at what was typed) → **phrase and order-free proximity matchers** over morphological stems → **negation** (pre / gap / post scopes, pseudo-negation, three languages) → **temporality** ("last year" ⇒ past history, unless "since"/"still") → typo-tolerant **semantic fallback** with polarity and stopword guards → vitals (°C/°F) and demographics (age, pregnancy, postpartum).
 2. **Inference** (`engine/inference.py`): `score = max(finding) + capped burden + Σ rule adds`, then **safety floors**: rules can only raise urgency, so a high-risk pattern (FAST-positive stroke, fever under 3 months, postpartum haemorrhage) is never averaged away. Every point appears in `score_breakdown`, and every rule carries a written clinical rationale.
 3. **Routing** (`orchestration/router.py`): an explicit policy table. P1 → intercept + CRITICAL alert; P2 → call-back + HIGH; P3 → same-day slot + notice; uncertain → nurse review (never silently auto-booked).
 4. **Alerting** (`orchestration/notifications.py`): a persisted priority queue (CRITICAL first). Responders are chosen by rank and patient language. Unacknowledged alerts escalate nurse → physician → senior; at the top of the chain the last responder is reminded up to three times, then the alert stays overdue instead of being re-sent forever. Alerts raised while nobody is on duty are delivered when someone starts a shift. Each change is a version-checked write, so a concurrent acknowledgement can never be overwritten. Every state change is pushed to dashboards over **SSE** and written to the **audit log**.
@@ -244,8 +262,11 @@ LICENSE           MIT (code); SNOMED CT content excluded
 | POST | `/api/v1/alerts/{id}/attempts` | rostered clinician | Log an unanswered call to the patient (acknowledges an open alert) |
 | POST | `/api/v1/alerts/{id}/resolve` | rostered clinician | Record the outcome and close the loop (`{"outcome": "SEEN_TODAY", "note": …, "safety_net": true}`) |
 | GET | `/api/v1/alerts/metrics?hours=24` | staff | Response times and outcomes per priority |
+| GET | `/api/v1/alerts/policy` | staff | Acknowledgement time limits, reminder limit, calls required before "could not reach" |
 | GET | `/api/v1/events` | staff | Live updates, `text/event-stream` |
-| GET · PATCH | `/api/v1/staff[/{id}]` | staff (self or admin) | Roster and duty status |
+| GET · PATCH | `/api/v1/staff` · `/staff/{id}` | staff · staff (self) or admin | Roster · duty status |
+| GET | `/api/v1/telegram` | staff | Whether your Telegram is connected |
+| POST · DELETE | `/api/v1/telegram/link` | rostered clinician | One-time *Connect Telegram* link (10 min) · disconnect |
 | GET | `/api/v1/bookings[/{id}]` | staff | Booking records |
 | POST | `/api/v1/triage/batch` | staff | Batch QA (up to 100 descriptions) |
 | GET | `/api/v1/audit` | admin | Append-only audit trail |
@@ -256,8 +277,8 @@ LICENSE           MIT (code); SNOMED CT content excluded
 
 `make evaluate` regenerates [docs/evaluation.md](docs/evaluation.md). The method:
 
-* The **development corpus** (70 vignettes × 3 languages) was used for tuning, so its 100% only measures fit. The semantic thresholds are tuned on development data only ([docs/tuning.md](docs/tuning.md)).
-* The **held-out corpus** (25 × 3) was **frozen before any v2 change** and is checksum-guarded by a test. Its sentences were never used for tuning, but v1 was scored on it and the phenomena behind v1's failures shaped the development corpus, so the v1 → v2 gain is optimistic ([report](docs/REPORT.md) §5.1, §8).
+* The **development corpus** (71 vignettes × 3 languages) was used for tuning, so its 100% only measures fit. The semantic thresholds are tuned on development data only ([docs/tuning.md](docs/tuning.md)).
+* The **held-out corpus** (25 × 3) is checksum-guarded by a test and never fed the thresholds, but it is **not clean evidence of generalisation**. It was committed together with the v2 lexicon (the earlier history was squashed, so git cannot show it was frozen first), v1 was scored on it, the phenomena behind v1's failures shaped the development corpus, and 16 lexicon patterns match held-out wording no development sentence contained. Read its figures as fit to wording we had seen; the generalisation figure is the external blind benchmark below ([report](docs/REPORT.md) §5.1, §6.14, §8).
 * **Blind vs current.** The blind v2 run (commit `07d3fe2`) agreed on 61/75. Two of its errors were real gaps: a Russian possessive infant age and English "isn't drinking". Lexicon 2.2.0 fixed them, with new development sentences as tests. Held-out runs after that fix are no longer blind for those vignettes, so the blind figure is the one to quote.
 * The three language versions of a vignette are not independent, so confidence intervals **resample whole vignettes**. The report also shows per-language results, a confusion matrix, what each error does to the booking workflow, a no-fuzzy ablation and a keyword baseline.
 
@@ -266,11 +287,13 @@ LICENSE           MIT (code); SNOMED CT content excluded
 | **Default engine, blind run** (commit `07d3fe2`) | **61/75** | 66.7–94.7% | 11 | 35/36 | 0.87 |
 | Default engine, current (after the 2 disclosed fixes; not blind) | 63/75 | 68.0–96.0% | 9 | 36/36 | 0.90 |
 | Ablation: no fuzzy fallback, current | 63/75 | 68.0–96.0% | 9 | 36/36 | 0.90 |
-| Engine + HuggingFace MiniLM (int8 ONNX), current | 62/75 | 68.0–96.0% | 9 | 36/36 | 0.88 |
+| Engine + HuggingFace MiniLM (int8 ONNX), current | 63/75 | 68.0–96.0% | 9 | 36/36 | 0.90 |
 | v1 (before this work) | 32/75 | — | 38 | — | — |
 | Keyword baseline | 17/75 | 10.7–36.0% | 53 | 11/36 | 0.15 |
 
-These are agreement rates with labels assigned by the authors, not clinical accuracy. Of the 9 inputs still rated lower than the reference, all fall under the disputed labels discussed in the report: a self-reported heart attack (ESI level 2, 3 inputs) and a week or two of back or knee pain (P4 vs P5, 6 inputs).
+These are agreement rates with labels assigned by the authors, not clinical accuracy. Of the 9 inputs still rated lower than the reference, all fall under the disputed labels discussed in the report: a self-reported heart attack (ESI level 2, 3 inputs) and a week or two of back or knee pain (P4 vs P5, 6 inputs). Current urgent sensitivity 36/36 has an exact 95% interval of 73.5–100%; 12/15 reference-P1 inputs get exactly P1 (told to call an ambulance), the other 3 are the heart-attack self-report at P2.
+
+**Robustness to one typo** (evaluation §8): with the two middle letters of each input's longest word swapped ("bleeding" → "bledeing"), 73/75 held-out inputs keep their level and none drops from P1–P2; with the typo layer switched off, 52/75 do and 16 urgent inputs drop. Development: 212/213 vs 164/213.
 
 ### External benchmark: 45 published vignettes
 
@@ -287,11 +310,13 @@ Shtap is in the range of commercial apps and laypeople overall and best on non-e
 
 **After the run** we fixed what it exposed (report §6.11): three SNOMED CT concepts (leg pain, erythema, trismus), risk context read from anywhere in the message (a recent hospital stay or operation, malaria travel), eight rules, negated lists («Боли в животе и температуры нет», «Փորացավ կամ ջերմություն չունի»), a "history of" cue that reached too far, «нос не дышит», and four false matches. Each fix was tested on new development sentences, never on the benchmark's. Re-run on the same vignettes, the current code scores **76%** and recognises **80% of emergencies**, books none of them without an alert, and gives the same level in all three languages for 45/45. That is **not blind**: the fixes were chosen after seeing the failures. The blind 59% stays the figure to quote ([frozen copy](docs/external-benchmark-blind.md)). The held-out result did not change (63/75).
 
-**Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 74 English inputs still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (evaluation report §7).
+**Romanized input:** all 62 development inputs (31 vignettes typed in Latin letters, Armenian and Russian) are read in the right language and get the same priority as their native-script originals, and all 96 English inputs of the development and held-out corpora still read as English. These vignettes were written while building the reader, so this measures fit, not generalisation (evaluation report §7).
 
 **Adversarial review:** before the defence we ran 53 inputs meant to break it. 16 came back too low, including "gunshot wound to the chest" (P4) and "I took a whole bottle of pills" (P5). Lexicon 2.1 / rules r3 fix 12; the other 4 follow deliberate rules (e.g. a self-reported heart attack is P2, as in ESI). The fixed cases and harmless look-alikes are a regression set, `tests/data/adversarial_cases.yaml`, and the held-out result is unchanged ([report](docs/REPORT.md) §6.8).
 
 **Second adversarial review:** we then typed 75 inputs a clinician on the jury might try, in all three languages. 16 disagreed with the level we expected: a fall followed by numb legs got P4, "sudden loss of vision in one eye" P3, and overdoses stated as a number of tablets («Выпил 30 таблеток»), a snake bite, testicular pain, a nosebleed that won't stop and an electric shock were not recognised at all (held for a nurse); "my father died of a heart attack" alerted staff as if it were the patient's. Follow-up probes found the same for heat stroke, broken waters, labour, reduced fetal movements and sexual assault. SNOMED CT subset 2.3 / lexicon 2.5 / rules r6 add ten verified concepts, thirteen rules, family history (ConText's *experiencer*) and a negation-scope fix; two inputs stay P2 by a deliberate rule ("I can't breathe"). All 75 now pass, the regression set is 37 vignettes × 3 languages (111/111), and the held-out (63/75) and external (76%) results are unchanged ([report](docs/REPORT.md) §6.12).
+
+**Third review:** red flags a clinician would try first were still too low: a rash that doesn't fade under a glass with fever (P4), "my neck is *very* stiff" with fever (P4), "sudden headache, worst ever" (P4), a bee sting with a tight throat and wheezing (P3), cut wrists that won't stop bleeding (P3); and "a nosebleed and a bit dizzy" got an ambulance. One swapped pair of letters lowered urgency on 22 of 75 held-out inputs ("bledeing very heavily": P1 → P5), and 13 of the 85 rules never fired on any corpus input. SNOMED CT subset 2.4 / lexicon 2.6 / rules r7 add two verified concepts (non-blanching rash, self-inflicted injury), eleven rules (non-blanching rash P1/P2, NICE NG240; worst headache ever P2; breathing problem or collapse after an allergen P1, WAO criterion 2; self-harm P2, with bleeding that won't stop P1; bleeding with dizziness P2 unless heavy, unstoppable or gastrointestinal), the typo layer and a trigger test for every rule (`tests/test_rule_coverage.py`). The regression set is now 52 vignettes × 3 (156/156); held-out (63/75) and external (76%) unchanged ([report](docs/REPORT.md) §6.14).
 
 ## Configuration
 
@@ -300,10 +325,10 @@ All settings are environment variables. See [.env.example](.env.example). With `
 ## Limitations
 
 * **Clinical validity**: reference levels for the development and held-out sets come from the authors' MTS/ESI reasoning, and the held-out set was written by the same people. The external benchmark uses physicians' labels, but on 45 written vignettes; its blind run showed Shtap missing emergencies that depend on context. Those gaps are fixed, but the improvement is measured on the same vignettes, so a fresh external set is needed to confirm it. Clinician-labelled real messages with inter-rater agreement are required before any clinical claim. Software of this kind would likely fall under medical-device regulation; no classification has been assessed.
-* **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the authors (evaluation report §7); unusual spellings can still be missed. The evaluation's two real phrasing gaps (a Russian possessive infant age, English "isn't drinking") are fixed, but other phrasings will exist.
+* **Language coverage**: romanized Armenian and Russian ("glukhs cavum e", "bolit golova") are handled, but measured only on a 62-input development set written by the authors (evaluation report §7); unusual spellings can still be missed. The typo layer corrects one swapped, missing or extra letter per word, not a wrong letter or two errors in one word. The evaluation's two real phrasing gaps (a Russian possessive infant age, English "isn't drinking") are fixed, but other phrasings will exist.
 * **Follow-up**: Shtap records the outcome the clinician reports (and every unanswered call), but it is not connected to a telephone system or a medical record, so it cannot confirm that a call happened or that the patient was seen. The acknowledgement time limits are demo defaults, not clinically validated. Desktop notifications reach a browser that is open; push to a locked phone (Web Push, which on iPhone needs the site installed as an app) is future work, and Telegram paging needs each clinician to start the bot once.
 * **Scale**: one API process. The event bus, rate limiter and alert queue are in-process. The interfaces are designed so they can be replaced with Redis or PostgreSQL LISTEN/NOTIFY ([ADR-0004](docs/adr/0004-live-updates-sse.md)).
-* **SNOMED CT**: a subset of 77 concepts, checked against the 2026-07-01 International Edition with their IS-A hierarchy (`scripts/snomed_sync.py`, via a public FHIR terminology server). It is not the full terminology. Production use needs a SNOMED CT licence, and ideally the app would query a licensed terminology server at run time.
+* **SNOMED CT**: a subset of 79 concepts, checked against the 2026-07-01 International Edition with their IS-A hierarchy (`scripts/snomed_sync.py`, via a public FHIR terminology server). It is not the full terminology. Production use needs a SNOMED CT licence, and ideally the app would query a licensed terminology server at run time.
 * **Schema migrations** use `create_all`. Alembic would be added before the first production deployment.
 
 ## Licence
