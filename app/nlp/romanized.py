@@ -323,14 +323,15 @@ class LatinReader:
        so keyboard mashing is not "detected" as Armenian or Russian.
     """
 
-    def __init__(self, kb: KnowledgeBase, semantic=None):
+    def __init__(self, kb: KnowledgeBase, semantic=None, spelling: bool = True):
         self.lexicons = {"en": kb.lexicon, **{lg: widen_lexicon(kb.lexicon, lg) for lg in ROMANIZABLE}}
         self.vocab = {lg: vocabulary(kb.lexicon, lg) for lg in self.lexicons}
         self.spelling = {lg: SpellingModel(kb.lexicon, lg) for lg in self.lexicons}
         # Full extractors for romanized readings; the choice itself uses cheap lexicon-only probes.
-        self.extractors = {lg: SymptomExtractor(replace(kb, lexicon=self.lexicons[lg]), semantic)
+        self.extractors = {lg: SymptomExtractor(replace(kb, lexicon=self.lexicons[lg]), semantic, spelling)
                            for lg in ROMANIZABLE}
-        self._probes = {lg: SymptomExtractor(replace(kb, lexicon=lx)) for lg, lx in self.lexicons.items()}
+        self._probes = {lg: SymptomExtractor(replace(kb, lexicon=lx), spelling=False)
+                        for lg, lx in self.lexicons.items()}
 
     def native(self, text: str, lang: str) -> str:
         """Transliterate, then snap each word the lexicon knows to its native spelling."""
