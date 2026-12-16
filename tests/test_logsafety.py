@@ -12,7 +12,8 @@ from app.core import logsafety
 from app.domain.alerts import utcnow
 from app.orchestration.telegram import TelegramBot
 
-TOKEN = "9041170979:AAH-test-token-of-the-right-shape-0123456789"
+# A dummy bot ID with the real token shape (digits, colon, 30+ URL-safe characters), so the redaction pattern applies.
+TOKEN = "123456789:AAH-test-token-of-the-right-shape-0123456789"
 
 
 @pytest.fixture()
