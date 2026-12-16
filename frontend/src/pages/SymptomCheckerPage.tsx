@@ -4,16 +4,17 @@ import {
 import {
   MPAlert, MPButton, MPDialog, MPDialogClose,
 } from "material-plus-ui";
-import { useState } from "react";
-import { api } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { api, failureOf, type Failure } from "../api/client";
 import type { BookingResponse, Lang, PatientInfo, TriageRequest, TriageResponse } from "../api/types";
 import { Button, ChipButton, Disclosure, Select, TextArea, TextInput } from "../components/form";
 import { DemoSection, ForClinics, HeroSteps, UrgencyScale } from "../components/Landing";
 import { notRecognised, ResultCard } from "../components/ResultCard";
 import { rememberReference, useTrack } from "../components/TrackRequest";
 import { usePhone } from "../components/ui";
+import { usePageMeta } from "../hooks/usePageMeta";
 import { LANDING } from "../i18n/landing";
-import { browserLang, CONDITION_LABEL, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
+import { browserLang, CONDITION_LABEL, ERROR_TEXT, EXAMPLES, FORM_TEXT, NOT_UNDERSTOOD, RESULT_TEXT, t } from "../i18n/patient";
 
 const COMORBIDITIES = ["diabetes", "heart_disease", "hypertension", "asthma", "copd", "immunocompromised"];
 
@@ -21,8 +22,18 @@ function newPatientId(): string {
   return `WEB-${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36).toUpperCase()}`;
 }
 
+/** The same check: the text and every patient detail, with the conditions in any order. */
+export function sameRequest(a: TriageRequest, b: TriageRequest): boolean {
+  const key = (r: TriageRequest) => JSON.stringify({ ...r, patient: { ...r.patient, comorbidities: [...r.patient.comorbidities].sort() } });
+  return key(a) === key(b);
+}
+
+/** A failed request, in the patient's language (the API client's messages are English). */
+const errorText = (f: Failure, lang: Lang) => ERROR_TEXT[f === "notFound" ? "other" : f][lang];
+
 export function SymptomCheckerPage() {
   const [lang] = useState<Lang>(browserLang);
+  usePageMeta(`${LANDING.cardTitle[lang]} · Shtap`, lang);
   const [text, setText] = useState("");
   const [age, setAge] = useState<number | null>(null);
   const [ageText, setAgeText] = useState("");
@@ -31,7 +42,9 @@ export function SymptomCheckerPage() {
   const [postpartum, setPostpartum] = useState(false);
   const [conditions, setConditions] = useState<string[]>([]);
   const [busy, setBusy] = useState<"triage" | "book" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Set at once, before React re-renders: a second Enter or click in the same moment must not send twice.
+  const sending = useRef(false);
+  const [error, setError] = useState<Failure | null>(null);
   const [result, setResult] = useState<TriageResponse | null>(null);
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   // The exact request that produced `result`: an appointment request books what was checked, not later edits.
@@ -41,7 +54,7 @@ export function SymptomCheckerPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [contactTried, setContactTried] = useState(false);
-  const [bookError, setBookError] = useState<string | null>(null);
+  const [bookError, setBookError] = useState<Failure | null>(null);
   const phoneScreen = usePhone();
   const openTracker = useTrack();
 
@@ -53,12 +66,16 @@ export function SymptomCheckerPage() {
     ...(postpartum && { postpartum: true }),
   });
 
+  // No language is sent: the server detects it from the text and answers in it.
+  const request = (): TriageRequest => ({ text: text.trim(), patient: patient() });
+
   const check = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy("triage");
     setError(null);
     try {
-      // No language is sent: the server detects it from the text and answers in it.
-      const body: TriageRequest = { text: text.trim(), patient: patient() };
+      const body = request();
       setResult(await api.triage(body));
       setBooking(null);
       setChecked(body);
@@ -67,8 +84,9 @@ export function SymptomCheckerPage() {
       setContactTried(false);
       setResultOpen(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(failureOf(e));
     } finally {
+      sending.current = false;
       setBusy(null);
     }
   };
@@ -80,7 +98,8 @@ export function SymptomCheckerPage() {
   /** The checked text and details, plus contact details, go through the booking router (which may intercept). */
   const book = async () => {
     setContactTried(true);
-    if (!checked || nameMissing || phoneMissing || phoneInvalid) return;
+    if (!checked || nameMissing || phoneMissing || phoneInvalid || sending.current) return;
+    sending.current = true;
     setBusy("book");
     setBookError(null);
     try {
@@ -90,11 +109,17 @@ export function SymptomCheckerPage() {
       rememberReference(b.booking_id, b.triage.language.response_language);
       setStep("result");
     } catch (e) {
-      setBookError(e instanceof Error ? e.message : String(e));
+      setBookError(failureOf(e));
     } finally {
+      sending.current = false;
       setBusy(null);
     }
   };
+
+  // The Send button is gone once the request is recorded: focus goes to the outcome, which a screen reader reads out.
+  useEffect(() => {
+    if (booking) document.getElementById("result-outcome")?.focus();
+  }, [booking]);
 
   /** From the booked result to its live status: one dialog at a time. */
   const followRequest = (reference: string) => {
@@ -113,6 +138,7 @@ export function SymptomCheckerPage() {
   };
 
   const canSubmit = text.trim().length >= 2 && busy === null;
+  const tooShort = text.trim().length < 2;
 
   /** Age in years; a comma works as the decimal mark (0,25 = 3 months), as Russian and Armenian keyboards type it. */
   const changeAge = (v: string) => {
@@ -130,8 +156,9 @@ export function SymptomCheckerPage() {
   // The result speaks the language the symptoms were written in (detected by the server).
   const detected = result?.language.response_language;
   const resultLang: Lang = detected === "hy" || detected === "ru" || detected === "en" ? detected : lang;
-  const stale = result !== null && busy === null && (error !== null || text.trim() !== checked?.text);
-  // Book only what is on screen: not after a booking, and not from a result for text that has since changed.
+  // Any change to what was checked (the text or a detail) makes the result a previous one: booking needs a new check.
+  const stale = result !== null && busy === null && (error !== null || checked === null || !sameRequest(request(), checked));
+  // Book only what is on screen: not after a booking, and not from a result for input that has since changed.
   const canBook = result !== null && booking === null && !stale;
   const urgent = result !== null && result.priority.level <= 2 && !notRecognised(result);
   const openResult = () => { setStep("result"); setResultOpen(true); };
@@ -164,9 +191,9 @@ export function SymptomCheckerPage() {
         </div>
       <div className="checker-wrap">
       <span className="checker-deco" aria-hidden />
-      <section className="checker-card" aria-label="Symptom checker">
+      <section className="checker-card" aria-labelledby="checker-card-title">
         <div className="checker-head">
-          <h2>{LANDING.cardTitle[lang]}</h2>
+          <h2 id="checker-card-title">{LANDING.cardTitle[lang]}</h2>
           <p>{LANDING.cardSub[lang]}</p>
         </div>
         <div className="checker-body">
@@ -220,17 +247,20 @@ export function SymptomCheckerPage() {
           </Disclosure>
 
           <div className="f-submit">
-            <Button type="submit" block disabled={!canSubmit} loading={busy === "triage"} icon={<IconWaveSine size={20} aria-hidden />}>
+            {/* Not disabled while it works: it keeps the keyboard focus and says it is busy (aria-busy). */}
+            <Button type="submit" block disabled={tooShort} loading={busy === "triage"} icon={<IconWaveSine size={20} aria-hidden />}>
               {t("check", lang)}
             </Button>
             <p className="f-help center">{t("checkHint", lang)}</p>
           </div>
-          {error && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{error}</MPAlert>}
+          {error && (
+            <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{errorText(error, lang)}</MPAlert>
+          )}
           {result && !resultOpen && (
             <div className="center">
-              <MPButton type="button" variant="text" startIcon={<IconFileText size={18} />} onClick={openResult}>
+              <Button type="button" variant="secondary" icon={<IconFileText size={18} aria-hidden />} onClick={openResult}>
                 {t("showResult", lang)}
-              </MPButton>
+              </Button>
             </div>
           )}
         </form>
@@ -247,13 +277,14 @@ export function SymptomCheckerPage() {
       {result && (
         <MPDialog open={resultOpen} onOpenChange={setResultOpen} locale={resultLang}
           title={step === "contact" ? FORM_TEXT.contactTitle[resultLang] : t("result", resultLang)}
-          showClose size="lg" width={760} fullScreen={phoneScreen} dividers
+          showClose closeLabel={t("close", resultLang)} size="lg" width={760} fullScreen={phoneScreen} dividers
           actions={step === "contact" ? (
             <>
               <MPButton variant="text" startIcon={<IconArrowLeft size={18} />} onClick={() => setStep("result")} disabled={busy === "book"}>
                 {FORM_TEXT.back[resultLang]}
               </MPButton>
-              <MPButton variant="filled" startIcon={<IconSend size={18} />} loading={busy === "book"} onClick={() => void book()}>
+              <MPButton variant="filled" startIcon={<IconSend size={18} />} loading={busy === "book"} loadingLabel={t("loading", resultLang)}
+                onClick={() => void book()}>
                 {FORM_TEXT.send[resultLang]}
               </MPButton>
             </>
@@ -273,7 +304,7 @@ export function SymptomCheckerPage() {
             </>
           ) : <MPDialogClose render={<MPButton variant="filled">{t("close", resultLang)}</MPButton>} />}>
           {step === "contact" ? (
-            <form id="contact-form" className="f-form" noValidate onSubmit={(e) => e.preventDefault()}>
+            <form id="contact-form" className="f-form" lang={resultLang} noValidate onSubmit={(e) => e.preventDefault()}>
               <p className="small">{FORM_TEXT.contactIntro[resultLang]}</p>
               <TextInput id="contact-name" label={FORM_TEXT.name[resultLang]} autoComplete="name" maxLength={100} required
                 value={name} onChange={setName} onEnter={() => void book()} icon={<IconUserCircle size={18} />}
@@ -283,18 +314,20 @@ export function SymptomCheckerPage() {
                 icon={<IconPhone size={18} />} help={FORM_TEXT.phoneHelp[resultLang]}
                 error={contactTried && phoneMissing ? FORM_TEXT.phoneRequired[resultLang]
                   : phoneInvalid ? FORM_TEXT.phoneInvalid[resultLang] : undefined} />
-              {bookError && <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{bookError}</MPAlert>}
+              {bookError && (
+                <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{errorText(bookError, resultLang)}</MPAlert>
+              )}
             </form>
           ) : (
-            <>
+            <div lang={resultLang}>
               {stale && (
-                <MPAlert variant="outlined" icon={<IconHistory size={18} />} title={RESULT_TEXT.previous[lang]}
+                <MPAlert variant="outlined" icon={<IconHistory size={18} />} title={RESULT_TEXT.previous[resultLang]}
                   data-testid="stale-result" style={{ marginBottom: 16 }}>
-                  {error !== null ? RESULT_TEXT.previousFailed[lang] : RESULT_TEXT.previousEdited[lang]}
+                  {error !== null ? RESULT_TEXT.previousFailed[resultLang] : RESULT_TEXT.previousEdited[resultLang]}
                 </MPAlert>
               )}
               <div className={stale ? "result-stale" : undefined}><ResultCard result={result} booking={booking} lang={resultLang} onTrack={followRequest} /></div>
-            </>
+            </div>
           )}
         </MPDialog>
       )}

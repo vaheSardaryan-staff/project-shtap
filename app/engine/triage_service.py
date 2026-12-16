@@ -61,9 +61,9 @@ class TriageService:
                                        negation_cues=negation_cues,
                                        model_dir=self.settings.transformer_dir or None)
         self.semantic_backend = semantic.backend_name if semantic else "none"
-        self.extractor = SymptomExtractor(kb, semantic)
+        self.extractor = SymptomExtractor(kb, semantic, spelling=self.settings.spelling)
         # Latin-script text may be English or Armenian / Russian typed in Latin letters (see app.nlp.romanized).
-        self.latin = LatinReader(kb, semantic)
+        self.latin = LatinReader(kb, semantic, spelling=self.settings.spelling)
         self.engine = InferenceEngine(kb.rules)
         self._stats: Counter = Counter()
         self._stats_lock = threading.Lock()
@@ -223,7 +223,9 @@ class TriageService:
                         continue
                     candidates.append(TextHighlight(
                         start=offsets[m.start][0], end=offsets[m.end - 1][1], status=status, key=f.key,
-                        term=f.concept.term(lang), approximate=m.kind == "semantic"))
+                        term=f.concept.term(lang),
+                        # A fuzzy match or a corrected typo is shown as approximate.
+                        approximate=m.kind == "semantic" or m.matcher.startswith("spelling(")))
         rank = {"present": 0, "negated": 1, "historical": 2}
         chosen: List[TextHighlight] = []
         for h in sorted(candidates, key=lambda h: (rank[h.status], h.start - h.end, h.start)):

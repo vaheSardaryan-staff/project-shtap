@@ -32,9 +32,13 @@ def open_reasoning(page) -> None:
     page.get_by_role("button", name=HOW_DECIDED).click()
 
 
+# The level badge is named in the result's language too ("Приоритет 1: Неотложно").
+PRIORITY_LABEL = re.compile(r"^(Priority|Приоритет|Առաջնահերթություն) (\d)")
+
+
 def level(page) -> int:
-    label = page.get_by_test_id("result").get_by_label(re.compile(r"^Priority \d")).get_attribute("aria-label")
-    return int(re.search(r"Priority (\d)", label).group(1))
+    label = page.get_by_test_id("result").get_by_label(PRIORITY_LABEL).get_attribute("aria-label")
+    return int(PRIORITY_LABEL.search(label).group(2))
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -82,6 +86,21 @@ def test_form_follows_the_browser_language(page_factory, locale, title, button):
     page.goto("/")
     expect(page.get_by_role("heading", name=title)).to_be_visible()
     expect(page.get_by_role("button", name=button)).to_be_visible()
+    expect(page.locator("html")).to_have_attribute("lang", locale[:2])      # screen readers pick the right voice
+    expect(page).to_have_title(re.compile(r" · Shtap$"))
+
+
+def test_page_chrome_follows_the_browser_language(page_factory):
+    """Skip link, menu, footer links, theme toggle and dialog close buttons are not left in English."""
+    page = page_factory(390, 844, locale="ru-RU")
+    page.goto("/")
+    expect(page).to_have_title("Проверка симптомов · Shtap")
+    expect(page.locator(".skip-link")).to_have_text("Перейти к основному содержанию")
+    expect(page.locator("footer").get_by_role("link", name="База знаний")).to_be_visible()
+    expect(page.locator("footer").get_by_role("button", name=re.compile("Тёмная тема|Светлая тема"))).to_be_visible()
+    page.get_by_role("button", name="Открыть меню").click()
+    expect(page.get_by_role("navigation", name="Меню").get_by_role("link", name="База знаний")).to_be_visible()
+    expect(page.get_by_role("dialog").get_by_role("button", name="Закрыть")).to_be_visible()
 
 
 PIPELINE = {"ru": "Этапы обработки", "hy": "Մշակման փուլերը", "en": "Processing pipeline"}
@@ -266,10 +285,25 @@ def test_previous_result_is_labelled_after_edit_or_failure(page):
     close_result(page)
     page.route("**/api/v1/triage", lambda route: route.abort())
     page.get_by_role("button", name="Check urgency").click()
-    expect(page.get_by_role("alert")).to_contain_text("Cannot reach the server")   # no dialog on failure
+    expect(page.get_by_role("alert")).to_contain_text("Can't reach Shtap right now")   # no dialog on failure
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.get_by_role("button", name="Show last result").click()
     expect(page.get_by_test_id("stale-result")).to_contain_text("last request failed")
+
+
+def test_changed_details_need_a_new_check_before_booking(page):
+    """The appointment request books what was checked: a detail changed since the check makes the result a previous one."""
+    check(page, "Runny nose for two days, no fever")
+    close_result(page)
+    page.get_by_text("Patient details (optional)").click()
+    page.get_by_role("button", name="Pregnant").click()
+    page.get_by_role("button", name="Show last result").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_test_id("stale-result")).to_contain_text("patient details have changed")
+    expect(dialog.get_by_role("button", name=BOOK)).to_have_count(0)
+    close_result(page)
+    page.get_by_role("button", name="Check urgency").click()
+    expect(page.get_by_role("dialog").get_by_role("button", name=BOOK)).to_be_visible()
 
 
 def test_narrow_phone_shows_the_instruction_first(page_factory):
@@ -288,7 +322,18 @@ def test_server_unreachable_message(page):
     page.route("**/api/v1/triage", lambda route: route.abort())
     page.get_by_label("Symptoms").fill("cough")
     page.get_by_role("button", name="Check urgency").click()
-    expect(page.get_by_role("alert")).to_contain_text("Cannot reach the server")
+    expect(page.get_by_role("alert")).to_contain_text("Can't reach Shtap right now")
+
+
+def test_errors_speak_the_patients_language(page_factory):
+    """The API client's own messages are English (for staff); the patient pages word failures themselves."""
+    page = page_factory(locale="hy-AM")
+    page.goto("/")
+    page.route("**/api/v1/triage", lambda route: route.abort())
+    page.get_by_label("Ախտանիշներ", exact=True).fill("հազ")   # not the "Ախտանիշների ստուգում" card
+    page.get_by_role("button", name="Ստուգել շտապությունը").click()
+    expect(page.get_by_role("alert")).to_contain_text("Shtap-ին հնարավոր չէ միանալ")
+    expect(page.get_by_text("Cannot reach the server")).to_have_count(0)
 
 
 def test_server_validation_error_message(page):
@@ -298,7 +343,8 @@ def test_server_validation_error_message(page):
         body='{"detail":[{"loc":["body","text"],"msg":"String should have at most 4000 characters"}]}'))
     page.get_by_label("Symptoms").fill("cough")
     page.get_by_role("button", name="Check urgency").click()
-    expect(page.get_by_role("alert")).to_contain_text("Symptom description: String should have at most 4000 characters")
+    expect(page.get_by_role("alert")).to_contain_text("Some of the details were not accepted")
+    expect(page.get_by_text("String should have at most", exact=False)).to_have_count(0)   # no raw server text
 
 
 def test_rate_limit_message(page):

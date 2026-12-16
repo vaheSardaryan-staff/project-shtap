@@ -1,0 +1,24 @@
+# Weekly update proposals, each one a pull request that has to pass CI before it can be merged.
+# Minor and patch bumps are grouped into one pull request per ecosystem to keep the queue short.
+version: 2
+updates:
+  - package-ecosystem: github-actions    # the commit SHAs pinned in .github/workflows
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      npm-minor-and-patch: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: pip               # requirements*.txt ranges and the exact pins in constraints.txt
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      pip-minor-and-patch: { patterns: ["*"], update-types: [minor, patch] }

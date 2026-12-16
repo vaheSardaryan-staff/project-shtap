@@ -179,6 +179,9 @@ def report(results: Dict[str, Tuple[List[Point], Point, Tuple[float, float]]], d
             "* The character-trigram backend recovers misspellings; the HuggingFace MiniLM backend (int8 ONNX) "
             "recovers some paraphrases but few typos, and at low thresholds it pairs unrelated phrases across "
             "languages, which is why its threshold sits much higher.",
+            "* Since lexicon 2.6 the typo layer (`app/nlp/spelling.py`) runs before the fallback and corrects some "
+            "misspelled probes itself (one swapped, missing or extra letter), so they count as recovered at every "
+            "threshold; the fallback still handles the rest.",
             "* These probes are development data written by the authors, so the counts measure fit, not "
             "generalisation.", ""]
     return "\n".join(out)

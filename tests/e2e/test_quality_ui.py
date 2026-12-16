@@ -16,7 +16,7 @@ AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-c
 
 def test_knowledge_base_search_tabs_and_languages(page):
     page.goto("/knowledge")
-    expect(page.locator("tbody tr")).to_have_count(77)
+    expect(page.locator("tbody tr")).to_have_count(79)
     page.get_by_label("Search").fill("95666008")
     expect(page.locator("tbody tr")).to_have_count(1)
     expect(page.get_by_text("Weakness of face muscles (finding)")).to_be_visible()
@@ -28,7 +28,9 @@ def test_knowledge_base_search_tabs_and_languages(page):
     expect(page.get_by_text("Лихорадка")).to_be_visible()
     page.get_by_role("tab", name=re.compile("Rules")).click()
     expect(page.get_by_text("Suspected stroke (≥2 FAST signs)")).to_be_visible()
-    expect(page.get_by_text("<< 131148009 |Bleeding|")).to_be_visible()      # rule written as SNOMED subsumption
+    # Rules written as SNOMED subsumption (r7: the shock rule and the bleeding-with-dizziness rule).
+    expect(page.get_by_text("<< 131148009 |Bleeding|")).to_have_count(2)
+    expect(page.get_by_text("<< 131148009 |Bleeding|").first).to_be_visible()
     page.get_by_label("Search").fill("postpartum")
     expect(page.get_by_text("Heavy bleeding after childbirth (primary PPH)")).to_be_visible()
 
@@ -55,6 +57,15 @@ def test_visitor_header_links_to_the_landing_sections(page):
     expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
 
 
+def test_section_links_from_another_page_navigate_without_a_reload(page):
+    page.goto("/knowledge")
+    page.evaluate("window.__sameDocument = true")                       # lost on a full page load
+    page.locator(".app-header").get_by_role("navigation", name="Sections").get_by_role("link", name="Urgency levels").click()
+    expect(page).to_have_url(re.compile(r"/#levels$"))
+    expect(page.get_by_role("heading", name="Five levels of urgency")).to_be_in_viewport()
+    assert page.evaluate("window.__sameDocument === true")
+
+
 def test_staff_navigation(page):
     login(page, "dr.grigoryan")
     nav = page.get_by_role("navigation", name="Main")
@@ -70,8 +81,29 @@ def test_staff_navigation(page):
 def test_not_found_page(page):
     page.goto("/this/does/not/exist")
     expect(page.get_by_role("heading", name="Page not found")).to_be_visible()
+    expect(page).to_have_title("Page not found · Shtap")
     page.get_by_role("link", name="Back to the symptom checker").click()
     expect(page.get_by_role("heading", name=CHECKER_TITLE)).to_be_visible()
+
+
+def test_not_found_page_in_the_visitors_language(page_factory):
+    page = page_factory(locale="hy-AM")
+    page.goto("/this/does/not/exist")
+    expect(page.get_by_role("heading", name="Էջը չի գտնվել")).to_be_visible()
+    expect(page.locator("html")).to_have_attribute("lang", "hy")
+    page.get_by_role("link", name="Վերադառնալ ախտանիշների ստուգմանը").click()
+    expect(page.get_by_role("heading", name="Նկարագրեք ախտանիշները ձեր բառերով")).to_be_visible()
+
+
+def test_every_page_has_its_own_title_and_restores_it(page):
+    page.goto("/knowledge")
+    expect(page).to_have_title("Knowledge base · Shtap")
+    page.goto("/login")
+    expect(page).to_have_title("Staff sign in · Shtap")
+    login(page, "dr.grigoryan")
+    expect(page).to_have_title(re.compile(r"Alert queue · Shtap$"))
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Knowledge base").click()
+    expect(page).to_have_title("Knowledge base · Shtap")              # not left on the queue's count
 
 
 def test_mobile_menu(page_factory):
@@ -79,16 +111,16 @@ def test_mobile_menu(page_factory):
     page.goto("/")
     expect(page.get_by_role("navigation", name="Sections")).to_be_hidden()  # no room for the links on a phone …
     page.get_by_label("Open menu").click()                                  # … so the same menu button holds them
-    expect(page.get_by_role("navigation", name="Mobile").get_by_role("link")).to_have_text(
+    expect(page.get_by_role("navigation", name="Menu").get_by_role("link")).to_have_text(
         ["Symptom check", "How it works", "Urgency levels", "For clinics", "Knowledge base", "Staff sign in"])
-    page.get_by_role("navigation", name="Mobile").get_by_role("link", name="Urgency levels").click()
-    expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)  # the menu closes on the way
+    page.get_by_role("navigation", name="Menu").get_by_role("link", name="Urgency levels").click()
+    expect(page.get_by_role("navigation", name="Menu")).to_have_count(0)  # the menu closes on the way
     expect(page.get_by_role("heading", name="Five levels of urgency")).to_be_in_viewport()
     login(page, "dr.grigoryan")
     expect(page.get_by_role("navigation", name="Main")).to_be_hidden()      # desktop nav hidden, drawer closed
-    expect(page.get_by_role("navigation", name="Mobile")).to_have_count(0)
+    expect(page.get_by_role("navigation", name="Menu")).to_have_count(0)
     page.get_by_label("Open menu").click()
-    page.get_by_role("navigation", name="Mobile").get_by_role("link", name="Knowledge base").click()
+    page.get_by_role("navigation", name="Menu").get_by_role("link", name="Knowledge base").click()
     expect(page).to_have_url(re.compile(r".*/knowledge$"))
 
 

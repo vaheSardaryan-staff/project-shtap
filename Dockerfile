@@ -18,9 +18,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     TRIAGE_TRANSFORMER_DIR=/srv/models/minilm
 WORKDIR /srv
 
-COPY requirements.txt requirements-ml.txt ./
-RUN pip install --no-cache-dir -r requirements.txt asyncpg \
- && if [ "$SEMANTIC_BACKEND" = "transformer" ]; then pip install --no-cache-dir -r requirements-ml.txt; fi
+# constraints.txt pins every package (asyncpg included) to the tested versions, so a rebuild cannot pick up new releases.
+COPY requirements.txt requirements-ml.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt asyncpg \
+ && if [ "$SEMANTIC_BACKEND" = "transformer" ]; then pip install --no-cache-dir -r requirements-ml.txt -c constraints.txt; fi
 
 COPY app ./app
 COPY scripts ./scripts

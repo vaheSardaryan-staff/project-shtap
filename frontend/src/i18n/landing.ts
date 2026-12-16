@@ -89,6 +89,12 @@ export const LANDING = {
 
   /** Header links to the landing page's sections, and the form card's title strip. */
   navLevels: { en: "Urgency levels", ru: "Уровни срочности", hy: "Շտապության մակարդակներ" },
+  /** Shorter section names for the header, where Armenian and Russian would not fit on a laptop screen;
+      the menu and the footer keep the full names. */
+  navShortCheck: { en: "Symptom check", ru: "Проверка", hy: "Ստուգում" },
+  navShortHow: { en: "How it works", ru: "Как это работает", hy: "Ինչպես է աշխատում" },
+  navShortLevels: { en: "Urgency levels", ru: "Уровни", hy: "Մակարդակներ" },
+  navShortClinics: { en: "For clinics", ru: "Клиникам", hy: "Կլինիկաներին" },
   cardTitle: { en: "Symptom check", ru: "Проверка симптомов", hy: "Ախտանիշների ստուգում" },
   cardSub: {
     en: "Write in Armenian, Russian or English.",
@@ -105,23 +111,47 @@ export const LANDING = {
   footerPatients: { en: "For patients", ru: "Пациентам", hy: "Հիվանդների համար" },
   footerEmergency: { en: "Emergency", ru: "Экстренная помощь", hy: "Շտապ օգնություն" },
 
-  /** The red bar on every public page. The numbers become tap-to-call links. */
-  emergencyBar: {
-    en: "Emergency? Don't wait for this check: call {103} or {112} now.",
-    ru: "Экстренная ситуация? Не ждите проверки: звоните {103} или {112}.",
-    hy: "Շտապ դե՞պք է։ Մի սպասեք ստուգմանը․ զանգահարեք {103} կամ {112}։",
+  /** The red bar on every public page: a lead-in, then the two numbers as call buttons. */
+  emergencyLead: {
+    en: "Emergency? Don't wait for this check, call now",
+    ru: "Экстренная ситуация? Не ждите проверки, звоните сейчас",
+    hy: "Շտապ դե՞պք է։ Մի սպասեք ստուգմանը, զանգահարեք հիմա",
   },
-  /** The same on a phone, where the bar stays pinned and must fit on one line. */
+  emergencyLeadShort: { en: "Emergency? Call now", ru: "Экстренно? Звоните", hy: "Շտապ դե՞պք է։ Զանգեք" },
+  ambulance: { en: "Ambulance", ru: "Скорая помощь", hy: "Շտապօգնություն" },
+  rescue: { en: "Emergency services", ru: "Экстренные службы", hy: "Փրկարար ծառայություն" },
+  emergencyFree: { en: "Free · 24/7", ru: "Бесплатно · круглосуточно", hy: "Անվճար · շուրջօրյա" },
+  /** Accessible name of a call button: {n} is the number, {label} the service. */
+  callNumber: { en: "Call {n}, {label}", ru: "Позвонить {n}, {label}", hy: "Զանգահարել {n}, {label}" },
+  /** One line for the error page, where the numbers become tap-to-call links. */
   emergencyShort: {
     en: "Emergency? Call {103} or {112}",
     ru: "Экстренно? Звоните {103} или {112}",
     hy: "Շտապ դե՞պք է։ Զանգեք {103} կամ {112}",
   },
-  emergency: {
-    en: "In an emergency, don't wait for a check: call 103 / 112 now.",
-    ru: "В экстренной ситуации не ждите проверки: звоните 103 / 112.",
-    hy: "Շտապ դեպքում մի սպասեք ստուգմանը․ անմիջապես զանգահարեք 103 / 112։",
+  /** Header, menu and footer for visitors (signed-in staff see English). */
+  skip: { en: "Skip to main content", ru: "Перейти к основному содержанию", hy: "Անցնել հիմնական բովանդակությանը" },
+  home: { en: "Shtap home", ru: "Shtap: на главную", hy: "Shtap․ գլխավոր էջ" },
+  sections: { en: "Sections", ru: "Разделы", hy: "Բաժիններ" },
+  menu: { en: "Menu", ru: "Меню", hy: "Ընտրացանկ" },
+  openMenu: { en: "Open menu", ru: "Открыть меню", hy: "Բացել ընտրացանկը" },
+  lightMode: { en: "Light mode", ru: "Светлая тема", hy: "Բաց թեմա" },
+  darkMode: { en: "Dark mode", ru: "Тёмная тема", hy: "Մուգ թեմա" },
+
+  /** An address that matches no page. */
+  notFound: { en: "Page not found", ru: "Страница не найдена", hy: "Էջը չի գտնվել" },
+  notFoundText: { en: "This address does not exist.", ru: "Такого адреса не существует.", hy: "Այս հասցեն գոյություն չունի։" },
+  notFoundBack: { en: "Back to the symptom checker", ru: "Вернуться к проверке симптомов", hy: "Վերադառնալ ախտանիշների ստուգմանը" },
+
+  /** A page that crashed (the error boundary). */
+  crashTitle: { en: "Something went wrong", ru: "Что-то пошло не так", hy: "Ինչ-որ բան այն չէ" },
+  crashText: {
+    en: "This page stopped working. Reloading it usually helps.",
+    ru: "Страница перестала работать. Обычно помогает перезагрузка.",
+    hy: "Էջը դադարեց աշխատել։ Սովորաբար օգնում է վերաբեռնումը։",
   },
+  reload: { en: "Reload the page", ru: "Перезагрузить страницу", hy: "Վերաբեռնել էջը" },
+
   disclaimer: {
     en: "Shtap is a clinical decision-support prototype, not a diagnosis and not a medical device.",
     ru: "Shtap — прототип системы поддержки клинических решений, а не диагноз и не медицинское изделие.",

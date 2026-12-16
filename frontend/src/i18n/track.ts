@@ -1,4 +1,5 @@
 import type { Lang } from "../api/types";
+import { ERROR_TEXT } from "./patient";
 
 type L3 = Record<Lang, string>;
 
@@ -38,16 +39,8 @@ export const TRACK = {
     ru: "Слишком много проверок. Подождите минуту и попробуйте снова.",
     hy: "Չափազանց շատ ստուգումներ։ Սպասեք մեկ րոպե և կրկին փորձեք։",
   },
-  offline: {
-    en: "Can't reach Shtap right now. Check your connection and try again.",
-    ru: "Не удаётся связаться с Shtap. Проверьте подключение и попробуйте снова.",
-    hy: "Shtap-ին հնարավոր չէ միանալ։ Ստուգեք կապը և կրկին փորձեք։",
-  },
-  other: {
-    en: "Something went wrong. Please try again.",
-    ru: "Что-то пошло не так. Попробуйте ещё раз.",
-    hy: "Ինչ-որ բան այն չէ։ Կրկին փորձեք։",
-  },
+  offline: ERROR_TEXT.offline,
+  other: ERROR_TEXT.other,
 
   emergency: {
     en: "If you haven't already, call 103 / 112 now. Don't wait for the clinic.",

@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconBellRinging, IconLogin, IconShieldCheck, IconStairsUp, IconTags } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBellRinging, IconLogin, IconPhoneCall, IconShieldCheck, IconStairsUp, IconTags } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Lang, Level } from "../api/types";
@@ -84,7 +84,7 @@ export function UrgencyScale({ lang }: L) {
       <ul className="scale">
         {([1, 2, 3, 4, 5] as const).map((lvl) => (
           <li key={lvl} className="scale-item" data-level={lvl}>
-            <LevelBadge level={lvl} size={40} />
+            <LevelBadge level={lvl} size={40} lang={lang} />
             <h3>{LEVEL_TEXT[lvl].title[lang]}</h3>
             <p>{LEVEL_OUTCOME[lvl][lang]}</p>
           </li>
@@ -127,27 +127,41 @@ export function ForClinics({ lang }: L) {
   );
 }
 
-/** The disclaimer, as a plain closing line. The emergency numbers are in the red bar at the top. */
-export function LandingNote({ lang }: L) {
-  return <div className="section-inner"><p className="landing-note">{LANDING.disclaimer[lang]}</p></div>;
-}
-
 /** "call {103} or {112}" with each number a phone link. */
-function withPhoneLinks(text: string) {
+export function withPhoneLinks(text: string) {
   return text.split(/(\{\d+\})/).map((part, i) => {
     const number = /^\{(\d+)\}$/.exec(part)?.[1];
     return number ? <a key={i} href={`tel:${number}`}>{number}</a> : <span key={i}>{part}</span>;
   });
 }
 
-/** Solid red bar on public pages, pinned above the header: what to do in an emergency, before anything else. */
+/**
+ * Solid red bar on public pages, pinned above the header: what to do in an emergency, before anything else.
+ * The two numbers are call buttons (tap to call on a phone); their service names and "free, 24/7" drop out
+ * on narrow screens so the bar stays one line.
+ */
 export function EmergencyBar({ lang }: L) {
+  const call = (number: string, label: string) => (
+    <a className="emergency-call" href={`tel:${number}`}
+      aria-label={LANDING.callNumber[lang].replace("{n}", number).replace("{label}", label)}>
+      <IconPhoneCall size={15} aria-hidden />
+      <b>{number}</b>
+      <span className="emergency-call-label">{label}</span>
+    </a>
+  );
   return (
-    <aside className="emergency-bar" aria-label="Emergency">
+    <aside className="emergency-bar" aria-label={LANDING.footerEmergency[lang]}>
       <div className="emergency-bar-inner">
-        <IconAlertTriangle size={16} aria-hidden style={{ flex: "none" }} />
-        <span className="hide-xs">{withPhoneLinks(LANDING.emergencyBar[lang])}</span>
-        <span className="show-xs">{withPhoneLinks(LANDING.emergencyShort[lang])}</span>
+        <span className="emergency-lead">
+          <IconAlertTriangle size={17} aria-hidden />
+          <span className="hide-xs">{LANDING.emergencyLead[lang]}</span>
+          <span className="show-xs">{LANDING.emergencyLeadShort[lang]}</span>
+        </span>
+        <span className="emergency-calls">
+          {call("103", LANDING.ambulance[lang])}
+          {call("112", LANDING.rescue[lang])}
+        </span>
+        <span className="emergency-free">{LANDING.emergencyFree[lang]}</span>
       </div>
     </aside>
   );

@@ -9,6 +9,8 @@ vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(async () => "data:image/p
 
 const status = (over: Partial<TelegramStatus> = {}): TelegramStatus =>
   ({ enabled: true, can_link: true, linked: false, display: null, linked_at: null, ...over });
+const TEN_MINUTES = 10 * 60_000;
+const link = (url = "https://t.me/shtap_test_bot?start=abc") => ({ url, expires_at: new Date(Date.now() + TEN_MINUTES).toISOString() });
 
 describe("Connect Telegram", () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -29,7 +31,7 @@ describe("Connect Telegram", () => {
   it("shows a QR code and a one-time link, then closes by itself once Start is pressed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });   // the 3-second check runs on this clock
     const statusSpy = vi.spyOn(api, "telegramStatus").mockResolvedValue(status());
-    vi.spyOn(api, "telegramLink").mockResolvedValue({ url: "https://t.me/shtap_test_bot?start=abc", expires_at: "2026-12-14T12:10:00Z" });
+    vi.spyOn(api, "telegramLink").mockResolvedValue(link());
     render(<TelegramConnect />);
     fireEvent.click(await screen.findByTestId("telegram-connect"));
     const dialog = await screen.findByTestId("telegram-dialog");
@@ -41,6 +43,26 @@ describe("Connect Telegram", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS); });
     await waitFor(() => expect(screen.getByTestId("telegram-linked")).toHaveTextContent("Telegram: Vahe @vahe"));
     expect(screen.queryByTestId("telegram-dialog")).not.toBeInTheDocument();
+  });
+
+  it("stops checking once the link has expired and offers a new one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const statusSpy = vi.spyOn(api, "telegramStatus").mockResolvedValue(status());
+    const linkSpy = vi.spyOn(api, "telegramLink").mockResolvedValue(link());
+    render(<TelegramConnect />);
+    fireEvent.click(await screen.findByTestId("telegram-connect"));
+    await screen.findByTestId("telegram-dialog");
+    await act(async () => { await vi.advanceTimersByTimeAsync(TEN_MINUTES); });
+    expect(await screen.findByText("This link has expired")).toBeInTheDocument();
+    expect(screen.queryByTestId("telegram-dialog")).not.toBeInTheDocument();   // no QR code for a dead link
+    const checks = statusSpy.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 5); });
+    expect(statusSpy).toHaveBeenCalledTimes(checks);                          // polling stopped
+
+    linkSpy.mockResolvedValue(link("https://t.me/shtap_test_bot?start=new"));
+    fireEvent.click(screen.getByRole("button", { name: "Get a new link" }));
+    expect(await screen.findByRole("link", { name: /Open in Telegram/ })).toHaveAttribute("href", "https://t.me/shtap_test_bot?start=new");
+    expect(screen.queryByText("This link has expired")).not.toBeInTheDocument();
   });
 
   it("disconnects", async () => {

@@ -18,7 +18,7 @@ MIN_TOKEN_CHARS = 4
 TOKEN_ALIGN_MIN = 0.4
 # Similarity thresholds chosen by scripts/tune.py on development data only (docs/tuning.md);
 # tests/test_tuning.py fails if they drift from the tuned values.
-DEFAULT_THRESHOLDS = {"charngram": 0.62, "transformer": 0.96}
+DEFAULT_THRESHOLDS = {"charngram": 0.64, "transformer": 0.97}
 
 
 class CharNgramBackend:

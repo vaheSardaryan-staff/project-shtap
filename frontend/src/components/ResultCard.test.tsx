@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { renderUi as render } from "../test/render";
 import { booking, finding, triage } from "../test/fixtures";
 import { ResultCard } from "./ResultCard";
@@ -40,7 +40,24 @@ describe("ResultCard", () => {
       priority: { level: 4, code: "STANDARD", color: "GREEN", label: "Standard", score: 30, max_wait_minutes: 240, raised_by_rule: false },
     })} />);
     expect(screen.getByRole("heading", { name: "Advice only: nothing was booked" })).toBeInTheDocument();
-    expect(screen.getByText(/use “Request appointment”/)).toBeInTheDocument();
+    // What happens next, in plain words: what the button does at this level, and when to call instead.
+    const next = screen.getByRole("region", { name: "What happens next" });
+    expect(next).toHaveTextContent("Press “Request appointment”");
+    expect(next).toHaveTextContent("regular appointment with a GP");
+    expect(within(next).getByRole("link", { name: "103" })).toHaveAttribute("href", "tel:103");
+  });
+
+  it("tells an emergency check to call first, in the result's language", () => {
+    render(<ResultCard lang="ru" result={triage({
+      priority: { level: 1, code: "IMMEDIATE", color: "RED", label: "Немедленно", score: 95, max_wait_minutes: 0, raised_by_rule: true },
+    })} />);
+    const next = screen.getByRole("region", { name: "Что будет дальше" });
+    expect(next).toHaveTextContent("Позвоните 103 или 112 прямо сейчас");
+  });
+
+  it("has no next-steps block once a request is recorded", () => {
+    render(<ResultCard lang="en" result={triage()} booking={booking({ status: "CONFIRMED" })} />);
+    expect(screen.queryByTestId("next-steps")).not.toBeInTheDocument();
   });
 
   it("shows a recorded request with reference and localised labels", () => {
@@ -48,6 +65,7 @@ describe("ResultCard", () => {
     expect(screen.getByRole("heading", { name: "Заявка на приём зарегистрирована" })).toBeInTheDocument();
     expect(screen.getByText("BK-1")).toBeInTheDocument();
     expect(screen.getByText(/Предлагаемое время/)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Приоритет 2: Очень срочно" })).toHaveTextContent("P2");   // the badge's name too
   });
 
   it("shows modifiers in the result language", () => {

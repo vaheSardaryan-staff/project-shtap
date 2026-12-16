@@ -43,7 +43,7 @@ def test_same_decisions_as_default_engine(hf, service, text, level):
 
 def test_strict_default_threshold(kb):
     matcher = SemanticMatcher(kb.lexicon.exemplars, "transformer")
-    assert matcher.threshold == 0.96
+    assert matcher.threshold == 0.97
 
 
 def test_runs_without_pytorch(hf):

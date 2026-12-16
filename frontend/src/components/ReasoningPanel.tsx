@@ -2,10 +2,9 @@ import { IconBinaryTree, IconCodeCircle2, IconListCheck } from "@tabler/icons-re
 import { MPAccordion, MPAccordionItem, MPTable } from "material-plus-ui";
 import type { Lang, TriageResponse } from "../api/types";
 import { COMPONENT_TEXT, REASONING, SOURCE_TEXT } from "../i18n/reasoning";
-import { Tag, type Tone } from "./ui";
+import { LEVEL_TONE, Tag, type Tone } from "./ui";
 
 const COMPONENT_TONE: Record<string, Tone> = { finding: "blue", modifier: "purple", burden: "neutral", rule: "orange" };
-const FLOOR_TONE: Record<number, Tone> = { 1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue" };
 
 /**
  * The clinician-facing explanation. Its labels follow the result's language; rule titles, rationales and
@@ -42,7 +41,7 @@ export function ReasoningPanel({ result, lang = "en" }: { result: TriageResponse
               <div key={r.id}>
                 <div className="row" style={{ marginBottom: 2 }}>
                   <span className="small semibold" lang="en">{r.title}</span>
-                  {r.floor && <Tag tone={FLOOR_TONE[r.floor]}>{REASONING.atLeast[lang].replace("{n}", String(r.floor))}</Tag>}
+                  {r.floor && <Tag tone={LEVEL_TONE[r.floor]}>{REASONING.atLeast[lang].replace("{n}", String(r.floor))}</Tag>}
                   {r.add > 0 && <Tag tone="orange">+{r.add}</Tag>}
                 </div>
                 <p className="small muted" lang="en">{r.rationale}</p>

@@ -1,5 +1,6 @@
 import {
-  IconAlertCircle, IconAlertTriangle, IconBellRinging, IconCheck, IconChecks, IconInbox, IconPhoneOff, IconUserOff, IconVolume,
+  IconAlertCircle, IconAlertTriangle, IconBellRinging, IconCheck, IconChecks, IconInbox, IconLoader2, IconPhoneOff, IconPlugConnectedX,
+  IconUserCheck, IconUserOff, IconVolume,
 } from "@tabler/icons-react";
 import { MPAlert, MPCard, MPEmpty, MPSegmentedButton, MPSwitch, useMPSnackbar } from "material-plus-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,9 +14,10 @@ import { ResponsePanel } from "../components/ResponsePanel";
 import { RosterPanel } from "../components/RosterPanel";
 import { TelegramConnect } from "../components/TelegramConnect";
 import { BellIcon } from "../components/icons";
-import { PageHead } from "../components/ui";
+import { PageHead, scrollBehavior, shortName } from "../components/ui";
 import { useDesktopAlerts } from "../hooks/useDesktopAlerts";
-import { isOpen, useLiveAlerts } from "../hooks/useLiveAlerts";
+import { isOpen, POLL_MS, useLiveAlerts } from "../hooks/useLiveAlerts";
+import { usePageMeta } from "../hooks/usePageMeta";
 import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 
 type Filter = "open" | "progress" | "mine" | "all";
@@ -45,7 +47,7 @@ const VIEW_HINT: Record<Filter, string> = {
 export function StaffDashboardPage() {
   const { user } = useAuth();
   const snackbar = useMPSnackbar();
-  const { alerts, staff, roster, connection, error, fresh, upsertAlert, upsertStaff } = useLiveAlerts();
+  const { alerts, staff, roster, connection, error, fresh, loaded, upsertAlert, upsertStaff } = useLiveAlerts();
   const [filter, setFilter] = useState<Filter>("open");
   // The card an action just moved: highlighted for a moment so the eye can follow it to its new view.
   const [spotlight, setSpotlight] = useState<string | null>(null);
@@ -80,11 +82,8 @@ export function StaffDashboardPage() {
   // Queue numbers follow the waiting queue's order (alerts arrive sorted: priority, then oldest first).
   const position = useMemo(() => new Map(open.map((a, i) => [a.alert_id, i + 1])), [open]);
 
-  useEffect(() => {
-    const base = "Shtap";
-    document.title = open.length ? `(${open.length}) ${base}` : base;
-    return () => { document.title = base; };
-  }, [open.length]);
+  // The waiting count in the tab title, so a background tab still shows the queue.
+  usePageMeta(`${open.length ? `(${open.length}) ` : ""}Alert queue · Shtap`);
 
   useEffect(() => {
     for (const id of fresh) {
@@ -108,8 +107,7 @@ export function StaffDashboardPage() {
     setSpotlight(id);
     window.setTimeout(() => {
       const el = document.getElementById(`alert-${id}`);
-      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      el?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+      el?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
       el?.focus({ preventScroll: true });
     }, 60);
     window.setTimeout(() => setSpotlight((s) => (s === id ? null : s)), 2600);
@@ -124,9 +122,15 @@ export function StaffDashboardPage() {
   };
 
   const acknowledge = async (alert: AlertT, note: string) => {
-    try {
-      upsertAlert(await api.acknowledge(alert.alert_id, note.trim() || undefined));
-    } catch (e) { failed(e, "Taking the request"); }
+    const taken = await api.acknowledge(alert.alert_id, note.trim() || undefined).catch((e: unknown) => failed(e, "Taking the request"));
+    upsertAlert(taken);
+    // Acknowledging is idempotent: if another clinician got there first, the server answers with their name.
+    if (taken.acknowledged_by && taken.acknowledged_by !== user?.staff_id) {
+      const by = shortName(staff.get(taken.acknowledged_by)?.name ?? taken.acknowledged_by);
+      snackbar.add({ id: `alert-${alert.alert_id}`, icon: <IconUserCheck size={18} />, timeout: 8000,
+        message: <>Already taken by <b>{by}</b>. Nothing to do for <b>{patientOf(alert)}</b>: it stays under <b>All</b>.</> });
+      return;
+    }
     showAlert(alert.alert_id, "progress");
     const phone = alert.details.contact_phone;
     snackbar.add({ id: `alert-${alert.alert_id}`, icon: <IconCheck size={18} />, timeout: 7000,
@@ -160,7 +164,7 @@ export function StaffDashboardPage() {
   /** Summary tiles jump to their lane in the waiting queue. */
   const jumpTo = (p: AlertPriority) => {
     setFilter("open");
-    window.setTimeout(() => document.getElementById(`lane-${p}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    window.setTimeout(() => document.getElementById(`lane-${p}`)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" }), 50);
   };
 
   if (!user) return null;
@@ -197,6 +201,13 @@ export function StaffDashboardPage() {
         </section>
 
         {error && <MPAlert color="error" variant="tonal" role="alert">{error}</MPAlert>}
+        {(connection === "reconnecting" || connection === "closed") && (
+          <MPAlert variant="outlined" icon={<IconPlugConnectedX size={20} />} data-testid="not-live"
+            title="Live updates are not connected">
+            Until the connection is back, the queue refreshes every {POLL_MS / 1000} seconds, so a new alert can arrive late.
+            Shtap keeps trying to reconnect.
+          </MPAlert>
+        )}
         {unassigned > 0 && (
           <MPAlert color="error" variant="tonal" role="alert" icon={<IconUserOff size={20} />} data-testid="duty-banner"
             title={roster.some((s) => s.on_duty) ? "No eligible clinician is on duty" : "No clinician is on duty"}>
@@ -209,6 +220,9 @@ export function StaffDashboardPage() {
           <span className="xs semibold">Notify me on this device</span>
           <MPSwitch size="sm" checked={notify.sound} onCheckedChange={notify.enableSound}
             label={<span className="switch-label"><IconVolume size={17} aria-hidden />Sound</span>} data-testid="notify-sound" />
+          {notify.sound && !notify.audible && (
+            <span className="xs muted" data-testid="sound-locked">Muted by the browser until you click or press a key on this page.</span>
+          )}
           <MPSwitch size="sm" checked={notify.desktop} onCheckedChange={(on) => void notify.enableDesktop(on)}
             disabled={!notify.supported || notify.permission === "denied"}
             label={<span className="switch-label"><BellIcon size={16} />Desktop notifications</span>} data-testid="notify-desktop" />
@@ -228,13 +242,23 @@ export function StaffDashboardPage() {
           <p className="xs muted">{VIEW_HINT[filter]}</p>
         </div>
 
-        {alerts.length === 0 || (shown.length === 0 && !laned) ? (
+        {!loaded ? (
+          <MPCard>
+            <MPEmpty icon={<IconLoader2 size={30} className="f-spin" aria-hidden />} title="Loading the queue…" data-testid="queue-loading">
+              <p className="small muted center" role="status" style={{ maxWidth: 420, margin: "0 auto" }}>
+                {error ? "The alerts could not be loaded yet. Shtap tries again by itself." : "Fetching the alerts waiting for a clinician."}
+              </p>
+            </MPEmpty>
+          </MPCard>
+        ) : alerts.length === 0 || (shown.length === 0 && !laned) ? (
           <MPCard>
             <MPEmpty icon={<IconInbox size={30} aria-hidden />} title={alerts.length === 0 ? "No alerts yet" : "Nothing in progress"}>
               <p className="small muted center" style={{ maxWidth: 420, margin: "0 auto" }}>
-                {alerts.length === 0
-                  ? "Open the Symptom checker in another tab and click Request appointment with an urgent example such as “Possible stroke”. The alert appears here instantly."
-                  : "Requests you take stay here until you record how they ended."}
+                {alerts.length > 0
+                  ? "Requests you take stay here until you record how they ended."
+                  : connection === "open"
+                    ? "Open the Symptom checker in another tab and click Request appointment with an urgent example such as “Possible stroke”. The alert appears here instantly."
+                    : "Open the Symptom checker in another tab and click Request appointment with an urgent example such as “Possible stroke”. While live updates are down, it appears at the next refresh."}
               </p>
             </MPEmpty>
           </MPCard>

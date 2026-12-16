@@ -2,6 +2,17 @@ import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react"
 
 export type Tone = "neutral" | "brand" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
+/** Each triage level's colour as a tag tone ("at least P2" on a rule). */
+export const LEVEL_TONE: Record<number, Tone> = { 1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue" };
+
+/** "Dr. L. Sargsyan (Senior on-call)" → "Dr. L. Sargsyan": the role is shown elsewhere. */
+export const shortName = (name: string) => name.replace(/ \(.*\)/, "");
+
+/** Smooth scrolling, unless the reader asked the system for reduced motion. */
+export function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 /** A small static label. Material 3 chips are interactive; this is for read-only status text. */
 export function Tag({ tone = "neutral", outline, small, children, className, ...rest }:
   { tone?: Tone; outline?: boolean; small?: boolean; children: ReactNode } & HTMLAttributes<HTMLSpanElement>) {

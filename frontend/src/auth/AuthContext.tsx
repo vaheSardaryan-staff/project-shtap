@@ -15,7 +15,6 @@ interface AuthState {
   user: User | null;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
-  token: () => string | null;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -66,15 +65,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
-  const token = useCallback(() => (session && session.expiresAt > Date.now() ? session.token : null), [session]);
-
   useEffect(() => {
     if (!session) return;
     const id = setTimeout(logout, Math.max(0, session.expiresAt - Date.now()));
     return () => clearTimeout(id);
   }, [session, logout]);
 
-  const value = useMemo(() => ({ user: session?.user ?? null, login, logout, token }), [session, login, logout, token]);
+  const value = useMemo(() => ({ user: session?.user ?? null, login, logout }), [session, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

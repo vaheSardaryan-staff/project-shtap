@@ -9,9 +9,8 @@
 }
 
 /* ------------------------------------------------------------------ theme
-   Material Plus derives every MD3 colour role from one source colour: the logo blue. */
+   Material Plus derives every MD3 colour role from one source colour, the brand blue (set in brand.css). */
 :root {
-  --mp-source-color: #0433ff;
   color-scheme: light;
 
   /* Triage levels need five hues; MD3 has four roles, so these are ours. Checked for WCAG AA in both schemes. */
@@ -21,7 +20,7 @@
   --lvl-4-solid: #2b7a36; --lvl-4-on: #fff;     --lvl-4-soft: #e3f4e6; --lvl-4-ink: #1e5c28;
   --lvl-5-solid: #1c5fd1; --lvl-5-on: #fff;     --lvl-5-soft: #e3edfd; --lvl-5-ink: #174aa6;
   --tone-purple-soft: #f1e6fd; --tone-purple-ink: #6a2ba3;
-  --text-danger: #b3261e; --text-success: #1b6b2c; --text-warning: #8a3205;
+  --text-danger: #b3261e; --text-warning: #8a3205;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,7 +32,7 @@
     --lvl-4-soft: #173d22; --lvl-4-ink: #9fe0ad;
     --lvl-5-soft: #182c4f; --lvl-5-ink: #a9c7ff;
     --tone-purple-soft: #3a2452; --tone-purple-ink: #dcb8ff;
-    --text-danger: #ffb4ab; --text-success: #9fe0ad; --text-warning: #ffc58f;
+    --text-danger: #ffb4ab; --text-warning: #ffc58f;
   }
 }
 :root[data-mp-scheme="dark"] {
@@ -44,7 +43,7 @@
   --lvl-4-soft: #173d22; --lvl-4-ink: #9fe0ad;
   --lvl-5-soft: #182c4f; --lvl-5-ink: #a9c7ff;
   --tone-purple-soft: #3a2452; --tone-purple-ink: #dcb8ff;
-  --text-danger: #ffb4ab; --text-success: #9fe0ad; --text-warning: #ffc58f;
+  --text-danger: #ffb4ab; --text-warning: #ffc58f;
 }
 
 /* ------------------------------------------------------------------ base */
@@ -81,32 +80,29 @@ code, .code {
 .row.top { align-items: flex-start; }
 .row.end { align-items: flex-end; }
 .stack { display: flex; flex-direction: column; gap: var(--gap, 12px); }
-.s-grow { flex: 1 1 auto; min-width: 0; }
 .muted { color: var(--color-mp-on-surface-variant); }
 .small { font-size: .875rem; } .xs { font-size: .75rem; } .bold { font-weight: 700; } .semibold { font-weight: 600; }
 .center { text-align: center; }
 .s-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--color-mp-on-surface-variant); }
-.text-danger { color: var(--text-danger); } .text-success { color: var(--text-success); } .text-warning { color: var(--text-warning); }
+.text-danger { color: var(--text-danger); } .text-warning { color: var(--text-warning); }
 
 .page { max-width: 1360px; margin: 0 auto; padding: 24px 16px 8px; }
+.message-card { max-width: 520px; margin: 32px auto 0; text-align: center; }
+.crash-card { display: grid; gap: 12px; justify-items: center; }
+.crash-icon { color: var(--text-danger); }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
-.footer-note { text-align: center; font-size: .75rem; color: var(--color-mp-on-surface-variant); padding: 24px 16px; }
 
 .grid-dash { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px; align-items: start; }
 .grid-login { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 880px; margin: 16px auto 0; }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .s-sticky { position: sticky; top: 88px; }
 @media (max-width: 1199px) { .grid-dash { grid-template-columns: minmax(0, 1fr); } .s-sticky { position: static; } }
 @media (max-width: 899px) { .grid-login { grid-template-columns: 1fr; } }
-@media (max-width: 599px) { .grid-2 { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ header */
 .app-header { z-index: 20; }
 .app-header a { text-decoration: none; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
 .brand-name { font-weight: 800; font-size: 1.125rem; line-height: 1.1; }
-.brand-sub { font-size: .75rem; line-height: 1.1; color: var(--color-mp-on-surface-variant); }
 .nav-link {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
   text-decoration: none; color: var(--color-mp-on-surface-variant); font-weight: 600; font-size: .875rem;
@@ -115,9 +111,6 @@ code, .code {
 .nav-link[aria-current="page"] { background: var(--color-mp-secondary-container); color: var(--color-mp-on-secondary-container); }
 .mobile-nav { display: flex; flex-direction: column; gap: 4px; }
 .mobile-nav .nav-link { font-size: 1rem; padding: 12px 16px; }
-.desktop-only { display: flex; }
-.mobile-only { display: none; }
-@media (max-width: 899px) { .desktop-only { display: none !important; } .mobile-only { display: inline-flex; } }
 .show-xs { display: none; }
 @media (max-width: 599px) { .hide-xs { display: none !important; } .show-xs { display: inline; } }
 .account-btn {
@@ -161,8 +154,6 @@ code, .code {
 
 /* ------------------------------------------------------------------ patient result */
 .verdict { border-radius: 16px; padding: 16px; border-left: 6px solid var(--lvl-solid); background: var(--lvl-soft); color: var(--color-mp-on-surface); }
-.verdict[data-tone="ok"] { --lvl-solid: var(--lvl-4-solid); --lvl-soft: var(--lvl-4-soft); }
-.verdict[data-tone="hold"] { --lvl-solid: var(--lvl-3-solid); --lvl-soft: var(--lvl-3-soft); }
 /* Nothing understood: no urgency colour, because there is no urgency to show. */
 .verdict[data-tone="neutral"] { --lvl-solid: var(--color-mp-outline); --lvl-soft: var(--color-mp-surface-container-high); }
 .verdict-icon { flex: none; margin-top: 2px; color: var(--lvl-ink); }

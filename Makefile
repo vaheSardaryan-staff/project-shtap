@@ -4,11 +4,11 @@ NPM ?= npm --prefix frontend
 .PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark external-check tune snomed-check e2e load-test screenshots check check-all docker docker-hf compose deploy clean
 
 install:            ## Python venv + frontend packages
-	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt -c constraints.txt
 	$(NPM) ci
 
 install-ml:         ## HuggingFace backend: ONNX Runtime, no PyTorch (118 MB int8 model on first use)
-	.venv/bin/pip install -r requirements-ml.txt
+	.venv/bin/pip install -r requirements-ml.txt -c constraints.txt
 
 run: frontend       ## Production-like: FastAPI serves the built React app on :8000
 	$(PY) -m uvicorn app.main:app --port 8000
@@ -53,9 +53,9 @@ snomed-check:       ## Verifies the SNOMED CT subset and hierarchy against the I
 	$(PY) -m scripts.snomed_sync --check
 
 install-e2e:        ## Playwright + headless Chromium for browser tests
-	.venv/bin/pip install playwright && $(PY) -m playwright install chromium
+	.venv/bin/pip install playwright -c constraints.txt && $(PY) -m playwright install chromium
 
-e2e: frontend       ## 99 browser tests on their own server (E2E_BASE_URL=... targets another stack)
+e2e: frontend       ## 106 browser tests on their own server (E2E_BASE_URL=... targets another stack)
 	$(PY) -m pytest -m e2e tests/e2e
 
 load-test:          ## 550 concurrent requests + 10 live dashboards on a throw-away server

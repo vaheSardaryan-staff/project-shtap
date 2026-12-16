@@ -63,9 +63,19 @@ scenarios:
     concepts: [fever, stiff_neck, rash]
     flags: [MENINGITIS_SUSPECTED]
     texts:
-      en: "High fever, stiff neck and a purple rash on the legs"
+      en: "High fever, stiff neck and a rash on the legs"
       ru: "Высокая температура, ригидность шеи и сыпь на ногах"
       hy: "Բարձր ջերմություն, պարանոցի կարկամություն և ցան ոտքերին"
+
+  # Lexicon 2.6 (REPORT §6.14): the glass test.
+  - id: non_blanching_rash_fever
+    level: 1
+    concepts: [fever, non_blanching_rash]
+    flags: [MENINGITIS_SUSPECTED]
+    texts:
+      en: "My son has a fever and purple spots that don't fade when I press a glass on them"
+      ru: "У сына температура и фиолетовые пятна, которые не исчезают, если прижать стакан"
+      hy: "Տղաս ջերմություն ունի և մանուշակագույն բծեր, որոնք չեն անհետանում բաժակով սեղմելիս"
 
   - id: overdose_suicidal
     level: 1

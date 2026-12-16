@@ -147,7 +147,7 @@ def cluster_ci(o: Sequence[Outcome], metric: Metric) -> Tuple[float, float]:
     values.sort()
     lo, hi = values[int(0.025 * len(values))], values[int(0.975 * len(values)) - 1]
     if lo == hi:            # every resample identical (0% or 100%): use the exact interval on vignettes instead
-        n = len(pools)
+        n = sum(1 for g in pools if metric(g) is not None)   # the vignettes the metric counts
         lo, hi = ((0.025 ** (1 / n), 1.0) if lo == 1.0 else (0.0, 1 - 0.025 ** (1 / n)))
     return lo, hi
 

@@ -186,7 +186,8 @@ h3 { font-weight: 700; letter-spacing: -0.005em; }
 .f-btn:focus-visible { outline: 3px solid rgb(37 99 235 / .45); outline-offset: 2px; }
 .f-btn:disabled { background: var(--f-disabled-bg); color: var(--f-disabled-ink); box-shadow: none; cursor: not-allowed; }
 .f-btn[aria-busy="true"] { cursor: progress; }
-.f-btn[data-variant="secondary"] { background: var(--color-mp-surface); color: var(--color-mp-primary); border: 1px solid var(--line); box-shadow: none; }
+.f-btn[data-variant="secondary"] { background: var(--color-mp-surface); color: var(--color-mp-primary); border: 1px solid var(--color-mp-outline); box-shadow: none; }
+.f-btn[data-variant="secondary"]:hover:not(:disabled) { background: var(--color-mp-surface-container); }
 .f-spin { animation: f-spin .8s linear infinite; }
 @keyframes f-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .f-spin { animation-duration: 2.4s; } }
@@ -226,6 +227,10 @@ h3 { font-weight: 700; letter-spacing: -0.005em; }
 @media (max-width: 1279px) { .account-name { display: none; } }
 /* Narrowest phones (< 400 px): "Staff sign in" lives in the menu only, so the patient's buttons keep their room */
 @media (max-width: 399px) { .app-header .pill-link:not(.track-btn) { display: none; } }
+/* The staff button says "Sign in" where the header is tight (laptops with the section links, and phones);
+   its accessible name stays "Staff sign in". */
+.cta-short { display: none; }
+@media (max-width: 1279px) { .cta-full { display: none; } .cta-short { display: inline; } }
 .pill-link { border: 0; border-radius: 10px; color: #fff; background: var(--brand-blue); box-shadow: none;
   font-family: var(--font-display); font-weight: 600; padding-inline: 18px; }
 .pill-link:hover { background: var(--brand-blue-hover); }
@@ -241,10 +246,31 @@ h3 { font-weight: 700; letter-spacing: -0.005em; }
 html { scroll-padding-top: calc(var(--sticky-h, 72px) + 12px); }
 /* Emergency bar on public pages: solid red, always the first thing on the page */
 .emergency-bar { background: var(--brand-red); color: #fff; font-size: .875rem; }
-.emergency-bar-inner { max-width: var(--content-max); margin: 0 auto; padding: 8px var(--gutter); display: flex; align-items: center; gap: 8px; }
-.emergency-bar b { font-weight: 700; }
-.emergency-bar a { color: #fff; font-weight: 700; }
-@media (max-width: 599px) { .emergency-bar-inner { font-size: .8125rem; } }
+.emergency-bar-inner {
+  max-width: var(--content-max); margin: 0 auto; padding: 6px var(--gutter);
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 14px; text-align: center;
+}
+.emergency-lead { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.emergency-lead svg { flex: none; }
+.emergency-calls { display: inline-flex; gap: 8px; }
+/* White text on red mixed with 14% white: 4.96:1; on hover the colours swap (red on white, 5.9:1). */
+.emergency-call {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6);
+  color: #fff; text-decoration: none; line-height: 1.45; white-space: nowrap; transition: background-color .15s, color .15s;
+}
+.emergency-call b { font-weight: 800; font-size: .9375rem; letter-spacing: .02em; }
+.emergency-call-label { font-weight: 500; }
+.emergency-call:hover { background: #fff; color: var(--brand-red); }
+.emergency-call:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.emergency-free { font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .emergency-call { transition: none; } }
+/* Narrower screens: first "free, 24/7" goes, then the service names, so the bar stays one line. */
+@media (max-width: 1199px) { .emergency-free { display: none; } }
+@media (max-width: 899px) { .emergency-call-label { display: none; } .emergency-call { padding: 3px 11px 3px 9px; } }
+@media (max-width: 599px) { .emergency-bar-inner { font-size: .8125rem; gap: 4px 10px; } .emergency-calls { gap: 6px; } }
+/* Small phones: the call buttons drop their phone icon so the bar still fits on one line. */
+@media (max-width: 399px) { .emergency-call { padding: 2px 9px; } .emergency-call svg { display: none; } .emergency-bar-inner { gap: 4px 8px; } }
 
 /* ------------------------------------------------------------------ footer */
 .site-footer { margin-top: clamp(48px, 7vw, 88px); background: var(--color-mp-surface); border-top: 1px solid var(--line);
@@ -313,7 +339,6 @@ html { scroll-padding-top: calc(var(--sticky-h, 72px) + 12px); }
   border: 1px solid var(--line); box-shadow: var(--card-shadow); color: var(--color-mp-on-surface); }
 .demo-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .demo-lang { font: 700 .75rem/1.3 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--color-mp-on-surface-variant); }
-.demo-dot { display: none; }
 .demo-level { font: 700 .8125rem/1 var(--font-display); padding: 6px 9px; border-radius: 8px; background: var(--lvl-solid); color: var(--lvl-on); }
 .demo-text { padding: 14px 16px; border-radius: 16px 16px 16px 4px; background: var(--color-mp-surface-container-low);
   font-size: 1.0625rem; line-height: 1.75; }
@@ -344,7 +369,6 @@ html { scroll-padding-top: calc(var(--sticky-h, 72px) + 12px); }
 .feature-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--brand-blue); }
 
 /* Closing line: the disclaimer, centred and plain */
-.landing-note { max-width: 760px; margin: 0 auto; text-align: center; font-size: .875rem; line-height: 1.6; color: var(--color-mp-on-surface-variant); }
 
 /* Dark scheme for the hand-coloured landing surfaces */
 :root[data-mp-scheme="dark"] .hero-band { background-image: linear-gradient(rgb(11 18 32 / .84), rgb(11 18 32 / .84)), url("/images/hero-tools.jpg"); }
@@ -462,7 +486,7 @@ html { scroll-padding-top: calc(var(--sticky-h, 72px) + 12px); }
 .track-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px;
   padding-top: 14px; border-top: 1px solid var(--color-mp-outline-variant); }
 .track-refresh { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; text-decoration: none; }
-.track-refresh:disabled { opacity: .5; cursor: default; }
+.track-refresh[aria-disabled="true"] { opacity: .5; cursor: default; }
 
 :root[data-mp-scheme="dark"] .pill-link.track-btn { color: #9db2ff; border-color: rgb(157 178 255 / .35); }
 :root[data-mp-scheme="dark"] .ref-code { color: #dfe5ff; }
@@ -647,3 +671,16 @@ button.q-sum:hover { box-shadow: var(--shadow-card, 0 6px 18px -10px rgb(15 26 6
 
 /* Knowledge base: a SNOMED CT code is one token and never wraps. */
 code.sctid { white-space: nowrap; font-size: .8125rem; }
+
+/* "What happens next" on a check-only result: numbered steps in plain words. */
+.next-steps { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--color-mp-surface); }
+.next-steps h4 { margin: 0 0 10px; font-family: var(--font-display); font-size: 1rem; font-weight: 700; }
+.next-steps ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 10px; }
+.next-steps li { counter-increment: step; position: relative; padding-left: 34px; font-size: .9375rem; line-height: 1.45; }
+.next-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; font-size: .8125rem; font-weight: 700;
+  background: var(--f-chip-bg); color: var(--f-chip-ink);
+}
+.next-steps a { color: var(--f-urgent-ink); font-weight: 700; }
+

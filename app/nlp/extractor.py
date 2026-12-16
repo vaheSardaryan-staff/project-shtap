@@ -9,6 +9,7 @@ from app.knowledge import KnowledgeBase
 from app.knowledge.lexicon import PhraseMatcher, ProximityMatcher
 from app.knowledge.ontology import Concept
 from app.nlp.negation import NOT_NEGATED, NegationDetector, NegationResult
+from app.nlp.spelling import SpellingCorrector
 from app.nlp.tokenizer import TokenStream
 
 
@@ -93,12 +94,31 @@ _PREGNANCY_POST_NEG = frozenset({"չեմ", "չէ", "չի", "չէր", "չես", "
 
 
 class SymptomExtractor:
-    def __init__(self, kb: KnowledgeBase, semantic_matcher=None):
+    def __init__(self, kb: KnowledgeBase, semantic_matcher=None, spelling: bool = True):
         self.kb = kb
         self.lex = kb.lexicon
         self.negation = NegationDetector(kb.lexicon.negation)
         self.semantic = semantic_matcher
+        # Every pattern the extractor reads, besides the concept matchers: the typo layer corrects towards
+        # these words too ("Seevre" → "severe", «Темпреатура» → «Температура»).
+        t = self.lex.temporality
+        self._context_patterns: List[re.Pattern] = [
+            *(r for cues in self.lex.modifiers.values() for _, r in cues),
+            *(r for pats in self.lex.demographics.values() for _, r in pats),
+            *t.historical, *t.current, *t.recurrence, *t.family_history, *t.relative_history, *t.event_anchors,
+        ]
+        self.spelling = None
+        if spelling:
+            protected = ({w for seq in (*self.lex.negation.pre, *self.lex.negation.post) for w in seq}
+                         | set(self.lex.negation.terminators) | set(self.lex.semantic_stopwords))
+            extra = [r.pattern for r in (*self._context_patterns, *self.lex.temperature_context)]
+            self.spelling = SpellingCorrector(self.lex, protected, extra)
     def extract(self, text: str) -> ExtractionResult:
+        original, original_stream = text, TokenStream(text)
+        fixes = self._typo_fixes(text, original_stream) if self.spelling is not None else {}
+        if fixes:
+            # The whole pipeline reads the corrected text; spans are mapped back to the patient's words below.
+            text = self._apply(text, original_stream, fixes)
         stream = TokenStream(text)
         mentions = self._lexicon_mentions(text, stream)
         mentions = self._suppress_contained(mentions)
@@ -124,6 +144,9 @@ class SymptomExtractor:
         self._attach_modifiers(text, stream, findings)
         demographics = self._infer_demographics(text, stream)
 
+        if fixes:
+            self._restore_spans(mentions, original, original_stream, fixes)
+            text, stream = original, original_stream
         present = [f for f in findings if not f.negated and not f.historical]
         negated = [f for f in findings if f.negated]
         historical = [f for f in findings if f.historical and not f.negated]
@@ -135,13 +158,15 @@ class SymptomExtractor:
         cfg = self.lex.temporality
         if not (cfg.historical or cfg.family_history or cfg.relative_history) or not mentions:
             return
-        for seg_start, seg_end in self._temporal_segments(stream, cfg.scope_breakers):
+        segments = self._temporal_segments(stream, cfg.scope_breakers)
+        in_the_past: List[Mention] = []
+        for seg_start, seg_end in segments:
             segment = text[seg_start:seg_end]
             if any(p.search(segment) for p in cfg.current):
                 continue   # safety bias: a present-time cue keeps the whole clause current
-            cue = next((m.group() for p in cfg.historical for m in p.finditer(segment)
-                        if not self._dates_recent_event(segment, m.start(), m.group())), None)
-            cue = cue or next((m.group() for p in cfg.family_history for m in p.finditer(segment)), None)
+            time_cue = next((m.group() for p in cfg.historical for m in p.finditer(segment)
+                             if not self._dates_recent_event(segment, m.start(), m.group())), None)
+            cue = time_cue or next((m.group() for p in cfg.family_history for m in p.finditer(segment)), None)
             # ConText "experiencer": a relative's past illness is history only for the diagnoses
             # people name ("my father died of a heart attack"), never for symptoms.
             relative = next((m.group() for p in cfg.relative_history for m in p.finditer(segment)), None)
@@ -152,8 +177,19 @@ class SymptomExtractor:
                     continue
                 if cue is not None:
                     m.historical = cue
+                    if time_cue is not None:
+                        in_the_past.append(m)
                 elif m.concept_key in cfg.relative_targets:
                     m.historical = relative
+        # Lexicon 2.6: "Last week I had chest pain, now it is back." A later clause saying the problem
+        # has come back makes the patient's own past findings before it current again (safety bias);
+        # a relative's illness stays history.
+        # Searched in the whole text: clause splitting cuts "it | is back" apart.
+        back = min((m.start() for p in cfg.recurrence for m in p.finditer(text)), default=None)
+        if back is not None:
+            for m in in_the_past:
+                if m.end <= back:
+                    m.historical = None
 
     def _dates_recent_event(self, segment: str, cue_start: int, cue: str,
                             gap_before: int = 3, gap_after: int = 2) -> bool:
@@ -199,6 +235,64 @@ class SymptomExtractor:
                     first, last = stream.token_span(m.start(), m.end())
                     out.update(range(first, last + 1))
         return out
+
+    # ------------------------------------------------------------------ typo layer (lexicon 2.6)
+    def _typo_fixes(self, text: str, stream: TokenStream) -> Dict[int, str]:
+        """Token index → corrected word, for corrections that make a pattern read the word.
+
+        A correction is kept only if some pattern matches the word after it and not before, and every
+        pattern that matched the word before still does (a wildcard such as "worst … ever" spanning the
+        word does not count as reading it, and a word a pattern already reads is never changed). See
+        app.nlp.spelling. The scans run only when some word has a candidate, which clean text rarely has.
+        """
+        assert self.spelling is not None
+        fixes = self.spelling.corrections(stream, set())
+        if not fixes:
+            return {}
+        fixed_text = self._apply(text, stream, fixes)
+        fixed = TokenStream(fixed_text)
+        if len(fixed) != len(stream):   # a correction must stay one word
+            return {}
+        before, after = self._pattern_hits(text, stream), self._pattern_hits(fixed_text, fixed)
+        return {i: w for i, w in fixes.items()
+                if before.get(i, set()) < after.get(i, set())}
+
+    def _pattern_hits(self, text: str, stream: TokenStream) -> Dict[int, Set[int]]:
+        """Token index → ids of the concept, modifier, demographic, time and temperature patterns covering it."""
+        out: Dict[int, Set[int]] = {}
+        regexes = [r for m in self.lex.matchers
+                   for r in ((m.regex,) if isinstance(m, PhraseMatcher) else (m.regex_a, m.regex_b))]
+        for pid, regex in enumerate([*regexes, *self._context_patterns]):
+            for m in regex.finditer(text):
+                first, last = stream.token_span(m.start(), m.end())
+                for i in range(first, last + 1):
+                    out.setdefault(i, set()).add(pid)
+        temp_id = -1
+        for t in stream.tokens:
+            if any(p.match(t.text) for p in self.lex.temperature_context):
+                out.setdefault(t.index, set()).add(temp_id)
+        return out
+
+    @staticmethod
+    def _apply(text: str, stream: TokenStream, fixes: Dict[int, str]) -> str:
+        parts, pos = [], 0
+        for i in sorted(fixes):
+            parts += [text[pos:stream[i].start], fixes[i]]
+            pos = stream[i].end
+        return "".join(parts) + text[pos:]
+
+    @staticmethod
+    def _restore_spans(mentions: List[Mention], text: str, stream: TokenStream, fixes: Dict[int, str]) -> None:
+        """Point spans back at what the patient typed and say which words were read as what."""
+        for m in mentions:
+            if m.kind == "vital":
+                continue
+            m.start, m.end = stream[m.first_tok].start, stream[m.last_tok].end
+            m.text = text[m.start:m.end]
+            touched = [i for i in sorted(fixes) if m.first_tok <= i <= m.last_tok]
+            if touched:
+                read_as = ", ".join(f"{stream[i].text}→{fixes[i]}" for i in touched)
+                m.matcher = f"spelling({read_as}):{m.matcher}"
 
     def _lexicon_mentions(self, text: str, stream: TokenStream) -> List[Mention]:
         out: List[Mention] = []

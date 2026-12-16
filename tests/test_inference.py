@@ -136,7 +136,7 @@ class TestDemographicRules:
 
 
 class TestSnomedSubsumptionRules:
-    """GI_BLEED_SHOCK_SIGNS is written as '<< 131148009 |Bleeding|': haemoptysis is covered because the
+    """BLEED_SHOCK_SIGNS is written as '<< 131148009 |Bleeding|': haemoptysis is covered because the
     release files it under Bleeding, not because someone listed it."""
 
     @pytest.mark.parametrize("text", [
@@ -147,7 +147,7 @@ class TestSnomedSubsumptionRules:
     def test_bleeding_descendant_with_shock_sign_is_p1(self, assess, text):
         result = assess(text)
         assert result.priority.level == 1
-        assert "GI_BLEED_SHOCK_SIGNS" in {r.id for r in result.fired_rules}
+        assert "BLEED_SHOCK_SIGNS" in {r.id for r in result.fired_rules}
 
     def test_bleeding_without_shock_sign_stays_lower(self, assess):
         assert assess("coughing up a little blood").priority.level == 3

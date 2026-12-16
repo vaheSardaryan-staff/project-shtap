@@ -53,6 +53,8 @@ class Settings:
     semantic_threshold: Optional[float] = field(
         default_factory=lambda: float(os.environ["TRIAGE_SEMANTIC_THRESHOLD"])
         if os.environ.get("TRIAGE_SEMANTIC_THRESHOLD") else None)
+    # One-edit typo correction towards lexicon stems (app/nlp/spelling.py); off only for ablations.
+    spelling: bool = field(default_factory=lambda: _env_bool("TRIAGE_SPELLING", True))
     review_confidence_threshold: float = field(
         default_factory=lambda: _env_float("TRIAGE_REVIEW_CONFIDENCE", 0.75))
     emergency_number: str = field(default_factory=lambda: _env("TRIAGE_EMERGENCY_NUMBER", "103 / 112"))

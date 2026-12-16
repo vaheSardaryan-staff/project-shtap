@@ -15,7 +15,16 @@ from typing import Iterator
 
 import pytest
 
-playwright_api = pytest.importorskip("playwright.sync_api")
+# Locally a missing Playwright or frontend build skips the browser suite. In CI (GitHub Actions sets CI=true) both
+# fail instead, so the e2e job can never pass with nothing run; CI's backend job leaves tests/e2e out (--ignore).
+IN_CI = os.environ.get("CI", "").lower() in ("1", "true")
+
+try:
+    from playwright import sync_api as playwright_api
+except ImportError:
+    if IN_CI:
+        raise
+    pytest.skip("playwright not installed (make install-e2e)", allow_module_level=True)
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "frontend" / "dist" / "index.html"
@@ -37,7 +46,10 @@ def server() -> Iterator[str]:
         yield external.rstrip("/")
         return
     if not DIST.is_file():
-        pytest.skip("frontend not built (npm --prefix frontend run build)")
+        reason = "frontend not built (npm --prefix frontend run build)"
+        if IN_CI:
+            pytest.fail(reason, pytrace=False)
+        pytest.skip(reason)
     port = _free_port()
     db = Path(tempfile.mkdtemp(prefix="triage-e2e-")) / "e2e.db"
     env = {**os.environ,

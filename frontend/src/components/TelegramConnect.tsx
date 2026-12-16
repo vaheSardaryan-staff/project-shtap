@@ -1,5 +1,5 @@
-import { IconExternalLink } from "@tabler/icons-react";
-import { MPButton, MPDialog, MPDialogClose } from "material-plus-ui";
+import { IconClockX, IconExternalLink, IconRefresh } from "@tabler/icons-react";
+import { MPAlert, MPButton, MPDialog, MPDialogClose } from "material-plus-ui";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
@@ -22,6 +22,8 @@ export function TelegramConnect() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The one-time link lapses after 10 minutes: stop asking the server and offer a new one.
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -30,15 +32,16 @@ export function TelegramConnect() {
   }, []);
 
   useEffect(() => {
-    if (!open || !link) return;
+    if (!open || !link || expired) return;
+    const lapse = window.setTimeout(() => setExpired(true), Math.max(0, new Date(link.expires_at).getTime() - Date.now()));
     const id = window.setInterval(() => {
       api.telegramStatus().then((s) => {
         setStatus(s);
         if (s.linked) { setOpen(false); setLink(null); setQr(null); }
       }).catch(() => { /* try again on the next tick */ });
     }, CHECK_EVERY_MS);
-    return () => window.clearInterval(id);
-  }, [open, link]);
+    return () => { window.clearInterval(id); window.clearTimeout(lapse); };
+  }, [open, link, expired]);
 
   if (!status?.enabled || !status.can_link) return null;
 
@@ -47,8 +50,9 @@ export function TelegramConnect() {
     setError(null);
     try {
       const fresh = await api.telegramLink();
-      setLink(fresh);
       setQr(await QRCode.toDataURL(fresh.url, { margin: 1, width: 200, errorCorrectionLevel: "M" }));
+      setLink(fresh);
+      setExpired(false);
       setOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -85,11 +89,22 @@ export function TelegramConnect() {
           Connect Telegram
         </MPButton>
       )}
-      {error && <span className="xs text-danger" role="alert">{error}</span>}
+      {error && !open && <span className="xs text-danger" role="alert">{error}</span>}
       <MPDialog open={open} onOpenChange={setOpen} title="Connect Telegram" showClose
         description="Get alert pages on your phone, even when Shtap is not open."
         actions={<MPDialogClose render={<MPButton variant="text">Cancel</MPButton>} />}>
-        {link && (
+        {link && expired && (
+          <div className="tg-connect" data-testid="telegram-expired">
+            <MPAlert variant="outlined" icon={<IconClockX size={18} />} title="This link has expired">
+              One-time links work for 10 minutes. Get a new one and scan it again.
+            </MPAlert>
+            <MPButton variant="filled" startIcon={<IconRefresh size={16} />} onClick={() => void connect()} loading={busy}>
+              Get a new link
+            </MPButton>
+            {error && <span className="xs text-danger" role="alert">{error}</span>}
+          </div>
+        )}
+        {link && !expired && (
           <div className="tg-connect" data-testid="telegram-dialog">
             {qr && <img className="tg-qr" src={qr} alt="QR code of your one-time Telegram link" width={200} height={200} />}
             <ol className="tg-steps small">
