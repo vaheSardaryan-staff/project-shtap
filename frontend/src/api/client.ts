@@ -16,7 +16,6 @@ import type {
   TokenResponse,
   TriageRequest,
   TriageResponse,
-  User,
 } from "./types";
 
 export const API_PREFIX = "/api/v1";
@@ -75,6 +74,20 @@ export async function errorFromResponse(res: Response): Promise<ApiError> {
   return new ApiError(res.status, message, Number.isFinite(retry) && retry > 0 ? retry : undefined);
 }
 
+export type Failure = "offline" | "busy" | "invalid" | "notFound" | "other";
+
+/** What went wrong, for the patient pages: they word it in the patient's language, not in the English message. */
+export function failureOf(e: unknown): Failure {
+  if (!(e instanceof ApiError)) return "other";
+  switch (e.status) {
+    case 0: return "offline";
+    case 404: return "notFound";
+    case 422: return "invalid";
+    case 429: return "busy";
+    default: return "other";
+  }
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const url = path === "/health" ? path : API_PREFIX + path;
   let res: Response;
@@ -102,7 +115,6 @@ export const api = {
   /** POST so the reference stays out of URLs and logs. */
   track: (reference: string) => post<BookingProgress>("/bookings/track", { reference }),
   login: (username: string, password: string) => post<TokenResponse>("/auth/login", { username, password }),
-  me: () => request<User>("/auth/me"),
   alerts: () => request<Alert[]>("/alerts"),
   alertPolicy: () => request<AlertPolicy>("/alerts/policy"),
   acknowledge: (alertId: string, note?: string) =>
@@ -121,7 +133,6 @@ export const api = {
   staff: () => request<StaffMember[]>("/staff"),
   setDuty: (staffId: string, onDuty: boolean) =>
     patch<StaffMember>(`/staff/${encodeURIComponent(staffId)}`, { on_duty: onDuty }),
-  stats: () => request<Record<string, number>>("/stats"),
   concepts: (lang = "en") => request<Concept[]>(`/ontology/concepts?lang=${lang}`),
   rules: () => request<RulesResponse>("/rules"),
   audit: (limit = 200) => request<AuditEntry[]>(`/audit?limit=${limit}`),

@@ -43,20 +43,39 @@ export interface StreamOptions {
   onMessage: (msg: SseMessage) => void;
   onState: (state: ConnectionState) => void;
   onUnauthorized: () => void;
+  /** Reconnect when nothing (not even a keep-alive) arrives for this long. */
+  stallMs?: number;
 }
+
+/**
+ * The server sends a keep-alive comment every 15 s. Three missed in a row means the connection is dead even if
+ * the socket looks open (a laptop waking from sleep, a dropped Wi-Fi): reconnect instead of showing "Live".
+ */
+export const STALL_MS = 45_000;
 
 /** Returns a function that closes the stream. */
 export function openEventStream(opts: StreamOptions): () => void {
   const controller = new AbortController();
+  const stallMs = opts.stallMs ?? STALL_MS;
   let attempt = 0;
 
   const run = async (): Promise<void> => {
+    opts.onState("connecting");
     while (!controller.signal.aborted) {
-      opts.onState(attempt === 0 ? "connecting" : "reconnecting");
+      // One controller per connection: the watchdog drops this connection, closing the stream drops them all.
+      const conn = new AbortController();
+      const drop = () => conn.abort();
+      controller.signal.addEventListener("abort", drop);
+      let watchdog: ReturnType<typeof setTimeout> | undefined;
+      const alive = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(drop, stallMs);
+      };
       try {
+        alive();   // also covers a server that never answers the request
         const res = await fetch(opts.url, {
           headers: { Accept: "text/event-stream", ...opts.headers() },
-          signal: controller.signal,
+          signal: conn.signal,
         });
         if (res.status === 401) {
           opts.onUnauthorized();
@@ -68,6 +87,7 @@ export function openEventStream(opts: StreamOptions): () => void {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          alive();
           for (const msg of parser.push(value)) {
             if (msg.event === "ready") {
               attempt = 0;
@@ -78,8 +98,13 @@ export function openEventStream(opts: StreamOptions): () => void {
         }
       } catch {
         if (controller.signal.aborted) break;
+      } finally {
+        clearTimeout(watchdog);
+        controller.signal.removeEventListener("abort", drop);
       }
       attempt += 1;
+      // Said at once, not after the back-off: the list is no longer live from this moment.
+      opts.onState("reconnecting");
       const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
       await new Promise((r) => setTimeout(r, delay));
     }

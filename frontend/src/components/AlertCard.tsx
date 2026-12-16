@@ -9,15 +9,17 @@ import { formatAge } from "../i18n/age";
 import { CONFLICT_TEXT } from "../i18n/patient";
 import { humanize, PRIORITY_LEVEL } from "../theme/theme";
 import { PriorityBadge } from "./Priority";
-import { Tag } from "./ui";
+import { shortName, Tag } from "./ui";
 
-function useNow(intervalMs: number): number {
+/** The current time, ticking every `intervalMs`; with `null` no timer runs and each render reads the clock. */
+function useNow(intervalMs: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (intervalMs === null) return;
     const id = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(id);
   }, [intervalMs]);
-  return now;
+  return intervalMs === null ? Date.now() : now;
 }
 
 export function relativeTime(iso: string, now: number): string {
@@ -167,14 +169,12 @@ interface Props {
   onResolve?: (alert: Alert, outcome: Outcome, note: string, safetyNet: boolean) => Promise<void>;
 }
 
-/** "Dr. L. Sargsyan (Senior on-call)" → "Dr. L. Sargsyan": the role is on the roster already. */
-const short = (name: string) => name.replace(/ \(.*\)/, "");
-
 export function AlertCard({
   alert, staff, canAcknowledge, isMine, fresh, spotlight, position, timeouts, minAttempts = MIN_CONTACT_ATTEMPTS,
   onAcknowledge, onAttempt, onResolve,
 }: Props) {
-  const now = useNow(1000);
+  // A resolved card has no countdown: only waiting and in-progress cards tick every second.
+  const now = useNow(alert.status === "RESOLVED" ? null : 1000);
   const [note, setNote] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState<null | "ack" | "attempt" | "resolve">(null);
@@ -183,7 +183,7 @@ export function AlertCard({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [outcomeNote, setOutcomeNote] = useState("");
   const [safetyNet, setSafetyNet] = useState(false);
-  const name = (id: string | null) => (id ? short(staff.get(id)?.name ?? id) : "—");
+  const name = (id: string | null) => (id ? shortName(staff.get(id)?.name ?? id) : "—");
   const resolved = alert.status === "RESOLVED";
   const inProgress = alert.status === "ACKNOWLEDGED";
   const done = inProgress || resolved;

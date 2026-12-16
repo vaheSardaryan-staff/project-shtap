@@ -22,12 +22,15 @@ export function applyStoredScheme(): void {
   if (s) document.documentElement.dataset.mpScheme = s;
 }
 
+/** The scheme chosen with the toggle, if any. The attribute holds it even when storage is blocked. */
+const chosen = (): boolean => Boolean(document.documentElement.dataset.mpScheme);
+
 export function useScheme(): [Scheme, () => void] {
   const [scheme, setScheme] = useState<Scheme>(() => stored() ?? system());
   useEffect(() => {
-    if (stored()) return;
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-    const onChange = () => setScheme(system());
+    // After a choice the page no longer follows the OS, so neither may the toggle's label.
+    const onChange = () => { if (!chosen()) setScheme(system()); };
     mq?.addEventListener("change", onChange);
     return () => mq?.removeEventListener("change", onChange);
   }, []);

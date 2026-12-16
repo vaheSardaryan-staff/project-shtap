@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { Button, TextInput } from "../components/form";
 import { Tag } from "../components/ui";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 const DEMO_USERS = [
   ["dr.grigoryan", "ED physician", "physician"],
@@ -14,6 +15,7 @@ const DEMO_USERS = [
 ] as const;
 
 export function LoginPage() {
+  usePageMeta("Staff sign in · Shtap");
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -71,7 +73,7 @@ export function LoginPage() {
       </MPCard>
       <MPCard variant="filled">
         <h2 style={{ fontSize: 16 }}>Demo accounts</h2>
-        <p className="small muted" style={{ margin: "4px 0 16px" }}>Seeded in development only, refused in production. Password <code>demo1234</code>. Click one to fill the form.</p>
+        <p className="small muted" style={{ margin: "4px 0 16px" }}>Demo accounts for this public demo. Password <code>demo1234</code>. Click one to fill the form.</p>
         <div className="stack">
           {DEMO_USERS.map(([u, role, kind]) => (
             <div key={u} className="row between">

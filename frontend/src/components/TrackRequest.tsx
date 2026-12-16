@@ -1,10 +1,11 @@
 import { IconAlertCircle, IconCheck, IconHash, IconListSearch, IconPhoneCall, IconRefresh, IconSearch } from "@tabler/icons-react";
-import { MPAlert, MPButton, MPDialog, MPDialogClose, MPTextField } from "material-plus-ui";
+import { MPAlert, MPButton, MPDialog, MPDialogClose } from "material-plus-ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api/client";
+import { api, failureOf } from "../api/client";
 import type { BookingProgress, Lang } from "../api/types";
-import { browserLang, RESULT_TEXT, t } from "../i18n/patient";
+import { browserLang, LOCALE, RESULT_TEXT, t } from "../i18n/patient";
 import { ESCALATED_TEXT, HEADLINE, ROLE, STEP_NOW, STEP_TITLE, TRACK } from "../i18n/track";
+import { TextInput } from "./form";
 import { LevelBadge } from "./Priority";
 import { usePhone } from "./ui";
 
@@ -12,7 +13,6 @@ const STORAGE_KEY = "shtap.lastReference";
 const LANG_KEY = "shtap.lastReferenceLang";
 /** While a request is still moving, the open dialog re-checks it this often (the public rate limit is 30/min). */
 const REFRESH_MS = 20_000;
-const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
 
 /**
  * Remembered on this device only, so "Check my request" can open straight on the last one, in the language
@@ -20,9 +20,11 @@ const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
  */
 export function rememberReference(reference: string, lang?: Lang): void {
   try {
+    const same = localStorage.getItem(STORAGE_KEY) === reference;
     localStorage.setItem(STORAGE_KEY, reference);
     if (lang) localStorage.setItem(LANG_KEY, lang);
-    else localStorage.removeItem(LANG_KEY);
+    // A lookup does not know the language: keep the one stored with this reference, forget it for another.
+    else if (!same) localStorage.removeItem(LANG_KEY);
   } catch {
     /* storage blocked (private mode): the patient types the number instead */
   }
@@ -89,15 +91,10 @@ export function TrackButton() {
 
 type Failure = "format" | "notFound" | "busy" | "offline" | "other";
 
-function failureOf(e: unknown): Failure {
-  if (!(e instanceof ApiError)) return "other";
-  switch (e.status) {
-    case 404: return "notFound";
-    case 422: return "format";
-    case 429: return "busy";
-    case 0: return "offline";
-    default: return "other";
-  }
+/** A 422 here can only be the reference itself. */
+function trackFailure(e: unknown): Failure {
+  const f = failureOf(e);
+  return f === "invalid" ? "format" : f;
 }
 
 function TrackDialog({ open, initial, lang, onOpenChange }: {
@@ -128,7 +125,7 @@ function TrackDialog({ open, initial, lang, onOpenChange }: {
     } catch (e) {
       if (id !== latest.current || quiet) return;
       setProgress(null);
-      setFailure(failureOf(e));
+      setFailure(trackFailure(e));
     } finally {
       if (id === latest.current) setBusy(false);
     }
@@ -138,6 +135,12 @@ function TrackDialog({ open, initial, lang, onOpenChange }: {
   useEffect(() => {
     if (open && initial) void lookup(initial);
   }, [open, initial, lookup]);
+
+  // The Check status button is gone once the status is shown: take focus to its headline, which is then read out.
+  const shown = progress !== null;
+  useEffect(() => {
+    if (shown) document.getElementById("track-title")?.focus();
+  }, [shown]);
 
   const moving = progress && progress.stage !== "complete" ? progress.reference : null;
   useEffect(() => {
@@ -158,8 +161,8 @@ function TrackDialog({ open, initial, lang, onOpenChange }: {
   };
 
   return (
-    <MPDialog open={open} onOpenChange={onOpenChange} locale={lang} title={TRACK.title[lang]} showClose size="md" width={600}
-      fullScreen={phone} dividers
+    <MPDialog open={open} onOpenChange={onOpenChange} locale={lang} title={TRACK.title[lang]} showClose closeLabel={t("close", lang)}
+      size="md" width={600} fullScreen={phone} dividers
       actions={progress ? (
         <>
           <MPButton variant="text" onClick={startOver}>{TRACK.another[lang]}</MPButton>
@@ -168,7 +171,8 @@ function TrackDialog({ open, initial, lang, onOpenChange }: {
       ) : (
         <>
           <MPDialogClose render={<MPButton variant="text">{t("close", lang)}</MPButton>} />
-          <MPButton variant="filled" startIcon={<IconSearch size={18} />} loading={busy} disabled={!reference.trim()} onClick={submit}>
+          <MPButton variant="filled" startIcon={<IconSearch size={18} />} loading={busy} loadingLabel={t("loading", lang)}
+            disabled={!reference.trim()} onClick={submit}>
             {TRACK.check[lang]}
           </MPButton>
         </>
@@ -177,11 +181,11 @@ function TrackDialog({ open, initial, lang, onOpenChange }: {
         <TrackResult progress={progress} lang={lang} checkedAt={checkedAt} busy={busy}
           onRefresh={() => void lookup(progress.reference)} />
       ) : (
-        <form className="stack" style={{ ["--gap" as string]: "14px" }} noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <form className="f-form" lang={lang} noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <p className="small">{TRACK.intro[lang]}</p>
-          <MPTextField id="track-reference" label={TRACK.label[lang]} placeholder="BKG-1A2B3C4D5E6F" value={reference}
-            onChange={setReference} onSubmit={submit} startIcon={<IconHash size={16} />} fullWidth maxLength={40} autoComplete="off"
-            errorMessage={failure === "format" ? TRACK.format[lang] : undefined} />
+          <TextInput id="track-reference" label={TRACK.label[lang]} placeholder="BKG-1A2B3C4D5E6F" value={reference}
+            onChange={setReference} onEnter={submit} icon={<IconHash size={18} />} maxLength={40} autoComplete="off"
+            autoCapitalize="characters" spellCheck={false} error={failure === "format" ? TRACK.format[lang] : undefined} />
           {failure && failure !== "format" && (
             <MPAlert color="error" variant="tonal" icon={<IconAlertCircle size={18} />} role="alert">{TRACK[failure][lang]}</MPAlert>
           )}
@@ -218,11 +222,11 @@ export function TrackResult({ progress: p, lang, checkedAt, busy, onRefresh }: {
   };
 
   return (
-    <div className="stack" style={{ ["--gap" as string]: "18px" }} data-testid="track-result" data-stage={p.stage}>
+    <div className="stack" style={{ ["--gap" as string]: "18px" }} lang={lang} data-testid="track-result" data-stage={p.stage}>
       <div className="track-head" data-level={p.triage_level}>
-        <LevelBadge level={p.triage_level} size={40} />
+        <LevelBadge level={p.triage_level} size={40} lang={lang} />
         <div className="stack" style={{ ["--gap" as string]: "4px", minWidth: 0 }}>
-          <h3 className="track-title">{head.title[lang]}</h3>
+          <h3 id="track-title" className="track-title" tabIndex={-1}>{head.title[lang]}</h3>
           <p className="small">{head.text[lang]}</p>
         </div>
       </div>
@@ -260,7 +264,8 @@ export function TrackResult({ progress: p, lang, checkedAt, busy, onRefresh }: {
           {checkedAt && (
             <span>{TRACK.updated[lang]} {checkedAt.toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" })}</span>
           )}
-          <button type="button" className="link-btn track-refresh" onClick={onRefresh} disabled={busy}>
+          {/* aria-disabled, not disabled: a disabled button drops the keyboard focus while it refreshes. */}
+          <button type="button" className="link-btn track-refresh" onClick={busy ? undefined : onRefresh} aria-disabled={busy || undefined}>
             <IconRefresh size={14} aria-hidden />{TRACK.refresh[lang]}
           </button>
         </span>

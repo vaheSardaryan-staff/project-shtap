@@ -135,6 +135,28 @@ describe("desktop alerts", () => {
     vi.unstubAllGlobals();
   });
 
+  it("a browser that refuses to construct a notification (Android Chrome) does not break the page", async () => {
+    const Throwing = Object.assign(function Notification() { throw new TypeError("Illegal constructor"); }, {
+      permission: "granted" as NotificationPermission,
+      requestPermission: vi.fn(async () => "granted" as NotificationPermission),
+    });
+    vi.stubGlobal("Notification", Throwing);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const { result } = renderHook(() => useDesktopAlerts());
+    await act(() => result.current.enableDesktop(true));
+    expect(() => act(() => result.current.announce({ alert_id: "a", priority: "CRITICAL" }))).not.toThrow();
+    hidden.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not claim sound works after a reload until the page has been clicked", () => {
+    localStorage.setItem("shtap.alerts.sound", "on");
+    const { result } = renderHook(() => useDesktopAlerts());
+    expect(result.current.sound).toBe(true);
+    expect(result.current.audible).toBe(false);                   // the dashboard says it is muted by the browser
+    localStorage.clear();
+  });
+
   it("a refused permission leaves desktop alerts off", async () => {
     const Denied = Object.assign(function Notification() { /* never constructed */ }, {
       permission: "default" as NotificationPermission,

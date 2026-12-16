@@ -62,15 +62,10 @@ export function useDesktopAlerts() {
   const [permission, setPermission] = useState<DesktopPermission>(supported ? Notification.permission : "unsupported");
   const [desktop, setDesktop] = useState(() => supported && Notification.permission === "granted" && remembered(DESKTOP_KEY));
   const [sound, setSound] = useState(() => remembered(SOUND_KEY));
+  // Browsers keep a page silent until the user clicks or types on it, so after a reload a remembered "on" cannot
+  // play yet: the page says so instead of pretending.
+  const [audible, setAudible] = useState(false);
   const audio = useRef<AudioContext | null>(null);
-
-  // After a reload the browser keeps audio locked until the first click: unlock it then.
-  useEffect(() => {
-    if (!sound) return;
-    const unlock = () => { void audio.current?.resume(); };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    return () => window.removeEventListener("pointerdown", unlock);
-  }, [sound]);
 
   const context = useCallback((): AudioContext | null => {
     if (audio.current) return audio.current;
@@ -79,14 +74,32 @@ export function useDesktopAlerts() {
     return audio.current;
   }, []);
 
+  /** Inside a click or key press: the only moment a browser lets a page start its audio. */
+  const unlock = useCallback(() => {
+    const ctx = context();
+    if (!ctx) return;
+    void ctx.resume().then(() => setAudible(ctx.state === "running"), () => undefined);
+  }, [context]);
+
+  useEffect(() => {
+    if (!sound || audible) return;
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [sound, audible, unlock]);
+
   const enableSound = useCallback((on: boolean) => {
     setSound(on);
     remember(SOUND_KEY, on);
     if (on) {
-      const ctx = context();   // created inside the click, so the browser lets it play
-      if (ctx) { void ctx.resume(); beep(ctx, "HIGH"); }
+      unlock();
+      const ctx = context();
+      if (ctx) beep(ctx, "HIGH");
     }
-  }, [context]);
+  }, [context, unlock]);
 
   const enableDesktop = useCallback(async (on: boolean) => {
     if (!supported) return;
@@ -108,10 +121,14 @@ export function useDesktopAlerts() {
     }
     if (desktop && supported && document.visibilityState === "hidden") {
       const { title, body } = notificationText(alert.priority);
-      const n = new Notification(title, { body, tag: alert.alert_id, requireInteraction: alert.priority === "CRITICAL" });
-      n.onclick = () => { window.focus(); n.close(); };
+      try {
+        const n = new Notification(title, { body, tag: alert.alert_id, requireInteraction: alert.priority === "CRITICAL" });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch {
+        /* Android Chrome allows notifications only from a service worker: the toast and the sound still come */
+      }
     }
   }, [sound, desktop, supported, context]);
 
-  return { supported, permission, desktop, sound, enableDesktop, enableSound, announce };
+  return { supported, permission, desktop, sound, audible, enableDesktop, enableSound, announce };
 }

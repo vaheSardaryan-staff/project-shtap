@@ -3,22 +3,37 @@ import { MPBox, MPSelect, MPTab, MPTable, MPTabPanel, MPTabs, MPTextField } from
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Concept, Lang, Level, RulesResponse } from "../api/types";
-import { PageHead, Tag, type Tone } from "../components/ui";
+import { LEVEL_TONE, PageHead, Tag } from "../components/ui";
+import { usePageMeta } from "../hooks/usePageMeta";
 import { humanize } from "../theme/theme";
 
-const FLOOR_TONE: Record<number, Tone> = { 1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue" };
 const acuityLevel = (w: number): Level => (w >= 70 ? 1 : w >= 40 ? 2 : 4);
 
 export function KnowledgePage() {
-  const [concepts, setConcepts] = useState<Concept[]>([]);
+  usePageMeta("Knowledge base · Shtap");
+  // Kept with the language they are in: until the chosen language's terms arrive, the table says it is loading.
+  const [loadedConcepts, setLoadedConcepts] = useState<{ lang: Lang; items: Concept[] } | null>(null);
   const [rules, setRules] = useState<RulesResponse | null>(null);
   const [lang, setLang] = useState<Lang>("en");
   const [query, setQuery] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [conceptsError, setConceptsError] = useState<{ lang: Lang; message: string } | null>(null);
+  const [rulesError, setRulesError] = useState<string | null>(null);
 
-  useEffect(() => { api.concepts(lang).then(setConcepts, (e: Error) => setError(e.message)); }, [lang]);
-  useEffect(() => { api.rules().then(setRules, (e: Error) => setError(e.message)); }, []);
+  useEffect(() => {
+    let current = true;   // a quick switch of language: only the last one chosen may fill the table
+    api.concepts(lang).then(
+      (items) => { if (current) { setLoadedConcepts({ lang, items }); setConceptsError(null); } },
+      (e: Error) => { if (current) setConceptsError({ lang, message: e.message }); },
+    );
+    return () => { current = false; };
+  }, [lang]);
+  useEffect(() => {
+    api.rules().then((r) => { setRules(r); setRulesError(null); }, (e: Error) => setRulesError(e.message));
+  }, []);
 
+  const concepts = useMemo(() => (loadedConcepts?.lang === lang ? loadedConcepts.items : []), [loadedConcepts, lang]);
+  const conceptsFailed = conceptsError?.lang === lang ? conceptsError.message : null;
+  const conceptsLoading = loadedConcepts?.lang !== lang && !conceptsFailed;
   const q = query.trim().toLowerCase();
   const filteredConcepts = useMemo(() => concepts
     .filter((c) => !q || [c.sctid, c.key, c.fsn, c.body_system, ...Object.values(c.terms), ...c.is_a.map((p) => p.term)]
@@ -45,7 +60,8 @@ export function KnowledgePage() {
             items={[{ value: "en", label: "English terms" }, { value: "ru", label: "Русские термины" }, { value: "hy", label: "Հայերեն տերմիններ" }]} />
         </div>
       </div>
-      {error && <p className="text-danger">{error}</p>}
+      {conceptsFailed && <p className="text-danger" role="alert">Concepts could not be loaded: {conceptsFailed}</p>}
+      {rulesError && <p className="text-danger" role="alert">Rules could not be loaded: {rulesError}</p>}
       <MPBox padded={false}>
         <MPTabs defaultValue="concepts" aria-label="Knowledge base sections">
           <MPTab value="concepts" icon={<IconBook2 size={16} />}>Concepts <Tag tone="brand" small>{filteredConcepts.length}</Tag></MPTab>
@@ -53,6 +69,7 @@ export function KnowledgePage() {
           <MPTabPanel value="concepts">
             <div className="scroll-x" style={{ padding: 16 }}>
               <MPTable striped hoverable size="sm" items={filteredConcepts} getRowKey={(c) => c.key} style={{ minWidth: 880 }}
+                aria-busy={conceptsLoading || undefined} empty={conceptsLoading ? "Loading concepts…" : "No matching concepts"}
                 headers={[
                   { key: "sctid", label: "SCTID", render: (c) => <code className="sctid">{c.sctid}</code> },
                   { key: "term", label: "Term", render: (c) => <span className="semibold">{c.term}</span> },
@@ -74,12 +91,14 @@ export function KnowledgePage() {
           </MPTabPanel>
           <MPTabPanel value="rules">
             <div style={{ padding: "0 16px 8px" }}>
+              {!rules && !rulesError && <p className="small muted" role="status" style={{ padding: "12px 0" }}>Loading rules…</p>}
+              {rules && filteredRules.length === 0 && <p className="small muted" style={{ padding: "12px 0" }}>No matching rules</p>}
               {filteredRules.map((r) => (
                 <div key={r.id} className="rule-item">
                   <div className="row" style={{ ["--gap" as string]: "6px", marginBottom: 4 }}>
                     <span className="semibold">{r.title}</span>
                     <Tag outline>{humanize(r.category)}</Tag>
-                    {r.floor && <Tag tone={FLOOR_TONE[r.floor]}>at least P{r.floor}</Tag>}
+                    {r.floor && <Tag tone={LEVEL_TONE[r.floor]}>at least P{r.floor}</Tag>}
                     {r.add > 0 && <Tag tone="orange">+{r.add}</Tag>}
                     {r.flags.map((f) => <Tag key={f} tone="brand">{humanize(f)}</Tag>)}
                   </div>
