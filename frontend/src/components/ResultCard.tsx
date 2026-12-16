@@ -6,8 +6,8 @@ import { MPAccordion, MPAccordionItem, MPButton, MPIconButton } from "material-p
 import { useState } from "react";
 import type { BookingResponse, Lang, Level, TriageResponse } from "../api/types";
 import {
-  CHECK_URGENT_FACTS, CONDITION_LABEL, CONFLICT_TEXT, DETAIL_TEXT, LEVEL_TEXT, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT, REVIEW_REASON, t,
-  UNDETERMINED, URGENT_CHECK,
+  CHECK_URGENT_FACTS, CONDITION_LABEL, CONFLICT_TEXT, DETAIL_TEXT, LEVEL_TEXT, LOCALE, NEXT_STEPS, NOT_UNDERSTOOD, OUTCOME, RESULT_TEXT,
+  REVIEW_REASON, t, UNDETERMINED, URGENT_CHECK,
 } from "../i18n/patient";
 import { formatAge } from "../i18n/age";
 import { REASONING } from "../i18n/reasoning";
@@ -15,6 +15,7 @@ import { TRACK } from "../i18n/track";
 import { FindingList } from "./FindingList";
 import { HighlightedText } from "./HighlightedText";
 import { PipelineSteps } from "./PipelineSteps";
+import { withPhoneLinks } from "./Landing";
 import { LevelBadge } from "./Priority";
 import { ReasoningPanel } from "./ReasoningPanel";
 
@@ -28,8 +29,6 @@ const OUTCOME_STYLE: Record<Exclude<OutcomeKey, "CHECK">, { icon: typeof IconBol
   FAST_TRACKED: { icon: IconBolt, level: 3 },
   CONFIRMED: { icon: IconCalendarCheck, level: 4 },
 };
-
-const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
 
 interface Props {
   result: TriageResponse;
@@ -125,7 +124,8 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
         <div className="row nowrap top" style={{ ["--gap" as string]: "12px" }}>
           <style.icon size={26} className="verdict-icon" aria-hidden />
           <div className="stack" style={{ ["--gap" as string]: "6px", minWidth: 0 }}>
-            <h3 style={{ fontSize: 20 }}>{title}</h3>
+            {/* Focus lands here once a request is sent, so a screen reader reads the outcome (the Send button is gone). */}
+            <h3 id="result-outcome" tabIndex={-1} style={{ fontSize: 20 }}>{title}</h3>
             {!urgentCheck && <p className="small semibold">{facts}</p>}
             {advice && <p className="semibold" data-testid="advice">{advice}</p>}
             {urgentCheck && <p className="small semibold">{facts}</p>}
@@ -136,6 +136,14 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
           </div>
         </div>
       </div>
+
+      {/* Before anything is booked: what to do now, and what "Request appointment" will really do at this level. */}
+      {key === "CHECK" && !notUnderstood && (
+        <section className="next-steps" aria-labelledby="next-steps-title" data-testid="next-steps">
+          <h4 id="next-steps-title">{NEXT_STEPS.title[lang]}</h4>
+          <ol>{NEXT_STEPS.steps[p.level][lang].map((s) => <li key={s}>{withPhoneLinks(s)}</li>)}</ol>
+        </section>
+      )}
 
       {booking && <ReferenceBox reference={booking.booking_id} lang={lang} onTrack={onTrack} />}
 
@@ -150,7 +158,7 @@ export function ResultCard({ result, booking, lang, onTrack }: Props) {
           </div>
         ) : (
           <div className="row nowrap" style={{ ["--gap" as string]: "12px" }}>
-            <LevelBadge level={p.level} size={36} />
+            <LevelBadge level={p.level} size={36} lang={lang} />
             <div style={{ minWidth: 0 }}>
               <p className="small"><span className="muted">{RESULT_TEXT.urgency[lang]}: </span><b>{level.title[lang]}</b></p>
               {onHold && <p className="small muted">{RESULT_TEXT.provisional[lang]}</p>}

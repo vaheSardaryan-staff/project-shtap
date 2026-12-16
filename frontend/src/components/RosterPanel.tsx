@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { StaffMember, User } from "../api/types";
 import { MAX_REMINDERS, TIMEOUT_S, windowChip, type Timeouts } from "./AlertCard";
 import { initials } from "./Layout";
-import { Tag } from "./ui";
+import { shortName, Tag } from "./ui";
 
 /** The on-call chain, one rank per step. An alert climbs it until someone acknowledges. */
 const STEP: Record<number, { title: string; note: string }> = {
@@ -15,7 +15,7 @@ const STEP: Record<number, { title: string; note: string }> = {
 };
 
 /** The step already says "nurses" or "physicians", so the name drops the title and the role in brackets. */
-const shortName = (name: string) => name.replace(/ \(.*\)/, "").replace(/^Triage Nurse /, "");
+const rosterName = (name: string) => shortName(name).replace(/^Triage Nurse /, "");
 
 interface Props {
   roster: StaffMember[];
@@ -74,7 +74,7 @@ export function RosterPanel({ roster, user, onChange, timeouts = TIMEOUT_S, maxR
                       <span className="avatar-initials" data-on={m.on_duty} aria-hidden>{initials(m.name)}</span>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="row nowrap" style={{ ["--gap" as string]: "4px" }}>
-                          <span className="small semibold s-truncate">{shortName(m.name)}</span>
+                          <span className="small semibold s-truncate">{rosterName(m.name)}</span>
                           {me && <Tag tone="brand" small>you</Tag>}
                         </div>
                         <span className="xs muted">Speaks {m.languages.map((l) => l.toUpperCase()).join(", ")}</span>

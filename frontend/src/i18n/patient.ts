@@ -46,7 +46,8 @@ const STRINGS = {
     ru: "Симптомы не распознаны. Опишите, что вы чувствуете: боль, температура, дыхание…",
     hy: "Ախտանիշներ չեն ճանաչվել։ Նկարագրեք ինչ եք զգում՝ ցավ, ջերմություն, շնչառություն…",
   },
-  emergency: { en: "In an emergency call", ru: "В экстренной ситуации звоните", hy: "Շտապ դեպքում զանգահարեք" },
+  /** The spinner's name on a busy button. */
+  loading: { en: "Loading", ru: "Загрузка", hy: "Բեռնվում է" },
 } as const;
 
 export type StringKey = keyof typeof STRINGS;
@@ -64,6 +65,9 @@ export function browserLang(): Lang {
   }
   return "en";
 }
+
+/** Dates and times in each language's own format. */
+export const LOCALE: Record<Lang, string> = { en: "en-GB", ru: "ru-RU", hy: "hy-AM" };
 
 export const EXAMPLES: { label: Record<Lang, string>; text: string }[] = [
   { label: { en: "Chest pain", ru: "Боль в груди", hy: "Կրծքի ցավ" }, text: "Կուրծքս ուժեղ ցավում է, տալիս է ձախ ձեռքիս, սառը քրտինք է գալիս" },
@@ -86,9 +90,9 @@ export const OUTCOME: Record<"CHECK" | "CONFIRMED" | "FAST_TRACKED" | "PENDING_N
   CHECK: {
     title: { en: "Advice only: nothing was booked", ru: "Только совет: запись не создана", hy: "Միայն խորհուրդ․ հերթագրում չի կատարվել" },
     facts: {
-      en: "Staff were not notified. To ask for an appointment, use “Request appointment”.",
-      ru: "Персонал не уведомлён. Чтобы записаться, нажмите «Записаться на приём».",
-      hy: "Անձնակազմը տեղեկացված չէ։ Հերթագրվելու համար սեղմեք «Հերթագրվել»։",
+      en: "Staff have not been notified. What happens next is explained below.",
+      ru: "Персонал не уведомлён. Что будет дальше, написано ниже.",
+      hy: "Անձնակազմը տեղեկացված չէ։ Ինչ կլինի հետո՝ գրված է ստորև։",
     },
   },
   CONFIRMED: {
@@ -199,7 +203,7 @@ export const RESULT_TEXT = {
     hy: "Արդյունքը հաշվի է առնում ավելի շտապ տարբերակը, իսկ հերթագրվելիս տվյալները կստուգի բուժքույրը։",
   },
   temperatureValue: { en: "Temperature", ru: "Температура", hy: "Ջերմաստիճան" },
-  target: { en: "Clinical target: seen", ru: "Клиническая цель: осмотр", hy: "Կլինիկական նպատակ․ զննում" },
+  target: { en: "Usually seen", ru: "Обычно осмотр", hy: "Սովորաբար զննում" },
   provisional: {
     en: "Provisional: not yet assessed by a nurse",
     ru: "Предварительно: ещё не оценено медсестрой",
@@ -212,9 +216,9 @@ export const RESULT_TEXT = {
   humanCheck: { en: "Needs a human check:", ru: "Нужна проверка специалистом:", hy: "Անհրաժեշտ է մասնագետի ստուգում․" },
   previous: { en: "Previous assessment", ru: "Предыдущая оценка", hy: "Նախորդ գնահատում" },
   previousEdited: {
-    en: "This result is for earlier text. Submit again to update it.",
-    ru: "Этот результат относится к прежнему тексту. Отправьте ещё раз, чтобы обновить.",
-    hy: "Այս արդյունքը նախորդ տեքստի համար է։ Թարմացնելու համար ուղարկեք կրկին։",
+    en: "The description or patient details have changed since this result. Check urgency again to update it.",
+    ru: "После этой оценки описание или данные пациента изменились. Проверьте срочность ещё раз, чтобы обновить её.",
+    hy: "Այս գնահատումից հետո նկարագրությունը կամ հիվանդի տվյալները փոխվել են։ Թարմացնելու համար կրկին ստուգեք շտապությունը։",
   },
   previousFailed: {
     en: "The last request failed, so this result is from an earlier request.",
@@ -239,6 +243,10 @@ export const MODIFIER_TEXT: Record<string, L3> = {
   high_energy: { en: "high-energy", ru: "высокоэнергетическая", hy: "բարձր էներգիայի" },
   vte_risk: { en: "after hospital, surgery or immobility", ru: "после больницы, операции или неподвижности", hy: "հիվանդանոցից, վիրահատությունից կամ անշարժությունից հետո" },
   malaria_risk: { en: "possible malaria exposure", ru: "возможный контакт с малярией", hy: "մալարիայի հնարավոր վտանգ" },
+  // Lexicon 2.6.
+  worst_ever: { en: "worst ever", ru: "сильнейшая в жизни", hy: "կյանքում ամենաուժեղ" },
+  uncontrolled: { en: "won't stop", ru: "не останавливается", hy: "չի դադարում" },
+  allergen_exposure: { en: "after a sting or allergen", ru: "после укуса или аллергена", hy: "խայթոցից կամ ալերգենից հետո" },
 };
 
 export const FINDING_TEXT = {
@@ -265,6 +273,66 @@ export const REVIEW_REASON: Record<string, L3> = {
 };
 
 /** Check-only results at P1/P2 lead with the instruction itself; no prompt to book. */
+/**
+ * "What happens next" on a check-only result: what to do now and what "Request appointment" really does at this
+ * level (booking.py: P1 stopped + CRITICAL alert, P2 paused + call-back; urgent levels lead with getting help, not booking; P3 same-day slot in ~30 min + staff
+ * notice, P4 GP slot ~3 h ahead, P5 routine or video visit from tomorrow). {103} and {112} become call links.
+ */
+export const NEXT_STEPS: { title: L3; steps: Record<1 | 2 | 3 | 4 | 5, Record<Lang, string[]>> } = {
+  title: { en: "What happens next", ru: "Что будет дальше", hy: "Ինչ կլինի հետո" },
+  steps: {
+    1: {
+      en: ["Call {103} or {112} now. Don't wait for the clinic.",
+        "If you send a request anyway, the booking is stopped and the doctor on duty is alerted at once."],
+      ru: ["Позвоните {103} или {112} прямо сейчас. Не ждите клинику.",
+        "Если вы всё же отправите запрос, запись будет остановлена, а дежурный врач сразу получит сигнал."],
+      hy: ["Զանգահարեք {103} կամ {112} հենց հիմա։ Մի սպասեք կլինիկային։",
+        "Եթե այնուամենայնիվ հայտ ուղարկեք, հերթագրումը կդադարեցվի, և հերթապահ բժիշկն անմիջապես ահազանգ կստանա։"],
+    },
+    2: {
+      en: ["Get medical help now: call {103} or {112}, or go to the nearest emergency department.",
+        "If you send a request here, no time slot is booked: the clinic is alerted and a clinician calls you back, usually within 10 minutes. Keep your phone nearby."],
+      ru: ["Обратитесь за помощью сейчас: позвоните {103} или {112} или поезжайте в ближайшее приёмное отделение.",
+        "Если вы отправите запрос здесь, время не назначается: клиника получает сигнал, и медик перезвонит вам, обычно в течение 10 минут. Держите телефон рядом."],
+      hy: ["Դիմեք օգնության հիմա․ զանգահարեք {103} կամ {112} կամ գնացեք մոտակա հիվանդանոցի ընդունարան։",
+        "Եթե այստեղ հայտ ուղարկեք, ժամ չի նշանակվում․ կլինիկան ահազանգ է ստանում, և բուժաշխատողը հետ է զանգում, սովորաբար 10 րոպեի ընթացքում։ Հեռախոսը մոտ պահեք։"],
+    },
+    3: {
+      en: ["Press “Request appointment” and leave your phone number.",
+        "You get a same-day slot with a doctor, about 30 minutes from now, and the clinic staff are told you are coming.",
+        "If it gets worse while you wait, call {103} or {112}."],
+      ru: ["Нажмите «Записаться на приём» и оставьте номер телефона.",
+        "Вы получите приём у врача сегодня, примерно через 30 минут, а персонал клиники будет предупреждён.",
+        "Если, пока вы ждёте, станет хуже, звоните {103} или {112}."],
+      hy: ["Սեղմեք «Հերթագրվել» և թողեք ձեր հեռախոսահամարը։",
+        "Կստանաք նույն օրվա ընդունելություն բժշկի մոտ՝ մոտ 30 րոպեից, և կլինիկայի անձնակազմը կտեղեկացվի։",
+        "Եթե սպասելիս վատանա, զանգահարեք {103} կամ {112}։"],
+    },
+    4: {
+      en: ["Press “Request appointment” and leave your phone number.",
+        "You get a regular appointment with a GP, suggested for a few hours from now, and a reference number to check your request. No one is alerted.",
+        "If it gets worse, check again or call {103} or {112}."],
+      ru: ["Нажмите «Записаться на приём» и оставьте номер телефона.",
+        "Вы получите обычный приём у терапевта, примерно через несколько часов, и номер заявки, чтобы проверить её статус. Персонал не оповещается.",
+        "Если станет хуже, проверьте симптомы ещё раз или звоните {103} или {112}."],
+      hy: ["Սեղմեք «Հերթագրվել» և թողեք ձեր հեռախոսահամարը։",
+        "Կստանաք սովորական ընդունելություն թերապևտի մոտ՝ մոտ մի քանի ժամից, և հայտի համար՝ կարգավիճակը ստուգելու համար։ Անձնակազմը չի ահազանգվում։",
+        "Եթե վատանա, կրկին ստուգեք կամ զանգահարեք {103} կամ {112}։"],
+    },
+    5: {
+      en: ["You can look after this at home for now.",
+        "If you want to be seen, press “Request appointment”: a routine visit or a video consultation, from tomorrow.",
+        "If something new appears or it gets worse, check again."],
+      ru: ["Пока можно справляться дома.",
+        "Если хотите показаться врачу, нажмите «Записаться на приём»: плановый приём или видеоконсультация, начиная с завтра.",
+        "Если появится что-то новое или станет хуже, проверьте ещё раз."],
+      hy: ["Առայժմ կարող եք ձեզ խնամել տանը։",
+        "Եթե ցանկանում եք զննվել, սեղմեք «Հերթագրվել»․ պլանային այց կամ տեսախորհրդատվություն՝ վաղվանից։",
+        "Եթե նոր բան ի հայտ գա կամ վատանա, կրկին ստուգեք։"],
+    },
+  },
+};
+
 export const URGENT_CHECK: Record<1 | 2, { title: L3 }> = {
   1: { title: { en: "Call an ambulance now", ru: "Немедленно вызовите скорую помощь", hy: "Անմիջապես զանգահարեք շտապ օգնություն" } },
   2: { title: { en: "Get urgent medical help now", ru: "Срочно обратитесь за медицинской помощью", hy: "Անմիջապես դիմեք բժշկական օգնության" } },
@@ -322,3 +390,27 @@ export const NOT_UNDERSTOOD: { title: L3; edit: L3 } = {
   title: { en: "We couldn't recognise any symptoms", ru: "Не удалось распознать симптомы", hy: "Ախտանիշներ չհաջողվեց ճանաչել" },
   edit: { en: "Edit description", ru: "Изменить описание", hy: "Խմբագրել նկարագրությունը" },
 };
+
+/** A failed request on the patient pages, by kind (the API client's own messages are English, for staff). */
+export const ERROR_TEXT = {
+  offline: {
+    en: "Can't reach Shtap right now. Check your connection and try again.",
+    ru: "Не удаётся связаться с Shtap. Проверьте подключение и попробуйте снова.",
+    hy: "Shtap-ին հնարավոր չէ միանալ։ Ստուգեք կապը և կրկին փորձեք։",
+  },
+  busy: {
+    en: "Too many requests. Please wait a minute and try again.",
+    ru: "Слишком много запросов. Подождите минуту и попробуйте снова.",
+    hy: "Չափազանց շատ հարցումներ։ Սպասեք մեկ րոպե և կրկին փորձեք։",
+  },
+  invalid: {
+    en: "Some of the details were not accepted. Check them and try again.",
+    ru: "Некоторые данные не приняты. Проверьте их и попробуйте ещё раз.",
+    hy: "Որոշ տվյալներ չեն ընդունվել։ Ստուգեք դրանք և կրկին փորձեք։",
+  },
+  other: {
+    en: "Something went wrong. Please try again.",
+    ru: "Что-то пошло не так. Попробуйте ещё раз.",
+    hy: "Ինչ-որ բան այն չէ։ Կրկին փորձեք։",
+  },
+} satisfies Record<string, L3>;
