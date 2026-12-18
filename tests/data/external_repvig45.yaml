@@ -1,0 +1,374 @@
+# ---------------------------------------------------------------------------
+# RepVig benchmark: 45 posts in which people described their own symptoms
+# (Reddit r/AskDocs, 16-29 June 2023), with triage levels set by two licensed
+# physicians independently and agreed by discussion.
+#
+#   Kopka M, Napierala H, Privoznik M, Sapunova D, Zhang S, Feufel MA. The RepVig
+#   framework for designing use-case specific representative vignettes and
+#   evaluating triage accuracy of laypeople and symptom assessment applications.
+#   Sci Rep 2024;14:30614. doi:10.1038/s41598-024-83844-z. CC BY 4.0.
+#   Links and levels: Supplementary Information, Table A1. Comparator figures:
+#   the paper's Tables 4, 5 and 7 (same 45 posts).
+#
+# Nobody in this project wrote or labelled these cases. The posts belong to
+# their authors: only links, levels and a SHA-256 of each text are stored here.
+# `python -m scripts.repvig fetch` downloads the Internet Archive copy of each
+# post taken in June 2023 (`archived`, the weeks the physicians read it) into
+# data/repvig/ (git-ignored) and refuses a text whose hash differs.
+#
+# Protocol, fixed before the first run (scripts/repvig.py):
+#   * input = post title + body as archived, unedited; age and sex go in the
+#     booking form when the post states them as "28F" / "M30" (`age`, `sex`
+#     below, extracted by scripts/repvig.AGE_SEX); language auto-detected;
+#   * mapping: P1-P2 -> emergency, P3-P4 -> non-emergency care, P5 -> self-care;
+#     the physicians' "1-Day-Urgent" counts as non-emergency, as in the paper;
+#   * metrics: 3-level accuracy (exact CI), accuracy per gold level,
+#     inclination to over-triage, emergencies intercepted, router actions.
+#
+# This file must NOT be used to tune the lexicon, weights or rules before the
+# blind run. It is checksum-guarded (tests/test_repvig.py).
+# ---------------------------------------------------------------------------
+version: repvig45-2026-12-17
+source:
+  paper: doi:10.1038/s41598-024-83844-z
+  licence: CC BY 4.0
+  dataset: doi:10.5281/zenodo.12805048
+comparators:
+- who: Laypeople (n = 198, US)
+  average: 62.4
+  emergency: 78.6
+  non_emergency: 73.2
+  self_care: 34.6
+- who: 12 symptom-assessment apps (pooled)
+  average: 67.8
+  emergency: 75.0
+  non_emergency: 76.4
+  self_care: 46.8
+- who: '5 LLMs: GPT-4, Llama 2, PaLM 2, Pi, Claude 2 (pooled)'
+  average: 67.6
+  emergency: 50.0
+  non_emergency: 95.3
+  self_care: 6.15
+cases:
+- case: 1
+  cluster: Musculoskeletal Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14enray/siderib_injury/
+  archived: '20230620212707'
+  gold: Self-care
+  sha256: d2bc3c557278fbb9c747cf1b7e1ec0ab5ab5e173c6c3c90ed92d726ea9e23f26
+- case: 2
+  cluster: Musculoskeletal Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14fshtx/shin_pain_after_run_28f/
+  archived: '20230622034844'
+  gold: Self-care
+  sha256: 8aaaa75689983781e50be76cc63b92a47d3a816bba2d14d8bc9186217112e6e7
+  age: 28
+  sex: female
+- case: 3
+  cluster: Musculoskeletal Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14icicl/21f_back_pain_migraines_eye_pressure/
+  archived: '20230625041524'
+  gold: Non-Emergency
+  sha256: 2a5573ccd248f49e184152d0c506e228e7af0eaa02c7aa2f7de33b14cb3e9c22
+  age: 21
+  sex: female
+- case: 4
+  cluster: Musculoskeletal Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14i0dv6/16m_arm_hurt_when_curl_heavy_weight/
+  archived: '20230624184705'
+  gold: Self-care
+  sha256: 0c981d486898b7a49824fe4190c8694637cf6f9632f05760be4bea6a17f27982
+  age: 16
+  sex: male
+- case: 5
+  cluster: Musculoskeletal Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14kxdjj/swollen_foot_no_clot/
+  archived: '20230628024021'
+  gold: Non-Emergency
+  sha256: 43d97a38b53c822b8d7740363750177e8d18ead513c9327051c6b862d6c125ee
+- case: 6
+  cluster: Joint Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14gywqb/radiating_pain_in_leg_after_rolling_ankle_30m/
+  archived: '20230623134230'
+  gold: Self-care
+  sha256: 6d619cf3a4395ef910f9c0b8a40921e79038c0698106a09eec01685625753d64
+  age: 30
+  sex: male
+- case: 7
+  cluster: Joint Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14avegt/i_cant_identify_this_shoulder_pain_please_help/
+  archived: '20230616122253'
+  gold: Non-Emergency
+  sha256: 2629a34d5263bafa964e0b7237664f095f20ba4a4886014e59fe669cf028ffc4
+  age: 19
+  sex: male
+- case: 8
+  cluster: Joint Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14hh03i/fell_on_my_hands_and_thumb_hurts/
+  archived: '20230624023141'
+  gold: 1-Day-Urgent
+  sha256: 79b70ee6ff6d211d4a85c74a46f8bb347c820fb25e1d48c2a3d2039caf203d1b
+- case: 9
+  cluster: Headache
+  url: https://www.reddit.com/r/AskDocs/comments/14j1dou/really_bad_anxiety_after_hitting_head/
+  archived: '20230625235430'
+  gold: Emergency
+  sha256: 2f1b6d4911afd641838c274a101b093992a92e3414735a2e3b694da25df20de5
+  age: 19
+  sex: female
+- case: 10
+  cluster: Chest Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14epjg6/lungs_pain_inside_lung_pain/
+  archived: '20230620223348'
+  gold: 1-Day-Urgent
+  sha256: c490adde87a31a131799dda10cc8067e743af5f7fd9eea07e3ee9c04351c2265
+  age: 40
+  sex: female
+- case: 11
+  cluster: Other Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14ckwcp/electric_shock_in_neck_and_armpit/
+  archived: '20230619021247'
+  gold: Non-Emergency
+  sha256: 231e58ccce44f609a691448fb55c97f525c53b94cf63c343ea2de19cbf6842ae
+  age: 25
+  sex: female
+- case: 12
+  cluster: Other Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14ggsg8/kidney_infection/
+  archived: '20230622221703'
+  gold: 1-Day-Urgent
+  sha256: 13926fd2262a1892d86cea08fa3498576c334429175487cd7188035616a84ab6
+- case: 13
+  cluster: Other Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14j1jm1/ear_problems/
+  archived: '20230626000227'
+  gold: 1-Day-Urgent
+  sha256: f7ac641fa5f42001d0feaa1226213e560f9689ccefb3460196f2ea32eaf93036
+  age: 19
+  sex: male
+- case: 14
+  cluster: Other Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14ayz6m/why_does_my_elbow_hurt_when_i_fully_extend_it_open/
+  archived: '20230616145647'
+  gold: Non-Emergency
+  sha256: 796c3112494523f95efa94c992cd1f46613f262b4bb4291a0352746473d8e29b
+- case: 15
+  cluster: Other Pain
+  url: https://www.reddit.com/r/AskDocs/comments/14ay33z/dull_ache_in_left_testicle/
+  archived: '20230616141929'
+  gold: Non-Emergency
+  sha256: 242da7189f85c250eb8723af569a13235d1b9d6f10b27843f2280ca3112c7045
+- case: 16
+  cluster: Gynecological
+  url: https://www.reddit.com/r/AskDocs/comments/14ft7ys/is_it_possible_to_have_yeast_infection_only_on/
+  archived: '20230622042450'
+  gold: Non-Emergency
+  sha256: 7b720c577e74c441327c690aace275eeb04bbb3b90f101f87b6fe5ebe026c36c
+  age: 23
+  sex: female
+- case: 17
+  cluster: Gynecological
+  url: https://www.reddit.com/r/AskDocs/comments/14g6ob6/period_for_25_weeks/
+  archived: '20230622153547'
+  gold: 1-Day-Urgent
+  sha256: 62e6cac3d32462d079a2e5e5fee636bd5bfe8ffea565de64a139b65331b437c6
+- case: 18
+  cluster: Gynecological
+  url: https://www.reddit.com/r/AskDocs/comments/14gsz4w/no_period_in_4_months/
+  archived: '20230623083120'
+  gold: Non-Emergency
+  sha256: 6b316dd5be3d333a494ad58b3fc10115c0a670b2dd95cde6374ee23261039c21
+- case: 19
+  cluster: Gynecological
+  url: https://www.reddit.com/r/AskDocs/comments/14g48gg/bladder_and_pelvic_pain/
+  archived: '20230622135710'
+  gold: Non-Emergency
+  sha256: c17835ce1753dd9646940a132855ad85548b2d898c5ea2dbd3a60c4fec3ea147
+- case: 20
+  cluster: Gynecological
+  url: https://www.reddit.com/r/AskDocs/comments/14hjtps/f21_still_irregular_periods_a_year_later_after/
+  archived: '20230624045810'
+  gold: Non-Emergency
+  sha256: c06cc5b3b3a25fd95b26868489b839523c3940ae86d52b1666bbeb7893ec3850
+  age: 21
+  sex: female
+- case: 21
+  cluster: Tumors/lumps/masses
+  url: https://www.reddit.com/r/AskDocs/comments/14fn33z/weird_bump_in_my_eye_socket_should_i_be_concerned/
+  archived: '20230621233346'
+  gold: Non-Emergency
+  sha256: d2e833dab90647b995cd56bf32769c759b2a38da2ade7d3bc028356df1059170
+- case: 22
+  cluster: Tumors/lumps/masses
+  url: https://www.reddit.com/r/AskDocs/comments/14j1jzj/strange_mass_20m/
+  archived: '20230626000204'
+  gold: Non-Emergency
+  sha256: 145c9ede9ad1adfcaab00797e7821c0ff5b1c1f654c3545d65cb8a76be46bfe9
+  age: 20
+  sex: male
+- case: 23
+  cluster: Tumors/lumps/masses
+  url: https://www.reddit.com/r/AskDocs/comments/14k8uv2/i_just_found_this_random_scar_and_lump_in_the/
+  archived: '20230627114344'
+  gold: Self-care
+  sha256: a8b7061eebee2bba2ea4bf03357aaee0e411f5c9b6a26c87cbc573c0c98a6ca9
+- case: 24
+  cluster: Tumors/lumps/masses
+  url: https://www.reddit.com/r/AskDocs/comments/14mchud/calf_knots/
+  archived: '20230629182921'
+  gold: Non-Emergency
+  sha256: a9fa296c6e689b2902c122e0aa22bb5ca23d89683a98c96bf7436ec9f6543e07
+- case: 25
+  cluster: Edema
+  url: https://www.reddit.com/r/AskDocs/comments/14gprss/my_leg_is_a_bit_swollen/
+  archived: '20230623052348'
+  gold: 1-Day-Urgent
+  sha256: e91837afee31adad1dc752dcf30c5e300a66b86ca80d63dde52d933a88693ccb
+  age: 31
+  sex: female
+- case: 26
+  cluster: Edema
+  url: https://www.reddit.com/r/AskDocs/comments/14jzlhh/why_do_my_legs_do_this/
+  archived: '20230627012917'
+  gold: Non-Emergency
+  sha256: 1b722cd35ba5c634c04b0be8b9fadedb3323ab04549ca09ccbd25c3088b09022
+  age: 44
+  sex: female
+- case: 27
+  cluster: Skin issues
+  url: https://www.reddit.com/r/AskDocs/comments/14dzw38/shingles_staph_infection_other/
+  archived: '20230620034041'
+  gold: Self-care
+  sha256: ad59ea77362097af437ef76f849f4ce68ff13b6a117708a30870607bd9d8bc0a
+  age: 32
+  sex: female
+- case: 28
+  cluster: Skin issues
+  url: https://www.reddit.com/r/AskDocs/comments/14ltfn7/skin_changes_on_my_thighs_photos_on_comments/
+  archived: '20230629030907'
+  gold: Non-Emergency
+  sha256: 54e5e8cdb755a8d41c66167177b76d08f7975cf4c85b7129d20112c629cbab09
+  age: 20
+  sex: male
+- case: 29
+  cluster: Gastrointestinal
+  url: https://www.reddit.com/r/AskDocs/comments/14l2p0e/can_someone_help_me/
+  archived: '20230628072416'
+  gold: Self-care
+  sha256: 117fa8650d9baea04484073a9118c8e173ad7ea1d29e7d38b093672d68382ce3
+  age: 16
+  sex: female
+- case: 30
+  cluster: Gastrointestinal
+  url: https://www.reddit.com/r/AskDocs/comments/14ivqxw/diahrea_for_6_weeks/
+  archived: '20230625200512'
+  gold: Non-Emergency
+  sha256: b0c4e00b1dd60552fb595caac746a5e5751ccce90fd7d7b2c9c9c55416ab2dd8
+- case: 31
+  cluster: Impaired sensations
+  url: https://www.reddit.com/r/AskDocs/comments/14l11z8/left_side_of_the_lip_is_numb_like_im_at_the/
+  archived: '20230628055132'
+  gold: Self-care
+  sha256: 07fa5c01b16c1fc5e447a4c3c503e0df2a3f5322716bd2d3fc577ff37fe41986
+- case: 32
+  cluster: Impaired sensations
+  url: https://www.reddit.com/r/AskDocs/comments/14ixbzd/19m_tingling_sensation_in_hands_and_feet_during/
+  archived: '20230625210718'
+  gold: Self-care
+  sha256: feb69fe0b26d9c780392a8f05ba3cc526d72b7df7ec5cf54198a16c908d4a746
+  age: 19
+  sex: male
+- case: 33
+  cluster: Impaired sensations
+  url: https://www.reddit.com/r/AskDocs/comments/14l0gge/wrist_issue/
+  archived: '20230628052715'
+  gold: Self-care
+  sha256: f0df2bfd1af4b1c4b7405d82e35a29621405e6fd047b81285f8761ab93e88e2c
+- case: 34
+  cluster: Urinary Tract Problems
+  url: https://www.reddit.com/r/AskDocs/comments/14jx77b/uti_or_friction/
+  archived: '20230626234451'
+  gold: Non-Emergency
+  sha256: da30c120ce54111d84664350b624f8f65260c00978d8e49bec914aa5b853d1bf
+  age: 23
+  sex: female
+- case: 35
+  cluster: Urinary Tract Problems
+  url: https://www.reddit.com/r/AskDocs/comments/14lq0oj/weird_tingly_pressure_in_bladder_constant_urge_to/
+  archived: '20230629002811'
+  gold: 1-Day-Urgent
+  sha256: 664240f65bb49c051eee7bee84f018d20c537d8578d11f7d15ae9f15eaccaa84
+- case: 36
+  cluster: Urinary Tract Problems
+  url: https://www.reddit.com/r/AskDocs/comments/14e00ng/burning_pain_when_peeing_no_way_this_is_an_std/
+  archived: '20230620035904'
+  gold: 1-Day-Urgent
+  sha256: e96b02341ac0d14f03278f3132fe1eedd6f7388315922cb428f219f97da7a89f
+  age: 19
+  sex: male
+- case: 37
+  cluster: Upper Respiratory Symptoms
+  url: https://www.reddit.com/r/AskDocs/comments/14i5y0o/105_fever_and_sore_abslower_belly/
+  archived: '20230624224837'
+  gold: Self-care
+  sha256: b004bcf3e4ae99a8a859961d27bcd15edc536eed05c3082f05e95651a884824d
+  age: 31
+  sex: male
+- case: 38
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14l9bpt/blood_in_my_stool/
+  archived: '20230629130846'
+  gold: Non-Emergency
+  unavailable: Internet Archive lists the June 2023 capture but cannot serve it (HTTP 404, 2026-12-17)
+- case: 39
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14i3ev9/liquid_coming_out_of_my_nose/
+  archived: '20230624205837'
+  gold: Non-Emergency
+  sha256: be97d063f09e8d5d86acddf45ed983089f533574c78a043088c13c0c88926803
+  age: 29
+  sex: male
+- case: 40
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14hynsg/dog_tooth_scraped_cartridge_on_inside_of_my/
+  archived: '20230624173329'
+  gold: 1-Day-Urgent
+  sha256: 76c90283927b49a864ce9fceebb728933ea14660ed479123d7acf19d08717961
+  age: 24
+  sex: male
+- case: 41
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14c6izu/should_i_go_to_er/
+  archived: '20230618003648'
+  gold: 1-Day-Urgent
+  sha256: e1543b8ebe36895b2aeef137d3f53742b0b2381d4e4f70fff7d6f87865341f21
+- case: 42
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14ckxmz/should_i_go_to_the_er/
+  archived: '20230619023944'
+  gold: Emergency
+  sha256: a9030377518e9437fb21c2664c61ed8d51598ec740bab251764bbdb8eff116a2
+  age: 19
+  sex: female
+- case: 43
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14jmp9t/weird_drop_on_heart_rhythm/
+  archived: '20230626170714'
+  gold: Non-Emergency
+  sha256: 1fb209522d40cda895c9ed18cd5ac711a5a4b90e7f6335cc212eda4128b64464
+  age: 30
+  sex: male
+- case: 44
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14jbuuu/i_inhaled_a_macaroni_noodle_and_am_scared_of/
+  archived: '20230626085440'
+  gold: Self-care
+  sha256: abf93377697c4acfc8177a564e0318305ada3e1dac8dd188eaa83846214a8f63
+  age: 20
+  sex: female
+- case: 45
+  cluster: Other
+  url: https://www.reddit.com/r/AskDocs/comments/14ly5jh/popping_lung/
+  archived: '20230629071948'
+  gold: Self-care
+  sha256: efb673c2a95bb3c22358c0bdefb944a0ab24d14b92c5b2e45bd16c857ddb2de0

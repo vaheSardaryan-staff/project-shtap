@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 NPM ?= npm --prefix frontend
 
-.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark external-check tune snomed-check e2e load-test screenshots check check-all docker docker-hf compose deploy clean
+.PHONY: install install-ml install-e2e run dev frontend test test-frontend lint typecheck coverage evaluate benchmark repvig-fetch repvig spelling-protected external-check tune clinician-sheets clinician-score snomed-check e2e load-test screenshots check check-all docker docker-hf compose deploy clean
 
 install:            ## Python venv + frontend packages
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt -c constraints.txt
@@ -43,11 +43,28 @@ evaluate:           ## Writes docs/evaluation.md (dev + held-out corpora, baseli
 benchmark:          ## Writes docs/external-benchmark.md (45 published vignettes vs 22 apps and 91 laypeople)
 	$(PY) -m scripts.external_benchmark --out docs/external-benchmark.md
 
+repvig-fetch:       ## Downloads the 44 RepVig posts (Internet Archive, June 2023) into data/repvig/ (git-ignored), hash-checked
+	$(PY) -m scripts.repvig fetch
+
+repvig:             ## Writes docs/repvig-benchmark.md (real patients' posts, physicians' levels; needs repvig-fetch)
+	$(PY) -m scripts.repvig run --not-blind --out docs/repvig-benchmark.md
+
+spelling-protected: ## Regenerates the real English words the typo layer must not correct (needs /usr/share/dict/words)
+	$(PY) -m scripts.spelling_protected
+
 external-check:     ## Re-downloads the benchmark's public sources and checks the data file against them (network)
 	$(PY) -m scripts.external_sources
 
 tune:               ## Writes docs/tuning.md (semantic thresholds, development data only)
 	$(PY) -m scripts.tune --out docs/tuning.md
+
+clinician-sheets:   ## Writes docs/clinician-review/: blind rating sheets (en/ru/hy), CSV templates, code key
+	$(PY) -m scripts.clinician_review sheets
+
+# LANG is also the shell's locale, so only hy/ru/en count as a choice; anything else (en_US.UTF-8) means en.
+clinician-score:    ## Scores physician ratings: make clinician-score RATINGS=path.csv [LANG=hy] (RATINGS="a.csv b.csv" for two)
+	@test -n "$(RATINGS)" || { echo "usage: make clinician-score RATINGS=path.csv [LANG=hy|ru|en]" >&2; exit 2; }
+	PYTHONUTF8=1 $(PY) -m scripts.clinician_review score $(RATINGS) --lang $(if $(filter hy ru en,$(LANG)),$(LANG),en)
 
 snomed-check:       ## Verifies the SNOMED CT subset and hierarchy against the International Edition (network)
 	$(PY) -m scripts.snomed_sync --check
