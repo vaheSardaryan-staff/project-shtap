@@ -247,6 +247,11 @@ export const MODIFIER_TEXT: Record<string, L3> = {
   worst_ever: { en: "worst ever", ru: "сильнейшая в жизни", hy: "կյանքում ամենաուժեղ" },
   uncontrolled: { en: "won't stop", ru: "не останавливается", hy: "չի դադարում" },
   allergen_exposure: { en: "after a sting or allergen", ru: "после укуса или аллергена", hy: "խայթոցից կամ ալերգենից հետո" },
+  // Lexicon 2.7.
+  tearing: { en: "tearing", ru: "как будто рвётся", hy: "պատռող" },
+  bilious: { en: "green (bile)", ru: "зелёного цвета", hy: "կանաչ գույնի" },
+  airway_compromise: { en: "drooling or muffled voice", ru: "слюнотечение или изменённый голос", hy: "թքահոսություն կամ խլացած ձայն" },
+  deformity: { en: "looks deformed", ru: "деформация", hy: "ձևափոխված տեսք" },
 };
 
 export const FINDING_TEXT = {
