@@ -9,7 +9,7 @@ from app.knowledge import KnowledgeBase
 from app.knowledge.lexicon import PhraseMatcher, ProximityMatcher
 from app.knowledge.ontology import Concept
 from app.nlp.negation import NOT_NEGATED, NegationDetector, NegationResult
-from app.nlp.spelling import SpellingCorrector
+from app.nlp.spelling import SpellingCorrector, dictionary_words
 from app.nlp.tokenizer import TokenStream
 
 
@@ -110,7 +110,8 @@ class SymptomExtractor:
         self.spelling = None
         if spelling:
             protected = ({w for seq in (*self.lex.negation.pre, *self.lex.negation.post) for w in seq}
-                         | set(self.lex.negation.terminators) | set(self.lex.semantic_stopwords))
+                         | set(self.lex.negation.terminators) | set(self.lex.semantic_stopwords)
+                         | dictionary_words())
             extra = [r.pattern for r in (*self._context_patterns, *self.lex.temperature_context)]
             self.spelling = SpellingCorrector(self.lex, protected, extra)
     def extract(self, text: str) -> ExtractionResult:
@@ -134,6 +135,8 @@ class SymptomExtractor:
             covered = {i for m in mentions for i in range(m.first_tok, m.last_tok + 1)}
             covered |= self._modifier_tokens(text, stream)   # "severe" is not a symptom
             for m in self.semantic.match(stream, covered):
+                if self._lexicon_reads(m.concept_key, m.text):
+                    continue
                 m.negation = self.negation.check(stream, m.first_tok, m.last_tok, m.gap)
                 mentions.append(m)
 
@@ -293,6 +296,18 @@ class SymptomExtractor:
             if touched:
                 read_as = ", ".join(f"{stream[i].text}→{fixes[i]}" for i in touched)
                 m.matcher = f"spelling({read_as}):{m.matcher}"
+
+    def _lexicon_reads(self, concept_key: str, phrase: str) -> bool:
+        """True if the lexicon reads ``phrase`` on its own as ``concept_key``.
+
+        The fuzzy layer only sees words no matcher took. If the lexicon reads those very words as the
+        concept on their own, it saw them in the message and turned them down there on purpose, through
+        the context around them: "the bleeding STOPPED", "fever unresponsive TO PARACETAMOL". The fuzzy
+        layer must not overrule that (lexicon 2.7, REPORT §6.15), just as the typo layer leaves alone a
+        word that a pattern rejected (app/nlp/spelling.py).
+        """
+        stream = TokenStream(phrase)
+        return any(m.concept_key == concept_key for m in self._lexicon_mentions(phrase, stream))
 
     def _lexicon_mentions(self, text: str, stream: TokenStream) -> List[Mention]:
         out: List[Mention] = []

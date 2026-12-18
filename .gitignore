@@ -15,3 +15,6 @@ triage.db-*
 frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo
+
+# RepVig posts belong to their authors; fetched locally by scripts/repvig.py, never committed
+data/repvig/

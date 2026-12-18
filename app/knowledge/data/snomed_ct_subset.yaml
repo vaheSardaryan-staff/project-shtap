@@ -23,10 +23,15 @@
 # sexual assault.
 # Subset 2.4 added Non-blanching rash and Self inflicted injury: red flags a
 # third review found missing (REPORT §6.14).
+# Subset 2.5 added Retention of urine: a fourth review typed "I can't pee" and
+# found no concept for it (REPORT §6.15).
+# Subset 2.6 added Mass of body structure, Amenorrhea and Irregular periods:
+# common complaints that real patients' posts (RepVig) showed missing
+# (REPORT §6.16).
 # NOTE: SNOMED CT is licensed by SNOMED International; a production deployment
 # needs a licence and a licensed release (national release centre or affiliate).
 # ---------------------------------------------------------------------------
-version: "2026-12-snomed-triage-subset-2.4"
+version: "2026-12-snomed-triage-subset-2.6"
 root: "404684003"   # Clinical finding (finding)
 
 concepts:
@@ -447,6 +452,26 @@ concepts:
     fsn: "Self inflicted injury (disorder)"
     body_system: mental_health
     terms: {en: "Self-inflicted injury", ru: "Самоповреждение", hy: "Ինքնավնասում"}
+  - sctid: "267064002"
+    key: urinary_retention
+    fsn: "Retention of urine (disorder)"
+    body_system: genitourinary
+    terms: {en: "Unable to pass urine", ru: "Невозможность помочиться", hy: "Միզելու անկարողություն"}
+  - sctid: "300848003"
+    key: lump
+    fsn: "Mass of body structure (finding)"
+    body_system: general
+    terms: {en: "Lump", ru: "Уплотнение", hy: "Գնդիկ"}
+  - sctid: "14302001"
+    key: amenorrhea
+    fsn: "Amenorrhea (finding)"
+    body_system: genitourinary
+    terms: {en: "No periods", ru: "Отсутствие менструаций", hy: "Դաշտանի բացակայություն"}
+  - sctid: "80182007"
+    key: irregular_periods
+    fsn: "Irregular periods (finding)"
+    body_system: genitourinary
+    terms: {en: "Irregular periods", ru: "Нерегулярные менструации", hy: "Անկանոն դաշտան"}
 
 # Demographic / history concepts used by inference rules (comorbidities).
 comorbidities:

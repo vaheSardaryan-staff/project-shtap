@@ -1,0 +1,32 @@
+{
+  "note": "Neutral case code on the rating sheets -> held-out scenario id. Derived by scripts/clinician_review.py (seeded shuffle of the sorted ids). Never send this to a rater.",
+  "seed": 2026,
+  "heldout_version": "heldout-2026-12-02",
+  "codes": {
+    "C01": "ho_common_cold",
+    "C02": "ho_mild_rash",
+    "C03": "ho_high_fever_adult",
+    "C04": "ho_ear_pain_fever",
+    "C05": "ho_uti",
+    "C06": "ho_suicidal_plan",
+    "C07": "ho_child_dehydration",
+    "C08": "ho_knee_pain",
+    "C09": "ho_child_choking",
+    "C10": "ho_appendicitis_like",
+    "C11": "ho_status_epilepticus",
+    "C12": "ho_severe_asthma",
+    "C13": "ho_low_back_pain",
+    "C14": "ho_open_fracture",
+    "C15": "ho_negated_mild_cough",
+    "C16": "ho_postpartum_haemorrhage",
+    "C17": "ho_neonate_fever",
+    "C18": "ho_scald_blisters",
+    "C19": "ho_history_only",
+    "C20": "ho_vomiting_blood",
+    "C21": "ho_stroke_arm_speech",
+    "C22": "ho_thunderclap_headache",
+    "C23": "ho_renal_colic",
+    "C24": "ho_mi_self_report",
+    "C25": "ho_child_pill_ingestion"
+  }
+}

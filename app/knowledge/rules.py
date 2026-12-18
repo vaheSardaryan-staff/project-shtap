@@ -12,7 +12,8 @@ from app.knowledge.ontology import OntologyError, SnomedOntology
 CONTEXT_CATEGORIES = frozenset({"demographic", "vital"})
 KNOWN_MODIFIERS = frozenset({"severe", "mild", "sudden", "worsening", "chronic", "radiating", "ongoing",
                              "penetrating", "high_energy", "vte_risk", "malaria_risk",
-                             "worst_ever", "uncontrolled", "allergen_exposure"})
+                             "worst_ever", "uncontrolled", "allergen_exposure",
+                             "tearing", "bilious", "airway_compromise", "deformity"})
 _CONDITION_KEYS = frozenset({
     "all", "any", "min_any", "none", "any_groups", "modifiers_all", "modified_any",
     "age_min", "age_max", "sex", "pregnant", "postpartum", "comorbidities_any", "temperature_min",

@@ -13,7 +13,7 @@
 # ---------------------------------------------------------------------------
 edition: http://snomed.info/sct/900000000000207008/version/20260701
 source: https://tx.fhir.org/r4
-retrieved: '2026-12-14'
+retrieved: '2026-12-17'
 concepts:
   '29857009':
     fsn: Chest pain (finding)
@@ -1253,6 +1253,82 @@ concepts:
     - '404684003'
     - '417163006'
     - '417746004'
+  '267064002':
+    fsn: Retention of urine (disorder)
+    parents:
+    - '42643001'
+    ancestors:
+    - '7793005'
+    - '41368006'
+    - '42030000'
+    - '42643001'
+    - '64572001'
+    - '106098005'
+    - '106100005'
+    - '118238000'
+    - '118948005'
+    - '128121009'
+    - '128606002'
+    - '138875005'
+    - '249273002'
+    - '249561001'
+    - '249585009'
+    - '302292003'
+    - '362965005'
+    - '404684003'
+    - '406123005'
+    - '609619005'
+    - '609620004'
+    - '609624008'
+    - '609625009'
+    - '609626005'
+    - '700006000'
+    - '822987005'
+    - '822988000'
+  '300848003':
+    fsn: Mass of body structure (finding)
+    parents:
+    - '404684003'
+    ancestors:
+    - '138875005'
+    - '404684003'
+  '14302001':
+    fsn: Amenorrhea (finding)
+    parents:
+    - '248968007'
+    ancestors:
+    - '106104001'
+    - '118228005'
+    - '118232004'
+    - '118238000'
+    - '138875005'
+    - '248842004'
+    - '248968007'
+    - '276319003'
+    - '300479008'
+    - '302292003'
+    - '404684003'
+    - '609625009'
+    - '822987005'
+  '80182007':
+    fsn: Irregular periods (finding)
+    parents:
+    - '248965005'
+    ancestors:
+    - '106104001'
+    - '118228005'
+    - '118232004'
+    - '118238000'
+    - '138875005'
+    - '248842004'
+    - '248965005'
+    - '248968007'
+    - '276319003'
+    - '300479008'
+    - '302292003'
+    - '404684003'
+    - '609625009'
+    - '822987005'
   '73211009':
     fsn: Diabetes mellitus (disorder)
     parents:
@@ -1361,6 +1437,7 @@ names:
   '1860003': Fluid volume disorder
   '2704003': Acute disease
   '3006004': Disturbance of consciousness
+  '7793005': Disorder of lower urinary tract
   '17097001': Chronic disease of respiratory system
   '19660004': Disorder of soft tissue
   '20957000': Disorder of carbohydrate metabolism
@@ -1379,7 +1456,10 @@ names:
   '36456004': Mental state finding
   '37372002': Upper gastrointestinal bleeding
   '39898005': Sleep disorder
+  '41368006': Disorder of urinary tract
   '41652007': Pain in eye
+  '42030000': Disorder of the genitourinary system
+  '42643001': Disorder of urinary bladder
   '44186003': Dyssomnia
   '44695005': Paralysis
   '47415006': Abnormal color
@@ -1433,6 +1513,7 @@ names:
   '106089007': Metabolic finding
   '106098005': Urinary system finding
   '106100005': Lower urinary tract finding
+  '106104001': Female reproductive finding
   '106112009': Fetal finding
   '106126000': Emotional state finding
   '106132005': Speech finding
@@ -1450,6 +1531,7 @@ names:
   '118223001': Patient status finding
   '118227000': Vital signs finding
   '118228005': Functional finding
+  '118232004': Reproductive finding
   '118235002': Eye / vision finding
   '118236001': Ear and auditory finding
   '118237005': Nose finding
@@ -1459,6 +1541,7 @@ names:
   '118937003': Disorder of lower limb
   '118940003': Disorder of nervous system
   '118946009': Disorder of thorax
+  '118948005': Disorder of abdomen
   '118952005': Joint finding
   '119291004': Disorder of upper gastrointestinal tract
   '119292006': Disorder of gastrointestinal tract
@@ -1474,6 +1557,7 @@ names:
   '128598002': Disorder of integument
   '128599005': Structural disorder of heart
   '128605003': Disorder of limb
+  '128606002': Disorder of urinary system
   '131148009': Bleeding
   '138875005': SNOMED CT Concept
   '162138001': Genitourinary pain
@@ -1503,6 +1587,8 @@ names:
   '248456009': Shivering or rigors
   '248842004': Female genitalia finding
   '248870002': Vagina finding
+  '248965005': Finding of regularity of menstrual cycle
+  '248968007': Finding of pattern of menstrual cycle
   '248982007': Pregnancy, childbirth and puerperium finding
   '249230006': Male genitalia finding
   '249236000': Testicular finding
@@ -1510,6 +1596,7 @@ names:
   '249342004': Nasal airway finding
   '249561001': Abdominal organ finding
   '249562008': Bowel finding
+  '249585009': Urinary bladder finding
   '249612005': Stool finding
   '251052000': Myocardial finding
   '251061000': Myocardial necrosis
@@ -1520,6 +1607,7 @@ names:
   '271712005': Observation of sensation
   '271807003': Eruption
   '274667000': Jaw pain
+  '276319003': Finding of menstrual bleeding
   '276323006': Finding of color of skin
   '276435006': Pain / sensation finding
   '278544002': Tooth finding
@@ -1622,17 +1710,21 @@ names:
   '609410002': Necrosis of anatomical site
   '609553000': Bilateral lower limb paralytic syndrome
   '609557004': Paralytic syndrome on one side of the body
+  '609619005': Disorder of pelvic region of trunk
+  '609620004': Disorder of pelvis
   '609622007': Disorder of thoracic segment of trunk
   '609623002': Finding of upper trunk
   '609624008': Finding of abdomen
   '609625009': Finding of pelvic region of trunk
   '609626005': Finding of pelvis
   '699697007': Finding of sensation by site
+  '700006000': Pelvic organ finding
   '713314006': Finding of sensation of lower limb
   '714974000': Lesion of skin and/or skin-associated mucous membrane
   '733217006': Injury of intrathoracic organ
   '788951001': Hemorrhage of digestive system
   '822987005': Finding of abdominopelvic segment of trunk
+  '822988000': Disorder of abdominopelvic segment of trunk
   '897601009': Injury of head and/or neck
   '1149322001': Intoxication
   '1197782006': Hyperthermia
