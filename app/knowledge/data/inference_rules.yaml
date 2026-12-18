@@ -40,10 +40,12 @@
 # NG158 (venous thromboembolism), NG141 (cellulitis), CG191 (pneumonia), NG59
 # (low back pain), CG84 (gastroenteritis) and the UK malaria treatment guidelines; from
 # r7 also NICE NG240 (meningococcal disease), NG225 (self-harm) and the WAO 2020
-# anaphylaxis criteria.
+# anaphylaxis criteria; from r8 also the aortic dissection detection risk
+# score (Rogers 2011), NHS GGC acute sore throat guidance and a review of
+# acute urinary retention (Selius 2008).
 # NOT VALIDATED FOR CLINICAL USE — decision-support prototype.
 # ---------------------------------------------------------------------------
-version: "2026.12-r7"
+version: "2026.12-r9"
 
 levels:
   - {level: 1, code: IMMEDIATE,  color: RED,    min_score: 85, max_wait_minutes: 0}
@@ -149,6 +151,12 @@ concept_weights:
   # --- added in r7 (third review, REPORT §6.14) ---
   non_blanching_rash: 70
   self_harm: 66
+  # --- added in r8 (fourth review, REPORT §6.15) ---
+  urinary_retention: 46
+  # --- added in r9 (RepVig, REPORT §6.16): NHS advice is to see a GP, so a standard booking (P4) ---
+  lump: 26
+  amenorrhea: 26
+  irregular_periods: 26
 
 # Per-finding adjustments from contextual modifiers.
 modifier_adjustments:
@@ -169,6 +177,11 @@ modifier_adjustments:
   worst_ever: 14
   uncontrolled: 10
   allergen_exposure: 6
+  # --- added in r8 (fourth review, REPORT §6.15) ---
+  tearing: 12
+  bilious: 10
+  airway_compromise: 14
+  deformity: 8
 
 rules:
   # ======================= ABSOLUTE RED FLAGS ============================
@@ -877,3 +890,46 @@ rules:
     when: {all: [self_harm], modified_any: {uncontrolled: [bleeding]}}
     then: {floor: 1, add: 15, flags: [MENTAL_HEALTH_CRISIS, HAEMORRHAGE_PATHWAY]}
     rationale: "A suicide attempt with bleeding that cannot be stopped needs an ambulance (NICE NG225; MTS uncontrollable haemorrhage)."
+
+  # --- added in r8 (fourth review: a clinician's wording, REPORT §6.15) ---
+  - id: VASC_TEARING_PAIN
+    title: "Tearing chest or back pain (possible aortic dissection)"
+    category: syndrome
+    when: {modified_any: {tearing: [chest_pain, back_pain, abdominal_pain]}}
+    then: {floor: 2, flags: [CARDIAC_PATHWAY]}
+    rationale: "Pain described as tearing or ripping is a high-risk pain feature of the aortic dissection detection risk score (Rogers 2011); a dissection needs emergency imaging (added in r8)."
+
+  - id: PED_BILIOUS_VOMITING
+    title: "Green (bile-stained) vomit in a young child"
+    category: demographic
+    when: {modified_any: {bilious: [vomiting]}, age_max: 5}
+    then: {floor: 2, flags: [PAEDIATRIC_PATHWAY]}
+    rationale: "Green vomit in a young child can be a bowel obstruction such as malrotation with volvulus, a surgical emergency; NICE CG84 lists bile-stained vomit as a sign of a diagnosis other than gastroenteritis (added in r8)."
+
+  - id: GI_BILIOUS_VOMITING
+    title: "Green (bile-stained) vomit"
+    category: syndrome
+    when: {modified_any: {bilious: [vomiting]}}
+    then: {floor: 3}
+    rationale: "Bile-stained vomit suggests a bowel obstruction and needs assessment the same day (added in r8)."
+
+  - id: ENT_AIRWAY_COMPROMISE
+    title: "Sore throat with signs of airway compromise"
+    category: syndrome
+    when: {modified_any: {airway_compromise: [sore_throat, dysphagia]}}
+    then: {floor: 2, flags: [AIRWAY_PATHWAY]}
+    rationale: "Drooling, being unable to swallow saliva, a muffled voice or stridor with a sore throat suggest epiglottitis or a peritonsillar abscess, which can block the airway; they need hospital assessment now (NHS GGC acute sore throat guideline; added in r8)."
+
+  - id: TRAUMA_DEFORMITY
+    title: "Deformed limb after an injury"
+    category: syndrome
+    when: {modified_any: {deformity: [injury]}}
+    then: {floor: 3}
+    rationale: "A limb that looks bent or out of place after an injury is a likely fracture or dislocation (MTS limb problems: gross deformity, yellow); it needs an X-ray and pain relief the same day (added in r8)."
+
+  - id: GU_URINARY_RETENTION
+    title: "Unable to pass urine (acute urinary retention)"
+    category: syndrome
+    when: {any: [urinary_retention]}
+    then: {floor: 3}
+    rationale: "Acute urinary retention is painful and can harm the kidneys; it is treated by prompt catheterisation (Selius 2008; added in r8)."
