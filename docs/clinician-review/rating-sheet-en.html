@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shtap: independent clinician review · English</title>
+<style>
+@page { size: A4; margin: 14mm 12mm 14mm; }
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0 auto; max-width: 186mm; padding: 10mm 0; background: #fff; color: #111;
+       font: 10pt/1.4 "Noto Sans", "Noto Sans Armenian", "Segoe UI", Arial, "Helvetica Neue", sans-serif; }
+h1 { font-size: 16pt; margin: 0; }
+h2 { font-size: 12.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5pt solid #111; }
+h3 { font-size: 10.5pt; margin: 5mm 0 1mm; }
+.subtitle { margin: 0 0 3mm; color: #444; }
+p, ul { margin: 0 0 2mm; }
+ul { padding-left: 5mm; }
+li { margin-bottom: 0.8mm; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; margin: 4mm 0; }
+.field { display: flex; gap: 2mm; align-items: flex-end; }
+.field .label { white-space: nowrap; color: #333; }
+.field .value { flex: 1; min-height: 6mm; border-bottom: 0.75pt solid #555; }
+table { width: 100%; border-collapse: collapse; margin-top: 2mm; }
+th, td { border: 0.75pt solid #777; padding: 1.4mm 1.8mm; vertical-align: top; text-align: left; }
+th { font-size: 8.5pt; background: #f1f1f1; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+.levels td:first-child, .code, .floor { font-weight: 700; white-space: nowrap; }
+.case td { padding-top: 2.2mm; padding-bottom: 2.2mm; }
+.boxes { white-space: nowrap; }
+.box { display: inline-block; min-width: 6.6mm; margin-right: 0.8mm; padding: 0.3mm 0; text-align: center;
+       border: 0.75pt solid #333; border-radius: 1mm; font-size: 8.5pt; }
+.tick { display: inline-block; width: 4.5mm; height: 4.5mm; border: 0.75pt solid #333; }
+.floor, .agree { text-align: center; }
+.change { white-space: nowrap; }
+.rule-title { font-weight: 700; }
+.rule-reason { font-size: 8.5pt; color: #333; }
+.rule-id { font: 7pt ui-monospace, Menlo, Consolas, monospace; color: #666; }
+.part-b { break-before: page; page-break-before: always; }
+.version { font-size: 8.5pt; color: #555; }
+.line { height: 8mm; border-bottom: 0.75pt solid #777; }
+.thanks { margin-top: 6mm; }
+@media print { body { max-width: none; padding: 0; } th { background: none; } }
+</style>
+</head>
+<body>
+<h1>Shtap: independent clinician review</h1>
+<p class="subtitle">Rating sheet · English</p>
+<p>Thank you for helping us. Shtap is a student research prototype: when a patient books at a clinic online and describes their symptoms, it suggests how urgently they should be seen. We will compare your independent ratings with the levels we assigned and with the software&#x27;s output. It takes about 40 minutes in total.</p>
+<div class="fields">
+<div class="field"><span class="label">Name</span><span class="value"></span></div>
+<div class="field"><span class="label">Specialty</span><span class="value"></span></div>
+<div class="field"><span class="label">Years of practice</span><span class="value"></span></div>
+<div class="field"><span class="label">Date</span><span class="value"></span></div>
+<div class="field"><span class="label">Language rated</span><span class="value">English</span></div>
+</div>
+<h2>Urgency levels</h2>
+<table class="levels">
+<colgroup><col style="width:11%"><col style="width:17%"><col style="width:21%"><col></colgroup>
+<thead><tr><th>Level</th><th>Name</th><th>Seen</th><th>Description</th></tr></thead><tbody>
+<tr><td>P1</td><td>Emergency</td><td>immediately</td><td>Immediate threat to life; needs emergency care right now.</td></tr>
+<tr><td>P2</td><td>Very urgent</td><td>within 10 minutes</td><td>Could quickly become life-threatening; needs a clinician within minutes.</td></tr>
+<tr><td>P3</td><td>Urgent</td><td>within 1 hour</td><td>Needs assessment within the hour; no immediate threat to life.</td></tr>
+<tr><td>P4</td><td>Standard</td><td>within 4 hours</td><td>Should be seen today; can safely wait a few hours.</td></tr>
+<tr><td>P5</td><td>Non-urgent</td><td>within 24 hours</td><td>Not urgent; a routine appointment is appropriate.</td></tr>
+</tbody></table>
+<h2>Part A. Rate 25 messages (about 20 minutes)</h2>
+<ul>
+<li>Each message below was typed by a patient into a clinic&#x27;s online booking form.</li>
+<li>Rate how urgently a clinician should see this patient, as you would at triage, and mark one level from P1 to P5.</li>
+<li>Rate from the text alone. Nothing else is known about the patient (age, sex, vital signs) unless the message says so.</li>
+<li>You do not see the authors&#x27; or the software&#x27;s answers.</li>
+<li>There are no trick questions. Use your clinical judgement; if you are unsure, mark the level you would act on and add a comment. Comments are optional.</li>
+<li>Please finish Part A before moving on to Part B, and do not change your Part A answers afterwards.</li>
+</ul>
+<table class="cases">
+<colgroup><col style="width:7%"><col style="width:43%"><col style="width:24%"><col></colgroup>
+<thead><tr><th>Code</th><th>Patient&#x27;s message</th><th>Level</th><th>Comment</th></tr></thead><tbody>
+<tr class="case" id="C01"><td class="code">C01</td><td class="message">“Blocked nose and sneezing for two days”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C02"><td class="code">C02</td><td class="message">“A small itchy rash on my arm”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C03"><td class="code">C03</td><td class="message">“Fever of 39.5 for three days and shivering”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C04"><td class="code">C04</td><td class="message">“Ear pain and a mild fever since yesterday”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C05"><td class="code">C05</td><td class="message">“It burns when I urinate and I have to go often”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C06"><td class="code">C06</td><td class="message">“I don&#x27;t want to live anymore and I&#x27;ve thought about how to do it”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C07"><td class="code">C07</td><td class="message">“My child has had diarrhoea and vomiting since yesterday and isn&#x27;t drinking”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C08"><td class="code">C08</td><td class="message">“Knee pain for a week after jogging”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C09"><td class="code">C09</td><td class="message">“My child is choking and can&#x27;t breathe”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C10"><td class="code">C10</td><td class="message">“Pain in my lower right abdomen since the morning, getting worse, I feel sick”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C11"><td class="code">C11</td><td class="message">“He has been convulsing for 10 minutes and it won&#x27;t stop”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C12"><td class="code">C12</td><td class="message">“Severe asthma attack, my inhaler isn&#x27;t helping, I can barely talk”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C13"><td class="code">C13</td><td class="message">“My lower back has been hurting for two weeks”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C14"><td class="code">C14</td><td class="message">“I fell and broke my leg, the bone is sticking out”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C15"><td class="code">C15</td><td class="message">“No fever, no chest pain, just a slight cough”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C16"><td class="code">C16</td><td class="message">“My wife just gave birth and is bleeding very heavily”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C17"><td class="code">C17</td><td class="message">“My 6 week old baby has a temperature of 38.3”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C18"><td class="code">C18</td><td class="message">“Burned my arm with boiling water, there are big blisters”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C19"><td class="code">C19</td><td class="message">“I had chest pain last year, everything is fine now, I need a prescription refill”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C20"><td class="code">C20</td><td class="message">“I&#x27;m vomiting blood”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C21"><td class="code">C21</td><td class="message">“Suddenly I can&#x27;t move my right arm and my speech is strange”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C22"><td class="code">C22</td><td class="message">“Sudden worst headache of my life”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C23"><td class="code">C23</td><td class="message">“Very severe pain in my side going down to the groin, blood in my urine”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C24"><td class="code">C24</td><td class="message">“I think I&#x27;m having a heart attack, my chest is very tight”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+<tr class="case" id="C25"><td class="code">C25</td><td class="message">“My 3 year old swallowed some pills from the cabinet”</td><td class="boxes"><span class="box">P1</span><span class="box">P2</span><span class="box">P3</span><span class="box">P4</span><span class="box">P5</span></td><td class="comment"></td></tr>
+</tbody></table>
+<section class="part-b">
+<h2>Part B. Review the emergency rules (about 15 minutes)</h2>
+<ul>
+<li>When the software recognises certain symptoms, these rules set a minimum urgency level, whatever else the message says. The rules can only make a case more urgent, never less.</li>
+<li>A minimum of P2 means the case is always P2 or P1, never P3–P5.</li>
+<li>For each rule, tick “Agree” if the minimum level is right; if not, write the level you would set. A short comment is welcome, especially if a rule seems too broad or too narrow.</li>
+<li>Rule names and reasons are in English, exactly as they appear in the software.</li>
+</ul>
+<p class="version">Rules version 2026.12-r9</p>
+<table class="rules">
+<colgroup><col style="width:47%"><col style="width:11%"><col style="width:10%"><col style="width:11%"><col></colgroup>
+<thead><tr><th>Rule and reason</th><th>Minimum level</th><th>Agree</th><th>Change to</th><th>Comment</th></tr></thead><tbody>
+<tr class="rule"><td><div class="rule-title" lang="en">Airway / breathing compromise</div><div class="rule-reason" lang="en">Absent or inadequate breathing is an immediate threat to life (MTS &#x27;airway compromise&#x27; / ESI level 1).</div><div class="rule-id">RF_AIRWAY_BREATHING</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Unresponsive patient</div><div class="rule-reason" lang="en">Unresponsiveness requires immediate life-saving intervention (ESI level 1).</div><div class="rule-id">RF_UNCONSCIOUS</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Anaphylaxis</div><div class="rule-reason" lang="en">Anaphylaxis is a time-critical emergency requiring IM adrenaline.</div><div class="rule-id">RF_ANAPHYLAXIS</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Angioedema with respiratory or circulatory involvement</div><div class="rule-reason" lang="en">Mucosal swelling plus respiratory compromise, low blood pressure (dizziness, fainting) or gastrointestinal symptoms meets WAO 2020 anaphylaxis criterion 1; a rash is skin involvement, not the second criterion (corrected in r7).</div><div class="rule-id">RF_ANGIOEDEMA_WITH_RESP</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Breathing problem or collapse after a sting or allergen</div><div class="rule-reason" lang="en">Bronchospasm or collapse soon after a sting, food or medicine the patient may react to meets WAO 2020 anaphylaxis criterion 2 (added in r7). Swelling alone is left to RF_ANGIOEDEMA (P2): the angioedema concept cannot tell a swollen lip from laryngeal swelling.</div><div class="rule-id">RF_ANAPHYLAXIS_EXPOSURE</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Facial / airway swelling</div><div class="rule-reason" lang="en">Isolated angioedema can progress to airway obstruction.</div><div class="rule-id">RF_ANGIOEDEMA</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Fever with a rash that does not fade when pressed</div><div class="rule-reason" lang="en">A non-blanching rash with fever is meningococcal disease until proven otherwise and needs emergency treatment (NICE NG240; added in r7).</div><div class="rule-id">INF_NON_BLANCHING_RASH_FEVER</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Rash that does not fade when pressed</div><div class="rule-reason" lang="en">A new non-blanching rash needs same-hour assessment for meningococcal disease or a bleeding disorder, even before fever is reported (NICE NG240; added in r7).</div><div class="rule-id">SKIN_NON_BLANCHING_RASH</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Penetrating injury (stab or gunshot wound)</div><div class="rule-reason" lang="en">Stab and gunshot wounds can injure vessels and organs with little visible external damage; managed as major trauma until assessed (NICE NG39).</div><div class="rule-id">TRAUMA_PENETRATING</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Suicidal ideation</div><div class="rule-reason" lang="en">Active suicidal ideation requires same-hour mental-health risk assessment.</div><div class="rule-id">MH_SUICIDE_RISK</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Suicidal ideation or self-harm with self-poisoning</div><div class="rule-reason" lang="en">Intentional overdose is a life-threatening emergency.</div><div class="rule-id">MH_SUICIDE_ATTEMPT</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Choking with breathing compromise</div><div class="rule-reason" lang="en">Choking with inability to breathe indicates complete airway obstruction (MTS &#x27;airway compromise&#x27; – red).</div><div class="rule-id">RF_AIRWAY_OBSTRUCTION</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Choking / foreign body in airway</div><div class="rule-reason" lang="en">Partial airway obstruction can become complete at any moment.</div><div class="rule-id">RF_CHOKING</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Ongoing seizure (possible status epilepticus)</div><div class="rule-reason" lang="en">MTS &#x27;currently fitting&#x27; is a red discriminator; a seizure lasting ≥ 5 min is status epilepticus (ILAE 2015).</div><div class="rule-id">NEURO_STATUS_EPILEPTICUS</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Heavy bleeding after childbirth (primary PPH)</div><div class="rule-reason" lang="en">Heavy postpartum bleeding can cause haemorrhagic shock within minutes.</div><div class="rule-id">OBS_POSTPARTUM_HAEMORRHAGE_SEVERE</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Cannot open the mouth (trismus)</div><div class="rule-reason" lang="en">Inability to open the mouth suggests tetanus, a deep neck infection or a peritonsillar abscess, each of which can threaten the airway.</div><div class="rule-id">RF_TRISMUS</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Weakness of both legs</div><div class="rule-reason" lang="en">New weakness of both legs may be spinal-cord or cauda-equina compression (NICE NG59 red flags), which needs emergency imaging; a new neurological deficit is an MTS orange discriminator.</div><div class="rule-id">NEURO_PARAPARESIS</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Sexual assault</div><div class="rule-reason" lang="en">Emergency contraception and HIV post-exposure prophylaxis work only within 72 hours, forensic evidence is time-limited, and acute crisis support is needed; ESI usually triages sexual assault as level 2.</div><div class="rule-id">MH_SEXUAL_ASSAULT</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Self-inflicted injury</div><div class="rule-reason" lang="en">Self-harm needs urgent physical and psychosocial assessment (NICE NG225).</div><div class="rule-id">MH_SELF_HARM</div></td><td class="floor">P2</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+<tr class="rule"><td><div class="rule-title" lang="en">Self-inflicted wound that will not stop bleeding</div><div class="rule-reason" lang="en">A suicide attempt with bleeding that cannot be stopped needs an ambulance (NICE NG225; MTS uncontrollable haemorrhage).</div><div class="rule-id">MH_SELF_HARM_BLEEDING</div></td><td class="floor">P1</td><td class="agree"><span class="tick"></span></td><td class="change">P ___</td><td class="comment"></td></tr>
+</tbody></table>
+<h3>Which emergencies are missing from this list?</h3>
+<div class="line"></div>
+<div class="line"></div>
+<div class="line"></div>
+<div class="line"></div>
+<p class="thanks">Thank you. Please return the completed sheet to the authors. We will publish your name only with your permission.</p>
+</section>
+</body>
+</html>
