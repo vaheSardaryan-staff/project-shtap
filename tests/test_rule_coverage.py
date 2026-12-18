@@ -106,6 +106,13 @@ TRIGGERS = {
     "MH_SEXUAL_ASSAULT": ("I was raped", {}),
     "MH_SELF_HARM": ("I cut my wrists", {}),
     "MH_SELF_HARM_BLEEDING": ("I cut my wrists and the bleeding won't stop", {}),
+    # r8 (fourth review, REPORT §6.15)
+    "VASC_TEARING_PAIN": ("Sudden tearing pain between my shoulder blades", {"age_years": 65}),
+    "PED_BILIOUS_VOMITING": ("My baby has been vomiting green", {"age_years": 0.5}),
+    "GI_BILIOUS_VOMITING": ("I keep vomiting green bile", {"age_years": 40}),
+    "ENT_AIRWAY_COMPROMISE": ("Sore throat, I can't swallow my own spit", {}),
+    "TRAUMA_DEFORMITY": ("I fell and my wrist looks bent the wrong way", {}),
+    "GU_URINARY_RETENTION": ("I can't pee since this morning", {"age_years": 70, "sex": "male"}),
 }
 
 

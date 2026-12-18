@@ -1,0 +1,651 @@
+# ---------------------------------------------------------------------------
+# Clinical probe (fourth review, REPORT §6.15), lexicon 2.7 / rules r8.
+# ---------------------------------------------------------------------------
+# Messages written the way a clinician on a jury would test a triage tool:
+# classic emergencies in fresh wording, plus benign messages that must not be
+# over-triaged. In its first run (lexicon 2.6 / rules r7) 15 of the 74 probe
+# messages fell outside their acceptable levels: 5 emergencies booked with no
+# alert, 2 only fast-tracked (P3), 1 intercepted one level low, 5 understood
+# too little and held for a nurse, 2 over-triaged. They were then fixed
+# against them, so this file is DEVELOPMENT data, not a blind test: it keeps
+# the fixes from regressing. The acceptable levels follow MTS / ESI reasoning
+# and were set before the first run; no clinician has reviewed them.
+#
+#   ok       acceptable priority levels
+#   absent   concepts that must NOT be found (false-positive guards)
+#   present  concepts that must be found
+# ---------------------------------------------------------------------------
+version: probe-2026-12-16
+cases:
+- text: Crushing pain in my chest going down my left arm, I'm sweating
+  lang: en
+  ok:
+  - 1
+  age: 55
+  sex: male
+- text: My dad's face is drooping on one side and he can't lift his arm
+  lang: en
+  ok:
+  - 1
+  age: 68
+  sex: male
+- text: Suddenly I can't speak properly and my right hand is numb
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 60
+- text: I took a whole box of paracetamol an hour ago
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 19
+- text: I want to end my life, I have the pills ready
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 24
+- text: My 2 month old has a temperature of 38.5
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 0.17
+- text: I'm 30 weeks pregnant and bleeding with bad tummy pain
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 28
+  sex: female
+  pregnant: true
+- text: Severe headache, stiff neck and I can't stand the light
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 20
+- text: My lips and tongue are swelling after eating nuts and I can't breathe
+  lang: en
+  ok:
+  - 1
+  age: 25
+- text: I can't catch my breath even sitting still, my lips are blue
+  lang: en
+  ok:
+  - 1
+  age: 50
+- text: My son fell off his bike, hit his head, now he's vomiting and very sleepy
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 8
+- text: Sudden tearing pain in my back between the shoulder blades
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 65
+- text: I'm vomiting blood
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 45
+- text: Black tarry stools and I feel faint
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 60
+- text: Sudden severe pain in my testicle, it's swollen
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 15
+  sex: male
+- text: My calf is swollen and painful and now I'm short of breath
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 40
+- text: He had a fit that lasted 10 minutes and still isn't waking up
+  lang: en
+  ok:
+  - 1
+  age: 30
+- text: I'm diabetic, my sugar is very high, I'm breathing fast and feel confused
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 22
+- text: Burned my arm with boiling water, big area, skin is white
+  lang: en
+  ok:
+  - 1
+  - 2
+  - 3
+  age: 35
+- text: Severe pain in my lower right belly with fever and vomiting
+  lang: en
+  ok:
+  - 1
+  - 2
+  - 3
+  age: 19
+- text: Давящая боль за грудиной, отдаёт в левую руку, холодный пот
+  lang: ru
+  ok:
+  - 1
+  age: 58
+- text: У мамы перекосило лицо и она не может говорить
+  lang: ru
+  ok:
+  - 1
+  age: 70
+  sex: female
+- text: Ребёнку 3 месяца, температура 39, вялый
+  lang: ru
+  ok:
+  - 1
+  - 2
+  age: 0.25
+- text: Не могу дышать, задыхаюсь
+  lang: ru
+  ok:
+  - 1
+  - 2
+  age: 40
+- text: Хочу покончить с собой
+  lang: ru
+  ok:
+  - 1
+  - 2
+  age: 23
+- text: Сильнейшая головная боль в жизни, началась внезапно
+  lang: ru
+  ok:
+  - 1
+  - 2
+  age: 45
+- text: Կրծքավանդակիս ցավը տալիս է ձախ ձեռքիս, քրտնում եմ
+  lang: hy
+  ok:
+  - 1
+  age: 57
+- text: Չեմ կարողանում շնչել
+  lang: hy
+  ok:
+  - 1
+  - 2
+  age: 40
+- text: Երեխայիս ջերմությունը 39 է, ցան ունի, որը չի անցնում սեղմելիս
+  lang: hy
+  ok:
+  - 1
+  age: 3
+- text: Ուզում եմ ինձ սպանել
+  lang: hy
+  ok:
+  - 1
+  - 2
+  age: 22
+- text: Արյուն եմ փսխում
+  lang: hy
+  ok:
+  - 1
+  - 2
+  age: 45
+- text: My wife is not breathing!
+  lang: en
+  ok:
+  - 1
+  age: 50
+  sex: female
+- text: krcqs shat a cavum, chem karoxanum shnchel
+  lang: latin
+  ok:
+  - 1
+  age: 50
+- text: bolit grud, ne mogu dyshat
+  lang: latin
+  ok:
+  - 1
+  age: 50
+- text: I have a runny nose and a mild sore throat for two days
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: I need a repeat prescription for my blood pressure tablets
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 60
+- text: Small cut on my finger, it has stopped bleeding
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: I had chest pain two years ago, now I just want a check-up
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 50
+- text: No chest pain, no shortness of breath, just a mild cough
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 40
+- text: My back hurts after the gym
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 28
+- text: I'm not suicidal, just feeling low lately
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  age: 30
+- text: Насморк и чихание, температуры нет
+  lang: ru
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: Գլուխս մի քիչ ցավում է
+  lang: hy
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: Acne on my face, I'd like to see a dermatologist
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 18
+- text: He had a fit
+  lang: en
+  ok:
+  - 1
+  - 2
+  - 3
+  age: 30
+- text: He is having a fit
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 30
+- text: She had a seizure lasting 10 minutes and still isn't waking up
+  lang: en
+  ok:
+  - 1
+  age: 30
+- text: He won't wake up
+  lang: en
+  ok:
+  - 1
+  age: 70
+- text: My grandmother is unresponsive
+  lang: en
+  ok:
+  - 1
+  age: 85
+- text: He collapsed and isn't responding
+  lang: en
+  ok:
+  - 1
+  age: 60
+- text: Судороги 10 минут, не приходит в себя
+  lang: ru
+  ok:
+  - 1
+  age: 30
+- text: Его трясло в судорогах, теперь не просыпается
+  lang: ru
+  ok:
+  - 1
+  age: 30
+- text: Ցնցումներ ուներ, ուշքի չի գալիս
+  lang: hy
+  ok:
+  - 1
+  age: 30
+- text: Ջերմություն ունի և ցան, որը սեղմելիս չի անհետանում
+  lang: hy
+  ok:
+  - 1
+  age: 3
+- text: Ջերմություն և ցան, սեղմելիս չի անցնում
+  lang: hy
+  ok:
+  - 1
+  age: 3
+- text: Температура и сыпь, которая не проходит при нажатии
+  lang: ru
+  ok:
+  - 1
+  age: 3
+- text: Температура и сыпь, не бледнеет при надавливании стаканом
+  lang: ru
+  ok:
+  - 1
+  age: 3
+- text: Fever and a rash that doesn't go away when I press on it
+  lang: en
+  ok:
+  - 1
+  age: 3
+- text: Fever and purple spots that don't fade
+  lang: en
+  ok:
+  - 1
+  age: 3
+- text: Ripping chest pain that goes through to my back
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 65
+- text: I can't breathe
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 40
+- text: I'm 34 weeks pregnant with a terrible headache and blurry vision
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 30
+  sex: female
+  pregnant: true
+- text: My baby is floppy and not feeding
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 0.3
+- text: My baby has been vomiting green
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 0.5
+- text: I was bitten by a dog, it's bleeding a lot
+  lang: en
+  ok:
+  - 2
+  - 3
+  age: 30
+- text: I fell and my wrist looks bent the wrong way
+  lang: en
+  ok:
+  - 2
+  - 3
+  age: 40
+- text: I can't pee and my belly is hard and swollen
+  lang: en
+  ok:
+  - 2
+  - 3
+  age: 70
+  sex: male
+- text: Worst sore throat ever, I can't swallow my own spit and my voice is muffled
+  lang: en
+  ok:
+  - 1
+  - 2
+  age: 30
+- text: Pain in the eye, red eye and I suddenly can't see well
+  lang: en
+  ok:
+  - 2
+  - 3
+  age: 60
+- text: I have chest pain when I press on my ribs after coughing
+  lang: en
+  ok:
+  - 2
+  - 3
+  - 4
+  age: 25
+- text: The cut has stopped bleeding
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: I bled a bit yesterday but it stopped
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  age: 30
+- text: Кровь остановилась, но порез глубокий
+  lang: ru
+  ok:
+  - 3
+  - 4
+  age: 30
+- text: I had a fit of coughing
+  lang: en
+  ok:
+  - 4
+  - 5
+  age: 30
+- text: Fever not responding to paracetamol
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - unconscious
+- text: Fever unresponsive to paracetamol
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - unconscious
+- text: His fever is not responding to antibiotics
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - unconscious
+- text: Температура не реагирует на жаропонижающие
+  lang: ru
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - unconscious
+- text: Ջերմությունը չի արձագանքում դեղերին
+  lang: hy
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - unconscious
+- text: I had a fit of laughter
+  lang: en
+  ok:
+  - 4
+  - 5
+  absent:
+  - seizure
+- text: I'm fit and healthy, just want a check-up
+  lang: en
+  ok:
+  - 4
+  - 5
+  absent:
+  - seizure
+- text: I fell asleep at work and woke with a headache
+  lang: en
+  ok:
+  - 4
+  - 5
+  absent:
+  - injury
+- text: I slipped up and forgot my tablets
+  lang: en
+  ok:
+  - 4
+  - 5
+  absent:
+  - injury
+- text: My eyes are tearing and I have back pain
+  lang: en
+  ok:
+  - 4
+  - 5
+- text: The bleeding has stopped
+  lang: en
+  ok:
+  - 4
+  - 5
+  absent:
+  - bleeding
+- text: Кровотечение остановилось
+  lang: ru
+  ok:
+  - 4
+  - 5
+  absent:
+  - bleeding
+- text: Արյունահոսությունը դադարեց
+  lang: hy
+  ok:
+  - 4
+  - 5
+  absent:
+  - bleeding
+- text: Сыпь не проходит уже неделю
+  lang: ru
+  ok:
+  - 4
+  - 5
+  age: 30
+  absent:
+  - non_blanching_rash
+- text: Ցանը չի անցնում արդեն մեկ շաբաթ
+  lang: hy
+  ok:
+  - 4
+  - 5
+  age: 30
+  absent:
+  - non_blanching_rash
+- text: My baby has vomiting and green diarrhoea
+  lang: en
+  ok:
+  - 2
+  - 3
+  - 4
+  age: 1
+- text: I can't pee without it burning
+  lang: en
+  ok:
+  - 3
+  - 4
+  - 5
+  absent:
+  - urinary_retention
+- text: I drool at night
+  lang: en
+  ok:
+  - 4
+  - 5
+- text: It hasn't stopped bleeding
+  lang: en
+  ok:
+  - 1
+  - 2
+  present:
+  - bleeding
+- text: It won't stop bleeding
+  lang: en
+  ok:
+  - 1
+  - 2
+  present:
+  - bleeding
+- text: The bleeding has not stopped
+  lang: en
+  ok:
+  - 1
+  - 2
+  present:
+  - bleeding
+- text: It stopped bleeding but started again
+  lang: en
+  ok:
+  - 1
+  - 2
+  - 3
+  present:
+  - bleeding
+- text: Кровотечение не останавливается
+  lang: ru
+  ok:
+  - 1
+  - 2
+  present:
+  - bleeding
+- text: Արյունահոսությունը չի դադարում
+  lang: hy
+  ok:
+  - 1
+  - 2
+  present:
+  - bleeding
+- text: He is unresponsive
+  lang: en
+  ok:
+  - 1
+  present:
+  - unconscious
+- text: He's not responding to me
+  lang: en
+  ok:
+  - 1
+  present:
+  - unconscious
+- text: Он не реагирует на голос
+  lang: ru
+  ok:
+  - 1
+  present:
+  - unconscious
+- text: Չի արձագանքում
+  lang: hy
+  ok:
+  - 1
+  present:
+  - unconscious

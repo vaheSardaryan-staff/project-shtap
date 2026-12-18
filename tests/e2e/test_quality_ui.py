@@ -16,7 +16,7 @@ AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-c
 
 def test_knowledge_base_search_tabs_and_languages(page):
     page.goto("/knowledge")
-    expect(page.locator("tbody tr")).to_have_count(79)
+    expect(page.locator("tbody tr")).to_have_count(83)
     page.get_by_label("Search").fill("95666008")
     expect(page.locator("tbody tr")).to_have_count(1)
     expect(page.get_by_text("Weakness of face muscles (finding)")).to_be_visible()
