@@ -105,9 +105,11 @@ class TestAlertQueue:
         await svc.start()
         try:
             alert = await svc.publish(make_alert(AlertPriority.HIGH, lang="ru"))
-            for _ in range(100):
+            # The alert is saved as DISPATCHED before the channels send it, so wait for both.
+            for _ in range(500):
                 stored = await svc.get(alert.alert_id)
-                if stored.status is AlertStatus.DISPATCHED:
+                if stored.status is AlertStatus.DISPATCHED and \
+                        alert.alert_id in inbox.messages.get(stored.assigned_to, []):
                     break
                 await asyncio.sleep(0.01)
             assert stored.status is AlertStatus.DISPATCHED
